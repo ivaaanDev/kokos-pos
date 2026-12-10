@@ -1,0 +1,127 @@
+# Decisiones
+
+Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambia, se marca como reemplazada y se agrega una nueva; no se borra.
+
+---
+
+## ADR-001 · Repo nuevo y Supabase nuevo; la v2 no se toca
+
+**Contexto.** La v2 (`KokosPOS`) tiene problemas de raíz: el log crece sin límite (50 GB), las reimpresiones no cuadran con la venta, depende de Render para vender y su API no tiene autenticación. Arreglarlo en el mismo repo implicaría tocar producción a cada paso.
+
+**Decisión.** Repo nuevo `kokos-pos` y un Supabase de producción nuevo. La v2 sigue sin cambios hasta el lanzamiento (G3). No se hacen hotfixes en la v2 salvo emergencia.
+
+**Consecuencias.**
+- Los riesgos conocidos de la v2 se aceptan hasta el corte: API abierta, contraseña de la base en el historial de git y Supabase con `GRANT ALL` a `anon` sin RLS. Al lanzar se apaga Render y se pausa el Supabase viejo.
+- El log de 50 GB se atiende a mano en la PC de la caja mientras tanto.
+
+---
+
+## ADR-002 · Arquitectura: caja local, nube como réplica, monitor por la nube
+
+**Contexto.** En la v2 todo el negocio pasa por Render: sin internet, o con Render dormido, no se vende. El backend local solo imprime.
+
+**Decisión.** La misma forma que Mostrador:
+- La caja vende con SQLite local, imprime y abre el cajón.
+- Supabase replica por outbox.
+- El monitor manda comandas como `store_commands`, que la caja revalida y aplica.
+- No hay servidor propio ni conexiones en LAN.
+
+**Consecuencias.**
+- Render y UptimeRobot desaparecen.
+- La caja es la fuente de verdad. Si se cae internet, la caja sigue vendiendo; las comandas del monitor esperan a que vuelva.
+
+---
+
+## ADR-003 · Stack de Mostrador y scope `@pos/*`
+
+**Decisión.**
+- Las mismas versiones fijadas que Mostrador (su ADR-001 y su ADR-008): Electron 44, electron-vite 5, React 19, TypeScript 6.0, better-sqlite3 13 sin recompilar, Drizzle, zod 4, React Aria, Vite 7, Vitest 4.1, Playwright y Node 24 con npm 11.
+- Los paquetes conservan el scope `@pos/*`.
+
+**Consecuencias.**
+- Un arreglo de infraestructura se pasa entre repos casi sin cambios.
+- Subir una versión aquí no obliga a subirla en Mostrador, pero se anota en ambos.
+
+---
+
+## ADR-004 · Blindaje de Electron contra los problemas de la v2
+
+| Problema en la v2 | Causa | Regla |
+|---|---|---|
+| Campos en gris que no aceptan escritura hasta presionar Alt | Diálogos nativos (`alert`/`confirm`) que quitan el foco del sistema | Sin menú; `showMessage()` devuelve el foco; ESLint prohíbe `alert`, `confirm` y `prompt` |
+| Ctrl+R pierde la selección de periféricos | El estado vivía en la ventana | Recarga y zoom bloqueados; sesión, pedido y periféricos viven en main y SQLite |
+| Periféricos que «se desconectan» hasta reiniciar | Conexión abierta una vez, sin reconexión | Impresora con estado y reintento (C2) |
+| Log de 50 GB | Append sin tope, salida duplicada y, probablemente, un bucle EPIPE en un hijo huérfano | electron-log con tope de 5 MB; sin procesos hijo con pipe |
+| `nodeIntegration` encendido y sin aislamiento de contexto | Configuración de la plantilla | Ventana sin Node; todo por `call()` |
+
+---
+
+## ADR-005 · Pedido estructurado y un solo recibo
+
+**Contexto.** En la v2 el recibo se arma dos veces y de forma distinta: al vender, desde el carrito; al reimprimir, desde la base. Además, los extras viven en el texto (`"Peperoni (+$15)"`) y la impresora los separa con una regex; el envío va repartido dentro del precio de cada artículo; y el total lo manda la pantalla.
+
+**Decisión.**
+- Dinero en centavos.
+- El pedido guarda renglones con producto y modificadores (id, nombre y precio congelados), y el envío como renglón propio.
+- main recalcula el total.
+- `buildReceipt` arma el ticket del cliente y la orden de cocina **solo desde la base**. La venta original y cualquier reimpresión usan la misma función.
+
+**Consecuencias.** Reimprimir siempre da el mismo ticket. Editar una comanda no duplica el envío ni pierde modificadores. El inventario (etapa H) puede calcular el consumo por modificador.
+
+---
+
+## ADR-006 · Impresión sin módulos nativos (propuesta; se decide en la C1)
+
+**Contexto.** En la v2, `@thiagoelg/node-printer` obligó a compilar con node-gyp y VS Build Tools y a copiar binarios a mano. Mostrador prohíbe recompilar módulos nativos.
+
+**Opciones a medir en la C1** con la impresora real:
+- **Red:** ESC/POS por TCP al puerto 9100 con `node:net`. No necesita módulo nativo; requiere impresora de red.
+- **USB por el spooler de Windows:** enviar el ESC/POS en crudo (RAW) a la cola de impresión, sin addon nativo.
+- **HTML con el driver:** `webContents.print` silencioso. Ojo: una ventana oculta de impresión es una causa conocida de robo de foco (ADR-004).
+
+**Decisión.** Pendiente de la C1. Se reemplaza este ADR con lo medido.
+
+---
+
+## ADR-007 · Solo se migra el catálogo
+
+**Decisión.** El importador (G1) lee del Supabase de la v2, en modo de solo lectura, las categorías, productos, modificadores y zonas. Tickets y gastos no se migran; quedan de consulta en el Supabase viejo hasta que se pause.
+
+**Consecuencias.** Las estadísticas empiezan desde el lanzamiento. Si después se quiere el historial, se exporta a CSV antes de pausar el proyecto viejo.
+
+---
+
+## ADR-008 · Inventario y estadísticas después del lanzamiento
+
+**Contexto.** Son las necesidades nuevas más grandes, pero no arreglan los problemas de producción y dependen de que el negocio entregue sus recetas.
+
+**Decisión.** Etapas H e I, después de G. Desde la D2, el pedido guarda los modificadores como datos para que el consumo sea calculable sin migraciones de datos.
+
+**Alternativa descartada.** Meterlas antes del lanzamiento. A favor, un solo arranque. En contra, retrasa arreglar reimpresiones, log y dependencia de internet.
+
+---
+
+## ADR-009 · App y datos separados de la v2
+
+**Decisión.**
+- `appId` nuevo (no `com.kokospos.app`).
+- Carpeta de datos propia: ni `~/kokopos` ni la carpeta de datos de Electron de la v2.
+- Puerto: ninguno. La caja nueva no abre `:3000`.
+
+**Consecuencias.** Las dos versiones se pueden instalar en la misma PC para el piloto en paralelo (G3), sin pelear por archivos ni por puertos.
+
+---
+
+## ADR-010 · Git flow
+
+**Decisión.**
+- `main` es lo instalado en la pizzería y cada versión lleva tag.
+- `develop` integra.
+- Cada tarea va en `feat/<id>-<nombre>` o `fix/<nombre>`, sale de `develop` y vuelve a `develop`.
+- `develop` pasa a `main` cuando Ivan decide sacar versión.
+- Un arreglo urgente de una versión instalada va en `hotfix/<nombre>` desde `main` y se mezcla a `main` y a `develop`.
+
+**Consecuencias.**
+- El CI corre en `develop`, en `main` y en los PR a cualquiera de las dos.
+- Las versiones (electron-updater) solo se publican desde `main` (G2).
+- `develop` es la rama por omisión en GitHub, para que los PR apunten ahí.
