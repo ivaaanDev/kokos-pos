@@ -1,0 +1,36 @@
+{
+  "name": "kokos-pos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Koko's POS: punto de venta de Koko's Pizza: app de caja (Windows) + monitor para tomar órdenes y ver reportes.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "eslint .",
+    "check": "npm run lint && npm run typecheck && npm run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.1",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.13.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vite": "7.3.8",
+    "vitest": "4.1.12"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "better-sqlite3": false,
+    "electron-winstaller": false
+  }
+}

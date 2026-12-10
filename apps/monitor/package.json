@@ -1,0 +1,19 @@
+{
+  "name": "@pos/monitor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Monitor (PWA) para tomar órdenes y ver reportes: lee de Supabase, nunca de la PC de la caja.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pos/contracts": "0.1.0",
+    "@pos/core": "0.1.0",
+    "@pos/ui": "0.1.0"
+  },
+  "devDependencies": {
+    "vite": "7.3.8"
+  }
+}

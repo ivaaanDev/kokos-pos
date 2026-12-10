@@ -4,16 +4,17 @@
 
 **Último commit en develop:** [A0: documentos iniciales]
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** A1 · Monorepo, herramientas y CI.
+**Tarea en curso:** A1 · Monorepo, herramientas y CI (en `feat/a1-monorepo`; falta la revisión de Ivan y ver el CI en Windows).
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
 
 - **A0 · Documentos iniciales y ramas:** `main` y `develop` creadas (`develop` por omisión en GitHub). `AGENTS.md`, `CLAUDE.md`, `docs/` (PLAN, ESTADO, DECISIONES, REGLAS-NEGOCIO, TRAMPAS) y `docs/legacy/esquema-v2.sql` (esquema de la v2, solo referencia).
+- **A1 · Monorepo, herramientas y CI:** raíz adaptada de Mostrador y cinco workspaces casi vacíos (`apps/desktop`, `apps/monitor`, `packages/core`, `packages/contracts`, `packages/ui`), cada uno con una prueba mínima. `npm run check` en verde en Fedora. `windows.yml` corre `npm ci` y `check`; aún no se ha ejecutado en GitHub. `vite` 7.3.8 está fijado en la raíz para que Vitest no use Vite 8. Electron, React, SQLite y el `postinstall` de Electron entran en la A2.
 
 ## Siguiente
 
-- A1 → A2 → A3 → A4 (ver `docs/PLAN.md`).
+- A2 → A3 → A4 (ver `docs/PLAN.md`).
 - En paralelo, cuando Ivan tenga los datos: C1 (prueba de impresión). Necesita el modelo de las impresoras de cliente y de cocina, cómo se conectan y la versión de Windows de la caja.
 
 ## Pendientes del negocio
