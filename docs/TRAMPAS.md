@@ -18,3 +18,7 @@ Errores que ya costaron tiempo, para no repetirlos. Cada una dice el síntoma, l
 ## De Mostrador
 
 Antes de copiar un módulo, lee la sección de `docs/TRAMPAS.md` de Mostrador que le corresponde. Ahí están las de e2e en Windows, triggers fuera del snapshot de Drizzle, `safeStorage` en Fedora y `signOut` global de supabase-js.
+
+## Del repo nuevo
+
+- **Vitest 4.1 jala Vite 8.** Síntoma: npm instala Vite 8 aunque el monitor fije 7.3.8. Causa: Vitest resuelve vite desde la raíz. Qué hacer: vite 7.3.8 fijado también en el `package.json` raíz; no quitarlo al limpiar dependencias.
