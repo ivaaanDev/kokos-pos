@@ -1,0 +1,17 @@
+{
+  "name": "@pos/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Contrato IPC entre el proceso main y la ventana.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pos/core": "0.1.0"
+  }
+}

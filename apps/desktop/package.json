@@ -1,0 +1,16 @@
+{
+  "name": "@pos/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App de caja para Windows: vende sin internet, imprime y sincroniza con la nube.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@pos/contracts": "0.1.0",
+    "@pos/core": "0.1.0",
+    "@pos/ui": "0.1.0"
+  }
+}

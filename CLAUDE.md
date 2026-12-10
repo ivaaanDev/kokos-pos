@@ -7,16 +7,17 @@
 
 ## Comandos
 
-Se llenan en la A1 y la A2. Mientras tanto, los de Mostrador son la referencia.
+Requieren Node 24 y npm 11.
 
 | Comando | Qué hace |
 |---|---|
-| `npm install` | Instala dependencias. Requiere Node 24 y npm 11 |
-| `npm run dev` | Abre la caja en desarrollo |
-| `npm run dev:monitor` | Abre el monitor en desarrollo |
+| `npm install` | Instala dependencias |
 | `npm run check` | Lint, tipos y pruebas unitarias |
-| `npx playwright test --reporter=line` | Pruebas de punta a punta, con salida corta. En Fedora sin pantalla, antepón `xvfb-run -a` |
-| `npm run dist:win` | Instalador de Windows. Solo en CI (`windows-latest`) |
+| `npm run lint` | Solo ESLint |
+| `npm run typecheck` | Solo tipos, en todos los workspaces |
+| `npm run test` | Solo pruebas unitarias, en todos los workspaces |
+
+`dev`, `dev:monitor`, las e2e (Playwright) y `dist:win` todavía no existen: la caja y sus pruebas llegan en la A2.
 
 ## Forma de trabajar
 
