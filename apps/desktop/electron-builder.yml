@@ -1,0 +1,46 @@
+# Empaquetado. `npm run dist:win` genera el instalador en apps/desktop/release/<versión>/ (solo en Windows).
+# appId y carpeta de datos propios, distintos a los de la v2 (ADR-009).
+appId: mx.kokos.pos
+productName: Koko's POS
+executableName: KokosPOS
+copyright: Ivan Rojo
+
+directories:
+  output: release/${version}
+  buildResources: build
+
+files:
+  - out/**
+  - drizzle/**
+  - package.json
+  # Solo se necesitan en tiempo de compilación de better-sqlite3; en la app no se usan.
+  - "!**/node_modules/better-sqlite3/{deps,src,binding.gyp}"
+  - "!**/node_modules/node-addon-api/**"
+
+# Los .node no pueden cargarse desde dentro del .asar.
+asarUnpack:
+  - "**/*.node"
+
+# better-sqlite3 13 usa Node-API con binarios precompilados: no hay nada que recompilar contra Electron.
+npmRebuild: false
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: KokosPOS-Setup-${version}.${ext}
+  # better-sqlite3 trae binarios de todas las plataformas: al instalador solo va el de Windows x64.
+  files:
+    - "!**/node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*"
+    - "!**/node_modules/better-sqlite3/prebuilds/win32-arm64.node"
+  # Firma de código: pendiente (sin firma, Windows SmartScreen advierte en la primera instalación).
+
+nsis:
+  oneClick: true
+  # Por usuario: no pide permisos de administrador al instalar ni al actualizar.
+  perMachine: false
+  createDesktopShortcut: always
+  shortcutName: Koko's POS
+  deleteAppDataOnUninstall: false
+
+# Fuera de la A2: fuses, publicación y electron-updater (G2).

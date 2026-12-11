@@ -16,8 +16,13 @@ Requieren Node 24 y npm 11.
 | `npm run lint` | Solo ESLint |
 | `npm run typecheck` | Solo tipos, en todos los workspaces |
 | `npm run test` | Solo pruebas unitarias, en todos los workspaces |
+| `npm run dev` | Abre la caja en desarrollo (datos en `~/.config/KokosPOS (desarrollo)`) |
+| `npm run build` | Construye la caja en `apps/desktop/out/` |
+| `npm run test:e2e` | Construye la caja y corre las e2e (Playwright). Siempre con este script: `npx playwright test` solo no reconstruye |
+| `npm run db:generate -w @pos/desktop` | Genera una migración nueva a partir de `src/main/db/schema.ts` |
+| `npm run dist:win` | Instalador de Windows. Solo corre en Windows (lo arma el CI) |
 
-`dev`, `dev:monitor`, las e2e (Playwright) y `dist:win` todavía no existen: la caja y sus pruebas llegan en la A2.
+`dev:monitor` todavía no existe: llega con el monitor.
 
 ## Forma de trabajar
 
