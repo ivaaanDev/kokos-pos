@@ -1,18 +1,21 @@
 // Implementación de cada canal del contrato. Aquí no hay lógica de negocio pesada.
 // Si agregas un canal a @pos/contracts, TypeScript te obliga a implementarlo aquí.
+// Por omisión cada canal pide sesión (access.ts); los públicos dicen `auth: 'publico'`.
 
 import { app, type BrowserWindow } from 'electron';
 import type { HandlerMap } from './ipc';
 import { showMessage } from './dialogs';
+import type { AppServices } from './services';
 
 export interface AppFlags {
   /** La ventana se recargó sola tras una caída. Main lo apaga a los pocos segundos. */
   recoveredFromCrash: boolean;
 }
 
-export function buildHandlers(flags: AppFlags, getWindow: () => BrowserWindow | null): HandlerMap {
+export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null): HandlerMap {
   return {
     'app.info': {
+      auth: 'publico',
       run: () => ({
         version: app.getVersion(),
         isPackaged: app.isPackaged,
@@ -20,9 +23,25 @@ export function buildHandlers(flags: AppFlags, getWindow: () => BrowserWindow | 
       }),
     },
 
+    'setup.status': { auth: 'publico', run: () => s.setupStatus() },
+    'setup.createFirstAdmin': { auth: 'publico', run: (input) => s.createFirstAdmin(input) },
+
+    'auth.operators': { auth: 'publico', run: () => s.auth.listOperators() },
+    'auth.login': { auth: 'publico', run: ({ operatorId, password }) => s.auth.login(operatorId, password) },
+    'auth.current': { auth: 'publico', run: () => s.auth.current() },
+    'auth.logout': { allowWhileMustChange: true, run: () => { s.auth.logout(); return null; } },
+    'auth.changePassword': { allowWhileMustChange: true, run: ({ current, next }) => s.auth.changePassword(current, next) },
+
+    'users.list': { permission: 'usuarios.admin', run: () => s.users.list() },
+    'users.create': { permission: 'usuarios.admin', run: (input) => s.users.create(input) },
+    'users.update': { permission: 'usuarios.admin', run: (input) => s.users.update(input) },
+    'users.setPassword': { permission: 'usuarios.admin', run: ({ id, password }) => s.users.setPassword(id, password) },
+    'users.setActive': { permission: 'usuarios.admin', run: ({ id, active }) => s.users.setActive(id, active) },
+    'users.unlock': { permission: 'usuarios.admin', run: ({ id }) => s.users.unlock(id) },
+
     // También en la app instalada: la prueba del foco solo tiene sentido en Windows, con el .exe.
-    // PENDIENTE (A3): pedir permiso de admin cuando existan usuarios.
     'diag.nativeDialog': {
+      permission: 'config.admin',
       run: async () => {
         const win = getWindow();
         if (!win) return { response: -1 };
@@ -38,6 +57,7 @@ export function buildHandlers(flags: AppFlags, getWindow: () => BrowserWindow | 
     },
     'diag.crashRenderer': {
       devOnly: true,
+      permission: 'config.admin',
       run: () => {
         setTimeout(() => getWindow()?.webContents.forcefullyCrashRenderer(), 50);
         return null;

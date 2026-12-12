@@ -3,13 +3,26 @@
 
 export const CHANNELS = [
   'app.info',
+  'setup.status',
+  'setup.createFirstAdmin',
+  'auth.operators',
+  'auth.login',
+  'auth.current',
+  'auth.logout',
+  'auth.changePassword',
+  'users.list',
+  'users.create',
+  'users.update',
+  'users.setPassword',
+  'users.setActive',
+  'users.unlock',
   'diag.nativeDialog',
   'diag.crashRenderer',
 ] as const;
 
 export type Channel = (typeof CHANNELS)[number];
 
-export const EVENTS = ['shortcut'] as const;
+export const EVENTS = ['shortcut', 'session.changed'] as const;
 
 export type EventName = (typeof EVENTS)[number];
 

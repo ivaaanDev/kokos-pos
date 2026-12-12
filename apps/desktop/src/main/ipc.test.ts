@@ -1,6 +1,6 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { IpcResult } from '@pos/contracts';
+import { CHANNELS, type CurrentOperator, type IpcResult } from '@pos/contracts';
 import { PosError } from './errors';
 import { registerIpc, type HandlerMap, type IpcDeps } from './ipc';
 
@@ -13,18 +13,37 @@ vi.mock('electron', () => ({
 
 const event = {} as IpcMainInvokeEvent;
 
+const stub = () => { throw new Error('no se usa en esta prueba'); };
+
 const handlers = (overrides: Partial<HandlerMap> = {}): HandlerMap => ({
-  'app.info': { run: () => ({ version: '1.2.3', isPackaged: false, recoveredFromCrash: false }) },
-  'diag.nativeDialog': { run: () => ({ response: 0 }) },
-  'diag.crashRenderer': { devOnly: true, run: () => null },
+  'app.info': { auth: 'publico', run: () => ({ version: '1.2.3', isPackaged: false, recoveredFromCrash: false }) },
+  'setup.status': { auth: 'publico', run: stub },
+  'setup.createFirstAdmin': { auth: 'publico', run: stub },
+  'auth.operators': { auth: 'publico', run: stub },
+  'auth.login': { auth: 'publico', run: stub },
+  'auth.current': { auth: 'publico', run: stub },
+  'auth.logout': { allowWhileMustChange: true, run: stub },
+  'auth.changePassword': { allowWhileMustChange: true, run: stub },
+  'users.list': { permission: 'usuarios.admin', run: () => [] },
+  'users.create': { permission: 'usuarios.admin', run: stub },
+  'users.update': { permission: 'usuarios.admin', run: stub },
+  'users.setPassword': { permission: 'usuarios.admin', run: stub },
+  'users.setActive': { permission: 'usuarios.admin', run: stub },
+  'users.unlock': { permission: 'usuarios.admin', run: stub },
+  'diag.nativeDialog': { permission: 'config.admin', run: () => ({ response: 0 }) },
+  'diag.crashRenderer': { devOnly: true, permission: 'config.admin', run: () => null },
   ...overrides,
 });
 
+const ADMIN: CurrentOperator = { id: 'a1', name: 'Ivan', role: 'admin', permissions: [], mustChangePassword: false };
+const PERSONAL: CurrentOperator = { id: 'p1', name: 'Ana', role: 'personal', permissions: ['venta.cobrar'], mustChangePassword: false };
+
 const setup = (map: HandlerMap, deps: Partial<IpcDeps> = {}) => {
   const log = { error: vi.fn() };
-  registerIpc(map, { log, isPackaged: false, isTrustedSender: () => true, ...deps });
+  const onDenied = vi.fn();
+  registerIpc(map, { log, isPackaged: false, isTrustedSender: () => true, currentOperator: () => ADMIN, onDenied, ...deps });
   const call = (channel: string, raw?: unknown) => registered.get(channel)!(event, raw);
-  return { log, call };
+  return { log, onDenied, call };
 };
 
 beforeEach(() => registered.clear());
@@ -32,7 +51,7 @@ beforeEach(() => registered.clear());
 describe('registerIpc', () => {
   it('registra todos los canales del contrato', () => {
     setup(handlers());
-    expect([...registered.keys()].sort()).toEqual(['app.info', 'diag.crashRenderer', 'diag.nativeDialog']);
+    expect([...registered.keys()].sort()).toEqual([...CHANNELS].sort());
   });
 
   it('responde con el sobre ok y el dato del handler', async () => {
@@ -42,14 +61,14 @@ describe('registerIpc', () => {
 
   it('un origen ajeno recibe SIN_PERMISO y el handler no corre', async () => {
     const run = vi.fn(() => ({ response: 0 }));
-    const { call } = setup(handlers({ 'diag.nativeDialog': { run } }), { isTrustedSender: () => false });
+    const { call } = setup(handlers({ 'diag.nativeDialog': { permission: 'config.admin', run } }), { isTrustedSender: () => false });
     expect(await call('diag.nativeDialog')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
     expect(run).not.toHaveBeenCalled();
   });
 
   it('un canal solo-desarrollo responde SIN_PERMISO en la app instalada', async () => {
     const run = vi.fn(() => null);
-    const { call } = setup(handlers({ 'diag.crashRenderer': { devOnly: true, run } }), { isPackaged: true });
+    const { call } = setup(handlers({ 'diag.crashRenderer': { devOnly: true, permission: 'config.admin', run } }), { isPackaged: true });
     expect(await call('diag.crashRenderer')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
     expect(run).not.toHaveBeenCalled();
   });
@@ -61,14 +80,14 @@ describe('registerIpc', () => {
 
   it('una entrada que no cumple el contrato da VALIDACION', async () => {
     const run = vi.fn(() => ({ response: 0 }));
-    const { call } = setup(handlers({ 'diag.nativeDialog': { run } }));
+    const { call } = setup(handlers({ 'diag.nativeDialog': { permission: 'config.admin', run } }));
     expect(await call('diag.nativeDialog', { cualquier: 'cosa' })).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
     expect(run).not.toHaveBeenCalled();
   });
 
   it('un PosError llega con su código y su mensaje, sin ir al log', async () => {
     const { call, log } = setup(handlers({
-      'app.info': { run: () => { throw new PosError('CONFLICTO', 'Ya existe.'); } },
+      'app.info': { auth: 'publico', run: () => { throw new PosError('CONFLICTO', 'Ya existe.'); } },
     }));
     expect(await call('app.info')).toEqual({ ok: false, error: { code: 'CONFLICTO', message: 'Ya existe.' } });
     expect(log.error).not.toHaveBeenCalled();
@@ -77,11 +96,49 @@ describe('registerIpc', () => {
   it('un error inesperado da INTERNO con un mensaje genérico y queda en el log', async () => {
     const boom = new Error('detalle interno');
     const { call, log } = setup(handlers({
-      'app.info': { run: async () => { throw boom; } },
+      'app.info': { auth: 'publico', run: async () => { throw boom; } },
     }));
     const result = await call('app.info');
     expect(result).toMatchObject({ ok: false, error: { code: 'INTERNO' } });
     expect(JSON.stringify(result)).not.toContain('detalle interno');
     expect(log.error).toHaveBeenCalledWith('[ipc] app.info', boom);
+  });
+});
+
+describe('sesión y permisos', () => {
+  it('sin sesión, un canal con sesión responde SIN_SESION y el handler no corre', async () => {
+    const run = vi.fn(() => []);
+    const { call } = setup(handlers({ 'users.list': { permission: 'usuarios.admin', run } }), { currentOperator: () => null });
+    expect(await call('users.list')).toMatchObject({ ok: false, error: { code: 'SIN_SESION' } });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('un canal público responde sin sesión', async () => {
+    const { call } = setup(handlers(), { currentOperator: () => null });
+    expect(await call('app.info')).toMatchObject({ ok: true });
+  });
+
+  it('con la contraseña pendiente solo pasan los canales que lo permiten', async () => {
+    const logout = vi.fn(() => null);
+    const must = { ...ADMIN, mustChangePassword: true };
+    const { call } = setup(handlers({ 'auth.logout': { allowWhileMustChange: true, run: logout } }), { currentOperator: () => must });
+    expect(await call('users.list')).toMatchObject({ ok: false, error: { code: 'DEBE_CAMBIAR_CONTRASENA' } });
+    expect(await call('diag.nativeDialog')).toMatchObject({ ok: false, error: { code: 'DEBE_CAMBIAR_CONTRASENA' } });
+    expect(await call('auth.logout')).toEqual({ ok: true, data: null });
+  });
+
+  it('un personal sin config.admin no abre Diagnóstico, y queda anotado', async () => {
+    const run = vi.fn(() => ({ response: 0 }));
+    const { call, onDenied } = setup(handlers({ 'diag.nativeDialog': { permission: 'config.admin', run } }), { currentOperator: () => PERSONAL });
+    expect(await call('diag.nativeDialog')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+    expect(run).not.toHaveBeenCalled();
+    expect(onDenied).toHaveBeenCalledWith('diag.nativeDialog', 'config.admin', PERSONAL);
+  });
+
+  it('la validación va antes que la sesión: una entrada inválida no revela nada de la sesión', async () => {
+    const currentOperator = vi.fn(() => null);
+    const { call } = setup(handlers(), { currentOperator });
+    expect(await call('users.unlock', { id: 'no-es-uuid' })).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
+    expect(currentOperator).not.toHaveBeenCalled();
   });
 });

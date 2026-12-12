@@ -7,6 +7,27 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>Koko's POS</title>
+    <!--
+      Estilo mínimo hasta la B2: solo tamaños para usar la caja con el dedo. Sin colores ni tipografías:
+      esos solo salen de los tokens de @pos/ui.
+    -->
+    <style>
+      body { font-size: 18px; margin: 16px; }
+      button, input { font: inherit; }
+      button { min-height: 48px; padding: 8px 20px; }
+      input[type='text'], input[type='password'] { min-height: 48px; padding: 4px 12px; box-sizing: border-box; width: 100%; max-width: 420px; }
+      input[type='checkbox'], input[type='radio'] { width: 24px; height: 24px; vertical-align: middle; }
+      .card { max-width: 560px; }
+      .card.wide { max-width: 960px; }
+      .field { display: grid; gap: 4px; margin-block: 12px; }
+      .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 12px; }
+      .operator-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+      .operator { min-height: 96px; display: grid; gap: 4px; place-content: center; }
+      .check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+      .users { list-style: none; padding: 0; }
+      .user-row { padding-block: 8px; border-bottom: 1px solid; }
+      .subcard { margin-block: 16px; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
