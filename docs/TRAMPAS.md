@@ -30,3 +30,4 @@ Ya aplicadas aquí (A2):
 ## Del repo nuevo
 
 - **Vitest 4.1 jala Vite 8.** Síntoma: npm instala Vite 8 aunque el monitor fije 7.3.8. Causa: Vitest resuelve vite desde la raíz. Qué hacer: vite 7.3.8 fijado también en el `package.json` raíz; no quitarlo al limpiar dependencias.
+- **Borrar `caja.db` con la app abierta (Linux).** Síntoma: al reabrir, pide crear el admin otra vez y no queda nada de la sesión. Causa: en Linux, borrar un archivo abierto no lo cierra; la app sigue escribiendo en un archivo sin nombre que desaparece al cerrarla. En Windows no pasa, porque no deja borrarlo. Qué hacer: cerrar la app antes de borrar la base, y borrar también `caja.db-wal` y `caja.db-shm` (`rm -f caja.db*`).
