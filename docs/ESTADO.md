@@ -4,7 +4,7 @@
 
 **Último commit en develop:** A1 · monorepo, herramientas y CI (PR #1)
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** A2 · Caja base desde Mostrador (rama `feat/a2-caja-base`, falta la prueba a mano y la mezcla a `develop`).
+**Tarea en curso:** A2 · Caja base desde Mostrador (rama `feat/a2-caja-base`, A4 parcial; falta la mezcla a `develop`).
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -20,10 +20,11 @@
   - **Empaquetado (ADR-009):** `appId mx.kokos.pos`, `executableName KokosPOS`, NSIS por usuario.
   - **Carpeta de datos:** `%APPDATA%\KokosPOS` en Windows; `~/.config/KokosPOS (desarrollo)` en Fedora. La base vive en `datos/caja.db`.
   - **Pruebas:** e2e de humo (abre, sin Node, Ctrl+R/F5 no recargan, segunda instancia, ventana caída). El CI de Windows corre `check`, las e2e y `dist:win`, y sube el `.exe`.
+- **A4 (parcial) · Prueba en Windows:** pasaron a mano el foco tras el diálogo nativo, Alt sola y F10 sin menú, Ctrl+R, F5 y el zoom bloqueados, y la instancia única. Lo que falta está en «Pendientes técnicos».
 
 ## Siguiente
 
-- A2 → A3 → A4 (ver `docs/PLAN.md`).
+- A2 → A3 → lo que falta de la A4 (ver `docs/PLAN.md`).
 - En paralelo, cuando Ivan tenga los datos: C1 (prueba de impresión). Necesita el modelo de las impresoras de cliente y de cocina, cómo se conectan y la versión de Windows de la caja.
 
 ## Pendientes del negocio
@@ -36,7 +37,10 @@ Ver los **PENDIENTE** de `docs/REGLAS-NEGOCIO.md`. Los que bloquean pronto:
 ## Pendientes técnicos
 
 - **A3:** Diagnóstico (Ctrl+Shift+D) debe pedir permiso de admin cuando existan usuarios. Hoy cualquiera lo abre en la app instalada (solo trae el diálogo nativo de prueba).
-- **A2, a mano en Windows con el `.exe` del CI:** foco tras el diálogo nativo, Alt sola y F10 sin menú, instalación sin administrador en `%APPDATA%\KokosPOS`.
+- **A4, en la visita de la C1, en la PC de la caja con el `.exe` del CI:**
+  - Confirmar que «Forzar caída» no aparece en Diagnóstico.
+  - Convivencia con la v2 (ADR-009): las carpetas de la v2 no cambian y la v2 sigue funcionando.
+- **A4, sin confirmar:** instalación sin administrador y datos en `%APPDATA%\KokosPOS`.
 
 ## Problemas conocidos
 
