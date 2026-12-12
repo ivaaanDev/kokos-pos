@@ -17,7 +17,10 @@ concurrency:
 jobs:
   check:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      # Sin firma de código todavía: que electron-builder no busque certificados.
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
     steps:
       - uses: actions/checkout@v7
 
@@ -26,5 +29,39 @@ jobs:
           node-version-file: .node-version
           cache: npm
 
+      - name: Caché de Electron y electron-builder
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: electron-${{ runner.os }}-
+
       - run: npm ci
       - run: npm run check
+      - run: npm run test:e2e
+
+      # Lista en el resumen del job las e2e que fallaron o que solo pasaron al reintentar (flaky).
+      - name: Resumen de las e2e
+        id: e2e
+        if: ${{ !cancelled() }}
+        run: node scripts/e2e-summary.mjs
+
+      - name: Subir trazas de las e2e
+        if: ${{ !cancelled() && (failure() || steps.e2e.outputs.flaky == 'true') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-test-results
+          path: test-results/
+          if-no-files-found: ignore
+
+      - name: Instalador de Windows
+        run: npm run dist:win
+
+      - name: Subir instalador
+        uses: actions/upload-artifact@v7
+        with:
+          name: KokosPOS-Setup
+          path: apps/desktop/release/*/*.exe
+          if-no-files-found: error

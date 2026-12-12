@@ -12,13 +12,19 @@
     "npm": ">=11"
   },
   "scripts": {
+    "postinstall": "install-electron",
+    "dev": "npm run dev -w @pos/desktop",
+    "build": "npm run build -w @pos/desktop",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "test:e2e": "install-electron && npm run build -w @pos/desktop && playwright test",
     "lint": "eslint .",
-    "check": "npm run lint && npm run typecheck && npm run test"
+    "check": "npm run lint && npm run typecheck && npm run test",
+    "dist:win": "npm run dist:win -w @pos/desktop"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
     "@types/node": "24.19.1",
     "eslint": "10.16.0",
     "eslint-plugin-react-hooks": "7.1.1",

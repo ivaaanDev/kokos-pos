@@ -125,3 +125,14 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - El CI corre en `develop`, en `main` y en los PR a cualquiera de las dos.
 - Las versiones (electron-updater) solo se publican desde `main` (G2).
 - `develop` es la rama por omisión en GitHub, para que los PR apunten ahí.
+
+---
+
+## ADR-011 · Avisos de npm audit en herramientas de empaquetado
+
+**Contexto.** `npm audit` marca 1 aviso alto en `tar`, que llega por `electron-builder`. Solo se usa al armar el instalador en el CI; no viaja dentro del `.exe` ni del monitor.
+
+**Decisión.** Se acepta, como el ADR-019 de Mostrador. Se revisa en la G2 al subir `electron-builder`.
+
+**Consecuencias.**
+- Un aviso en una dependencia que sí llega a la caja o al monitor se atiende de inmediato, con su propio ADR si cambia versiones.

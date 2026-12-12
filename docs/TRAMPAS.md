@@ -19,6 +19,14 @@ Errores que ya costaron tiempo, para no repetirlos. Cada una dice el síntoma, l
 
 Antes de copiar un módulo, lee la sección de `docs/TRAMPAS.md` de Mostrador que le corresponde. Ahí están las de e2e en Windows, triggers fuera del snapshot de Drizzle, `safeStorage` en Fedora y `signOut` global de supabase-js.
 
+Ya aplicadas aquí (A2):
+- **`Error: Electron uninstall`.** Electron 44 ya no baja su binario al instalar y electron-vite 5 no lo encuentra. Qué hacer: `install-electron` va en el `postinstall` de la raíz y dentro de los scripts `dev` y `test:e2e`, no en un `predev`, porque npm omite los scripts pre y post con `ignore-scripts`.
+- **Migración que se salta sin aviso.** drizzle compara el `when` del journal con la última migración aplicada. Qué hacer: no editar `_journal.json` a mano; `journal.test.ts` exige que crezca.
+- **`PRAGMA foreign_keys` dentro de una transacción.** No cambia, y drizzle migra todo en una. Qué hacer: `openDatabase` apaga las llaves fuera de la transacción, compara las violaciones antes y después y restaura el respaldo si aumentan. No migrar por otro camino.
+- **La e2e ve la pantalla vieja.** Las e2e corren la app de `apps/desktop/out/`. Qué hacer: usar `npm run test:e2e`, que construye antes; `npx playwright test` solo no reconstruye.
+- **Playwright y la ventana caída.** Una orden pendiente sobre la ventana que se cae (también la traza) lanza «Target crashed», y un `executeJavaScript` sobre ella no responde nunca. Qué hacer: en `ventana-caida.spec.ts` no se usa `page` después de la caída, la traza va apagada y main espera `render-process-gone` y `did-finish-load`.
+- **Instancia única y carpeta de datos.** El candado vive en `userData`. Qué hacer: `applyDataDir()` va antes de `requestSingleInstanceLock()`; si no, la app instalada y la de desarrollo (o dos e2e) pelean por el mismo candado.
+
 ## Del repo nuevo
 
 - **Vitest 4.1 jala Vite 8.** Síntoma: npm instala Vite 8 aunque el monitor fije 7.3.8. Causa: Vitest resuelve vite desde la raíz. Qué hacer: vite 7.3.8 fijado también en el `package.json` raíz; no quitarlo al limpiar dependencias.

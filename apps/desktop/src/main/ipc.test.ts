@@ -1,0 +1,87 @@
+import type { IpcMainInvokeEvent } from 'electron';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IpcResult } from '@pos/contracts';
+import { PosError } from './errors';
+import { registerIpc, type HandlerMap, type IpcDeps } from './ipc';
+
+type Listener = (event: IpcMainInvokeEvent, raw: unknown) => Promise<IpcResult<unknown>>;
+const registered = new Map<string, Listener>();
+
+vi.mock('electron', () => ({
+  ipcMain: { handle: (channel: string, listener: Listener) => registered.set(channel, listener) },
+}));
+
+const event = {} as IpcMainInvokeEvent;
+
+const handlers = (overrides: Partial<HandlerMap> = {}): HandlerMap => ({
+  'app.info': { run: () => ({ version: '1.2.3', isPackaged: false, recoveredFromCrash: false }) },
+  'diag.nativeDialog': { run: () => ({ response: 0 }) },
+  'diag.crashRenderer': { devOnly: true, run: () => null },
+  ...overrides,
+});
+
+const setup = (map: HandlerMap, deps: Partial<IpcDeps> = {}) => {
+  const log = { error: vi.fn() };
+  registerIpc(map, { log, isPackaged: false, isTrustedSender: () => true, ...deps });
+  const call = (channel: string, raw?: unknown) => registered.get(channel)!(event, raw);
+  return { log, call };
+};
+
+beforeEach(() => registered.clear());
+
+describe('registerIpc', () => {
+  it('registra todos los canales del contrato', () => {
+    setup(handlers());
+    expect([...registered.keys()].sort()).toEqual(['app.info', 'diag.crashRenderer', 'diag.nativeDialog']);
+  });
+
+  it('responde con el sobre ok y el dato del handler', async () => {
+    const { call } = setup(handlers());
+    expect(await call('app.info')).toEqual({ ok: true, data: { version: '1.2.3', isPackaged: false, recoveredFromCrash: false } });
+  });
+
+  it('un origen ajeno recibe SIN_PERMISO y el handler no corre', async () => {
+    const run = vi.fn(() => ({ response: 0 }));
+    const { call } = setup(handlers({ 'diag.nativeDialog': { run } }), { isTrustedSender: () => false });
+    expect(await call('diag.nativeDialog')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('un canal solo-desarrollo responde SIN_PERMISO en la app instalada', async () => {
+    const run = vi.fn(() => null);
+    const { call } = setup(handlers({ 'diag.crashRenderer': { devOnly: true, run } }), { isPackaged: true });
+    expect(await call('diag.crashRenderer')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('un canal sin devOnly sí corre en la app instalada', async () => {
+    const { call } = setup(handlers(), { isPackaged: true });
+    expect(await call('diag.nativeDialog')).toEqual({ ok: true, data: { response: 0 } });
+  });
+
+  it('una entrada que no cumple el contrato da VALIDACION', async () => {
+    const run = vi.fn(() => ({ response: 0 }));
+    const { call } = setup(handlers({ 'diag.nativeDialog': { run } }));
+    expect(await call('diag.nativeDialog', { cualquier: 'cosa' })).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('un PosError llega con su código y su mensaje, sin ir al log', async () => {
+    const { call, log } = setup(handlers({
+      'app.info': { run: () => { throw new PosError('CONFLICTO', 'Ya existe.'); } },
+    }));
+    expect(await call('app.info')).toEqual({ ok: false, error: { code: 'CONFLICTO', message: 'Ya existe.' } });
+    expect(log.error).not.toHaveBeenCalled();
+  });
+
+  it('un error inesperado da INTERNO con un mensaje genérico y queda en el log', async () => {
+    const boom = new Error('detalle interno');
+    const { call, log } = setup(handlers({
+      'app.info': { run: async () => { throw boom; } },
+    }));
+    const result = await call('app.info');
+    expect(result).toMatchObject({ ok: false, error: { code: 'INTERNO' } });
+    expect(JSON.stringify(result)).not.toContain('detalle interno');
+    expect(log.error).toHaveBeenCalledWith('[ipc] app.info', boom);
+  });
+});
