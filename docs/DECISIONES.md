@@ -18,6 +18,8 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 ## ADR-002 · Arquitectura: caja local, nube como réplica, monitor por la nube
 
+> **Ajustado por el ADR-013:** la caja sigue siendo la dueña de su operación, pero los datos maestros (catálogo, precios, zonas, usuarios y permisos) pasan a ser de la nube.
+
 **Contexto.** En la v2 todo el negocio pasa por Render: sin internet, o con Render dormido, no se vende. El backend local solo imprime.
 
 **Decisión.** La misma forma que Mostrador:
@@ -136,3 +138,47 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 **Consecuencias.**
 - Un aviso en una dependencia que sí llega a la caja o al monitor se atiende de inmediato, con su propio ADR si cambia versiones.
+
+---
+
+## ADR-012 · Un negocio, varias sucursales, una caja por sucursal
+
+**Contexto.** Habrá una segunda sucursal, sin fecha confirmada. Cada sucursal tendrá su propia impresora y su propio corte. En temporada alta tampoco se usa una segunda caja: siempre es una por sucursal.
+
+**Decisión.**
+- **Jerarquía:** negocio → sucursales → una caja activa por sucursal. Es la regla de Mostrador «una sola caja conectada por tienda» (su ADR-017), aplicada a cada sucursal.
+- **Registros de operación:** todos llevan `branch_id` y `device_id` desde su primera migración (D1 en adelante).
+- **Folio:** corto, por caja y por día.
+- **Impresoras y corte:** son de la caja; cada caja configura las suyas.
+- **Datos compartidos:** catálogo y precios son del negocio y hoy son los mismos en todas las sucursales. Las zonas de envío son de cada sucursal, porque dependen de su ubicación.
+- **Usuarios:** son del negocio; la misma persona entra en cualquier sucursal.
+- **Monitor:** elige la sucursal a la que manda la comanda. Los reportes se ven por sucursal y del negocio completo.
+
+**Consecuencias.**
+- Se lanza con la sucursal actual. Abrir la segunda es dar de alta la sucursal e instalar su caja (G4), no un cambio de código, siempre que la F se haya probado con dos cajas.
+- Precios distintos por sucursal quedan fuera por ahora. Si llegan, se agregan como excepción por sucursal, sin cambiar el modelo.
+- El inventario (H) es por sucursal.
+
+---
+
+## ADR-013 · Datos maestros en la nube, operación en la caja
+
+**Contexto.** Con una sola caja, la caja puede ser dueña de todo y solo subir (como en Mostrador). Con dos, si cada una editara su catálogo o sus usuarios sin conexión, se desfasarían y habría conflictos que resolver.
+
+**Decisión.**
+- **Datos maestros** (catálogo, precios, modificadores, zonas, usuarios, permisos y configuración del negocio):
+  - La nube es su dueña.
+  - Cada caja guarda una copia y vende con ella sin internet.
+  - Se editan **solo con internet**, desde una caja o desde el monitor de alguien con permiso. La edición se valida en la nube y baja a todas las cajas.
+- **Operación** (ventas, comandas, movimientos de caja, cortes y bitácora): la dueña es la caja donde ocurrió. Sube por `outbox`, como en Mostrador.
+- **Antes de la nube (A3 a E):** la caja trabaja con datos maestros locales. Las tablas ya llevan UUID y `updated_at`, para que en la F3 pasen a ser una copia de la nube sin migrar datos.
+
+**Consecuencias.**
+- Nunca hay dos copias editables de un mismo dato, así que no se necesita resolver conflictos.
+- Sin internet no se puede cambiar un precio ni dar de alta un usuario. Es aceptable en este negocio y se avisa en pantalla.
+- **Contraseñas:**
+  - Cambiar una pide internet, como en Mostrador E3.
+  - La caja guarda el hash (scrypt) para permitir entrar sin conexión.
+  - En la nube, el hash solo lo leen las cuentas de las cajas, nunca el monitor.
+- La etapa F crece con una tarea nueva: F3, datos maestros desde la nube.
+- La primera caja crea el negocio y el primer admin. Las siguientes se conectan con una cuenta del negocio y bajan todo de la nube; no pasan por la configuración inicial.

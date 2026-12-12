@@ -1,7 +1,7 @@
 # Plan de desarrollo
 
 **Sin fechas:** se avanza en orden, sobre la marcha. Las tareas se pueden afinar al llegar a ellas; si cambia el alcance, se cambia aquí primero.
-**Lanzamiento:** al terminar la etapa G. H e I llegan después, con el sistema ya en producción.
+**Lanzamiento:** al terminar la G3, con la sucursal actual. La segunda sucursal entra con la G4 cuando abra. H e I llegan después, con el sistema ya en producción.
 
 **Columna «Carril»:**
 - **Núcleo:** toca contrato IPC, base, permisos o sincronización. Va en secuencia, una tarea a la vez.
@@ -19,7 +19,7 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 | A0 | Documentos iniciales y ramas | Ivan | `AGENTS.md`, `CLAUDE.md`, `docs/` y `docs/legacy/esquema-v2.sql` en `main` como primer commit. Crear `develop` desde `main` y ponerla como rama por omisión en GitHub, para que los PR apunten ahí |
 | A1 | Monorepo, herramientas y CI | Núcleo | Raíz como la de Mostrador: workspaces, `.npmrc` (`save-exact`, `engine-strict`), `.node-version` 24, `.gitattributes` (`* text=auto eol=lf`), `.gitignore`, `.editorconfig`, ESLint (con la regla que prohíbe `alert`/`confirm`/`prompt`), `tsconfig.base.json`. Los cinco workspaces existen y compilan aunque estén casi vacíos. `npm run check` en verde. `.github/workflows/windows.yml` corre `check` en `windows-latest` con push a `develop` y `main`, PR a esas dos y manual (las e2e y `dist:win` se agregan en la A2) |
 | A2 | Caja base desde Mostrador | Núcleo | Copiar y adaptar: `window.ts` (sin menú, foco, sin recarga ni zoom, ventana caída que se recarga), instancia única, `dialogs.ts` (`showMessage`), `log.ts` (electron-log con tope de 5 MB), contrato IPC (`call()`), `paths.ts`, SQLite con migraciones seguras y respaldos. `appId` y carpeta de datos propios, distintos a los de la v2 (ADR-009). Pantalla mínima «Koko's POS» con Diagnóstico. E2e de humo: abre, Ctrl+R no recarga, segunda instancia no abre, la ventana caída se recupera. CI con e2e y `dist:win` (sube el `.exe`) |
-| A3 | Usuarios, sesión y permisos | Núcleo | Usuario y contraseña (scrypt) desde Mostrador B1, sin PIN. Roles iniciales: admin, cajero y quien toma órdenes (ver REGLAS, pendiente). Catálogo de permisos propio de Koko's en `@pos/core`. Bloqueo tras 5 intentos. El usuario nunca se borra; la tienda no se queda sin admin |
+| A3 | Usuarios, sesión y permisos | Núcleo | Desde Mostrador B1, adaptado (REGLAS «Usuarios y permisos»). Usuario y contraseña (scrypt), sin PIN. Roles `admin` y `personal`; catálogo de permisos de Koko's en `@pos/core` (el de REGLAS), con permisos por usuario. Bloqueo tras 5 intentos. Nunca se borra; el negocio no se queda sin admin activo. Configuración inicial: la primera caja crea el primer admin. Usuarios del **negocio** (ADR-013): UUID y `updated_at`, sin nada atado a esta caja, para que en la F3 pasen a ser copia de la nube. Diagnóstico pide `config.admin` |
 | A4 | Prueba en Windows | Ivan | Instalar el `.exe` del CI en la PC de la caja o una igual. Probar: foco tras un diálogo, escribir enseguida, Ctrl+R, Alt sola, instancia única |
 
 ## B · Rediseño (fase 3)
@@ -40,16 +40,16 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| D1 | Catálogo | Núcleo | Categorías, productos, grupos de modificadores y modificadores, zonas de envío. Todo enlazado por id (no por nombre). El grupo de especialidades se marca con una bandera, no por su texto. Centavos. Pantalla de catálogo para el admin |
+| D1 | Catálogo y sucursales | Núcleo | Sucursal actual y caja (`branch_id`, `device_id`) en `settings`, sin pantalla de alta todavía. Catálogo del negocio: categorías, productos, grupos de modificadores y modificadores. Zonas de envío por sucursal. Todo enlazado por id (no por nombre); el grupo de especialidades lleva bandera. Centavos, UUID y `updated_at` (datos maestros, ADR-013). Pantalla de catálogo para quien tenga `catalogo.editar` |
 | D2 | Pedido y recibo | Núcleo | Reglas puras en `@pos/core`: precio de un renglón con especialidades gratis y extras, envío por viaje o por artículo, total. El pedido guarda renglones con producto, modificadores (id, nombre y precio congelados) y envío como renglón. `buildReceipt(pedido)` arma el ticket del cliente y la orden de cocina desde la base; reimprimir usa la misma función con «REIMPRESIÓN» |
 
 ## E · Caja local (fase 6)
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| E1 | Venta y cobro | Núcleo | Mostrador y domicilio. Cobro con efectivo, tarjeta o transferencia; con efectivo, «pagó con» y cambio. UUID desde que se abre el cobro (idempotente). Folio corto por día. Imprime según REGLAS |
+| E1 | Venta y cobro | Núcleo | Mostrador y domicilio. Cobro con efectivo, tarjeta o transferencia; con efectivo, «pagó con» y cambio. UUID desde que se abre el cobro (idempotente). Cada venta lleva `branch_id` y `device_id`; folio corto por caja y por día. Imprime según REGLAS |
 | E2 | Comandas abiertas | Núcleo | Abrir, agregar, editar y cancelar una comanda; cobrarla después. Qué imprime cocina al editar: según REGLAS (pendiente) |
-| E3 | Caja y corte | Núcleo | Apertura, entradas y salidas (los gastos de hoy) con motivo, corte con efectivo contado, diferencia y foto inmutable. Desglose por método de pago |
+| E3 | Caja y corte | Núcleo | Corte por caja. Apertura, entradas y salidas (gastos y sueldos) con motivo, corte con efectivo contado, diferencia y foto inmutable. Desglose por método de pago. Sin `caja.verEsperado`, corte ciego (REGLAS) |
 | E4 | Ventas del día | Núcleo | Historial, detalle, reimprimir, cancelar con motivo y permiso, corregir método de pago con bitácora |
 | E5 | Respaldos | **Aislado** | Desde Mostrador F2: automático diario y al cerrar el corte, carpeta externa, 30 copias |
 
@@ -57,11 +57,12 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| F1 | Supabase | Núcleo | Proyecto de desarrollo local (CLI + podman). Tablas espejo con RLS desde el día uno, `has_permission()` igual al catálogo de `@pos/core` (prueba que los compara), pgTAP |
-| F2 | Sincronización | Núcleo | Desde Mostrador E2: outbox en orden, lotes, reintentos, atorados, latido, una sola caja conectada |
-| F3 | Usuarios en el monitor | Núcleo | Desde Mostrador E3: usuarios espejo, código de tienda y QR |
-| F4 | Comandas desde el monitor | Núcleo | `store_commands` desde Mostrador E4, con el pedido estructurado de D2. Hasta 5 personas a la vez. La caja revalida precios y permisos, aplica e imprime cocina |
-| F5 | Pantallas del monitor | Núcleo | Tomar orden (catálogo con modificadores), estado de mis comandas, reportes del día y corte para el dueño |
+| F1 | Supabase | Núcleo | Proyecto de desarrollo local (CLI + podman). Modelo negocio → sucursales → cajas (ADR-012). Tablas espejo de operación y tablas de datos maestros, con RLS por negocio y sucursal desde el día uno. `has_permission()` igual al catálogo de `@pos/core` (prueba que los compara). pgTAP |
+| F2 | Sincronización de operación | Núcleo | Desde Mostrador E2 y su `fix/una-caja`: outbox en orden, lotes, reintentos, atorados, latido. **Una caja activa por sucursal** (no por negocio). Integración con **dos cajas** de sucursales distintas contra la Supabase local |
+| F3 | Datos maestros desde la nube | Núcleo | **Nueva (ADR-013).** La nube pasa a ser dueña de catálogo, zonas, usuarios y permisos: la primera caja los sube una vez; las cajas bajan cambios (al arrancar, periódico y por Realtime) y venden con su copia sin internet. Editar desde la caja exige internet y se valida en la nube. Hash de contraseña legible solo por las cuentas de caja. Una caja nueva se conecta sin pasar por la configuración inicial |
+| F4 | Usuarios en el monitor | Núcleo | Desde Mostrador E3: usuarios espejo en Supabase Auth, código del negocio y QR. Los mismos usuarios y permisos que en las cajas |
+| F5 | Comandas desde el monitor | Núcleo | `store_commands` desde Mostrador E4, con el pedido estructurado de D2 y la **sucursal destino**. Hasta 5 personas a la vez. Solo la caja de esa sucursal lo aplica, revalida precios y permisos, e imprime cocina |
+| F6 | Pantallas del monitor | Núcleo | Celular e iPad. Elegir sucursal, tomar orden (catálogo con modificadores), estado de mis comandas. Con permiso: ventas del día y corte por sucursal y del negocio |
 
 ## G · Lanzamiento (fase 8)
 
@@ -70,18 +71,19 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 | G1 | Importador de catálogo | **Aislado** | Script de solo lectura contra el Supabase de la v2: categorías, productos, modificadores y zonas a la base nueva, con vista previa. No se migran tickets ni gastos (ADR-007) |
 | G2 | Instalador y versiones | Núcleo | Desde Mostrador F2: fuses, electron-updater con repo público de versiones, entornos de GitHub y variables del Supabase de producción. Las versiones se publican solo desde `main`, con tag `vX.Y.Z` |
 | G3 | Piloto y corte | Ivan | Supabase de producción nuevo. Piloto en paralelo con la v2 (ADR-009). Al confirmar: apagar Render, pausar el Supabase de la v2 (con eso muere la contraseña que quedó en el historial) y quitar a Devin y Copilot del repo viejo |
+| G4 | Segunda sucursal | Ivan | Cuando abra: alta de la sucursal y sus zonas, instalar su caja, conectarla a la nube (baja catálogo y usuarios), configurar sus impresoras. Sin cambios de código si la F2 y la F3 pasaron con dos cajas |
 
 ## H · Inventario de materia prima (fase 9)
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| H1 | Insumos y unidades | Núcleo | Insumo con unidad base (g, ml o pieza) y presentaciones con su equivalencia. Movimientos que solo se agregan; la existencia se calcula de ellos |
+| H1 | Insumos y unidades | Núcleo | Insumo del negocio con unidad base (g, ml o pieza) y presentaciones con su equivalencia. Existencia **por sucursal**, con movimientos que solo se agregan; la existencia se calcula de ellos |
 | H2 | Recetas por versión | Núcleo | Receta por producto y por modificador, con fecha de inicio (temporadas). La venta guarda qué versión usó |
 | H3 | Entradas y conteos | Núcleo | Entradas en la presentación que llega, desde la caja y desde el monitor (como comando), con costo. Conteo físico con ajuste y merma |
-| H4 | Consumo y reporte semanal | Núcleo | Consumo teórico por venta. Reporte de lunes a domingo por insumo: inicial + entradas − consumo = esperado, contra lo contado |
+| H4 | Consumo y reporte semanal | Núcleo | Consumo teórico por venta. Reporte de lunes a domingo por insumo y por sucursal: inicial + entradas − consumo = esperado, contra lo contado |
 
 ## I · Estadísticas (fase 10)
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| I1 | Estadísticas | Núcleo | Ventas por hora, por producto, por persona que tomó la orden y por método de pago, en la caja y en el monitor. Se afinan con el dueño antes de empezar |
+| I1 | Estadísticas | Núcleo | Ventas por hora, por producto, por persona que tomó la orden y por método de pago, por sucursal y del negocio completo, en la caja y en el monitor (con `reportes.ver`). Se afinan con los dueños antes de empezar |
