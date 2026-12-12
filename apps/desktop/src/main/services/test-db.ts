@@ -1,15 +1,17 @@
 // Ayudas para las pruebas de los servicios: una base real en una carpeta temporal, con las migraciones de verdad.
 // De Mostrador (services/test-db.ts), sin productos. La bitácora se guarda en memoria para revisarla.
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Role } from '@pos/core';
+import { normalizeText, type Role } from '@pos/core';
 import { openDatabase, type OpenedDatabase } from '../db';
-import { operators } from '../db/schema';
+import { branches, operators } from '../db/schema';
 import type { Audit, AuditEntry } from './audit';
 import { hashPassword } from './password';
+import { setSetting } from './settings';
+import { ensureDeviceId, type Station } from './station';
 
 export const MIGRATIONS = fileURLToPath(new URL('../../../drizzle', import.meta.url));
 
@@ -69,6 +71,26 @@ export function openTestDb(root = makeTestRoot()): TestDb {
       removeDir(root);
     },
   };
+}
+
+/** Una carpeta con solo las primeras `count` migraciones, para abrir una base de una versión anterior. De Mostrador. */
+export function migrationsUpTo(count: number, root: string): string {
+  const folder = join(root, `migraciones-hasta-${count}`);
+  mkdirSync(join(folder, 'meta'), { recursive: true });
+  const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8')) as { entries: Array<{ tag: string }> };
+  journal.entries = journal.entries.slice(0, count);
+  writeFileSync(join(folder, 'meta', '_journal.json'), JSON.stringify(journal));
+  for (const entry of journal.entries) cpSync(join(MIGRATIONS, `${entry.tag}.sql`), join(folder, `${entry.tag}.sql`));
+  return folder;
+}
+
+/** Deja la caja con su device_id y su sucursal, sin pasar por la configuración inicial ni escribir en la bitácora. */
+export function seedBranch(db: OpenedDatabase['db'], name = 'Centro'): Station {
+  const at = '2026-12-01T12:00:00.000Z';
+  const branchId = crypto.randomUUID();
+  db.insert(branches).values({ id: branchId, name, nameKey: normalizeText(name), createdAt: at, updatedAt: at }).run();
+  setSetting(db, 'branch_id', branchId, at);
+  return { branchId, deviceId: ensureDeviceId(db) };
 }
 
 let counter = 0;

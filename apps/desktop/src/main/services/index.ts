@@ -4,7 +4,7 @@ import type { EventName, EventPayload } from '@pos/contracts';
 import type { Db } from '../db';
 import type { Audit } from './audit';
 import { AuthService } from './auth';
-import { createFirstAdmin, setupStatus } from './setup';
+import { createBranch, createFirstAdmin, setupStatus } from './setup';
 import { UsersService } from './users';
 
 export type Emit = <E extends EventName>(event: E, payload: EventPayload<E>) => void;
@@ -14,6 +14,7 @@ export interface AppServices {
   readonly auth: AuthService;
   readonly users: UsersService;
   setupStatus(): ReturnType<typeof setupStatus>;
+  createBranch(input: { name: string }): ReturnType<typeof createBranch>;
   createFirstAdmin(input: { name: string; password: string }): ReturnType<typeof createFirstAdmin>;
 }
 
@@ -25,6 +26,7 @@ export function createServices(deps: { db: Db; audit: Audit; emit: Emit }): AppS
     auth,
     users,
     setupStatus: () => setupStatus(deps.db),
+    createBranch: (input) => createBranch({ db: deps.db }, input),
     createFirstAdmin: (input) => createFirstAdmin({ db: deps.db, audit: deps.audit }, input),
   };
 }

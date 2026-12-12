@@ -40,8 +40,28 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| D1 | Catálogo y sucursales | Núcleo | Sucursal actual y caja (`branch_id`, `device_id`) en `settings`, sin pantalla de alta todavía. Catálogo del negocio: categorías, productos, grupos de modificadores y modificadores. Zonas de envío por sucursal. Todo enlazado por id (no por nombre); el grupo de especialidades lleva bandera. Centavos, UUID y `updated_at` (datos maestros, ADR-013). Pantalla de catálogo para quien tenga `catalogo.editar` |
+| D1a | Sucursal, caja y bitácora | Núcleo | Rama `feat/d1a-sucursal`. Identidad de la caja (`device_id`, `branch_id`) en `settings` y tabla `branches`. Una caja sin sucursal la pide antes que nada y main no atiende otra cosa; sin pantalla de alta de sucursales. `audit_log` como tabla con `branch_id` y `device_id` |
+| D1b | Catálogo | Núcleo | Rama `feat/d1b-catalogo`, con la D1a ya en `develop`. Catálogo del negocio: categorías, productos, grupos de modificadores y modificadores. Zonas de envío por sucursal. Todo enlazado por id; el grupo de especialidades lleva bandera. Centavos, UUID y `updated_at` (ADR-013). Pantalla para quien tenga `catalogo.editar`. Diseño acordado abajo |
 | D2 | Pedido y recibo | Núcleo | Reglas puras en `@pos/core`: precio de un renglón con especialidades gratis y extras, envío por viaje o por artículo, total. El pedido guarda renglones con producto, modificadores (id, nombre y precio congelados) y envío como renglón. `buildReceipt(pedido)` arma el ticket del cliente y la orden de cocina desde la base; reimprimir usa la misma función con «REIMPRESIÓN» |
+
+**Diseño acordado de la D1b** (su sesión entrega su propio plan a partir de esto):
+
+- **Tablas** (migración nueva), con UUID, `name_key` (`normalizeText`), `active`, fechas y centavos con CHECK ≥ 0:
+  - `categories`: nombre y emoji.
+  - `products`: categoría, precio base, si cobra envío, especialidades gratis y precio de especialidad extra.
+  - `modifier_groups`: categoría y bandera de especialidad.
+  - `modifiers`: grupo y precio extra.
+  - `delivery_zones`: sucursal, costo, por viaje o por artículo, y si requiere nota (solo se guarda; exigirla sigue PENDIENTE).
+- **Nombres repetidos:** se rechazan dentro del mismo alcance (REGLAS, «Catálogo»), con índice único. Cuentan también los desactivados: el error dice que lo actives.
+- **Nada se borra: se desactiva.** No hay botón de borrar junto a Editar. Algo desactivado no acepta hijos nuevos y los que tiene se conservan. Un producto se puede vender si él y su categoría están activos.
+- **Un grupo no cambia de categoría.** Un producto sí.
+- **Canales:** `catalog.get` (con sesión: todo el catálogo y las zonas de esta sucursal); `catalog.saveCategory`, `saveProduct`, `saveGroup`, `saveModifier`, `saveZone` y `catalog.setActive` (con `catalogo.editar`).
+- **Bitácora:** cada cambio se escribe en la misma transacción con `writeAudit(tx)`, como Mostrador, con el precio anterior.
+- **Formulario de producto en secciones:** Datos, Precio, Especialidades (gratis y precio de la extra, siempre visibles) y Envío. «Cobra envío» viene apagado por omisión.
+- **Producto con precio 0:** se acepta, con aviso.
+- **Grupo de especialidades:** la pantalla avisa que se cobra el precio del producto, no el del modificador.
+- **De Mostrador:** `CatalogService` con sus pruebas, solo lo que aplica (sin códigos, granel, existencia, costo, búsqueda ni outbox), y `parsePesos` y `formatMXN` de `money.ts`.
+- **Fuera:** precios del pedido y recibo (D2), importador de la v2 (G1) e imágenes de categoría (B).
 
 ## E · Caja local (fase 6)
 
@@ -59,7 +79,7 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 |---|---|---|---|
 | F1 | Supabase | Núcleo | Proyecto de desarrollo local (CLI + podman). Modelo negocio → sucursales → cajas (ADR-012). Tablas espejo de operación y tablas de datos maestros, con RLS por negocio y sucursal desde el día uno. `has_permission()` igual al catálogo de `@pos/core` (prueba que los compara). pgTAP |
 | F2 | Sincronización de operación | Núcleo | Desde Mostrador E2 y su `fix/una-caja`: outbox en orden, lotes, reintentos, atorados, latido. **Una caja activa por sucursal** (no por negocio). Integración con **dos cajas** de sucursales distintas contra la Supabase local |
-| F3 | Datos maestros desde la nube | Núcleo | **Nueva (ADR-013).** La nube pasa a ser dueña de catálogo, zonas, usuarios y permisos: la primera caja los sube una vez; las cajas bajan cambios (al arrancar, periódico y por Realtime) y venden con su copia sin internet. Editar desde la caja exige internet y se valida en la nube. Hash de contraseña legible solo por las cuentas de caja. Una caja nueva se conecta sin pasar por la configuración inicial |
+| F3 | Datos maestros desde la nube | Núcleo | **Nueva (ADR-013).** La nube pasa a ser dueña de catálogo, zonas, usuarios y permisos: la primera caja los sube una vez; las cajas bajan cambios (al arrancar, periódico y por Realtime) y venden con su copia sin internet. Editar desde la caja exige internet y se valida en la nube. Hash de contraseña legible solo por las cuentas de caja. Una caja nueva se conecta sin pasar por la configuración inicial. **Pendiente de decidir:** si la nube adopta lo creado en la caja (sucursal, catálogo, usuarios) con los mismos UUID o si se descarta por ser de prueba. La pantalla «¿De qué sucursal es esta caja?» (D1a) se amplía para elegir una que baja de la nube |
 | F4 | Usuarios en el monitor | Núcleo | Desde Mostrador E3: usuarios espejo en Supabase Auth, código del negocio y QR. Los mismos usuarios y permisos que en las cajas |
 | F5 | Comandas desde el monitor | Núcleo | `store_commands` desde Mostrador E4, con el pedido estructurado de D2 y la **sucursal destino**. Hasta 5 personas a la vez. Solo la caja de esa sucursal lo aplica, revalida precios y permisos, e imprime cocina |
 | F6 | Pantallas del monitor | Núcleo | Celular e iPad. Elegir sucursal, tomar orden (catálogo con modificadores), estado de mis comandas. Con permiso: ventas del día y corte por sucursal y del negocio |

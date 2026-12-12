@@ -5,7 +5,7 @@
 // Para cambiar el esquema: edita este archivo y corre `npm run db:generate -w @pos/desktop`.
 // Nunca edites una migración ya publicada; crea una nueva.
 
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** Configuración de la pizzería y de esta PC (clave → valor). Nunca guarda contraseñas ni hashes. */
 export const settings = sqliteTable('settings', {
@@ -13,6 +13,21 @@ export const settings = sqliteTable('settings', {
   value: text().notNull(),
   updatedAt: text().notNull(),
 });
+
+/** Sucursales del negocio (ADR-012, datos maestros). Cuál es la de esta caja lo dice `settings.branch_id`. */
+export const branches = sqliteTable(
+  'branches',
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    /** Nombre en minúsculas y sin acentos (`normalizeText`): no se repite. */
+    nameKey: text().notNull(),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [uniqueIndex('branches_name_key_uq').on(t.nameKey)],
+);
 
 /**
  * Usuarios del negocio (ADR-013): el mismo usuario entra en cualquier caja. Nada de esta tabla es de esta caja,
@@ -43,3 +58,23 @@ export const loginLocks = sqliteTable('login_locks', {
   /** ISO en UTC. Mientras sea futura, el usuario no puede entrar en esta caja. */
   lockedUntil: text(),
 });
+
+/**
+ * Bitácora (operación, ADR-013): quién hizo qué, en qué sucursal y en qué caja. Solo se agrega.
+ * `operator_id` va sin llave foránea, como en Mostrador: el registro vale por sí solo.
+ */
+export const auditLog = sqliteTable(
+  'audit_log',
+  {
+    id: text().primaryKey(),
+    at: text().notNull(),
+    branchId: text().notNull().references(() => branches.id),
+    deviceId: text().notNull(),
+    operatorId: text(),
+    action: text().notNull(),
+    entity: text(),
+    entityId: text(),
+    data: text({ mode: 'json' }).$type<Record<string, unknown>>(),
+  },
+  (t) => [index('audit_log_at_idx').on(t.at)],
+);

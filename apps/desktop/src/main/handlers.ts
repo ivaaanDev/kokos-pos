@@ -16,6 +16,7 @@ export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => 
   return {
     'app.info': {
       auth: 'publico',
+      allowWithoutBranch: true, // no lee la base: versión y aviso de recuperación
       run: () => ({
         version: app.getVersion(),
         isPackaged: app.isPackaged,
@@ -23,7 +24,8 @@ export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => 
       }),
     },
 
-    'setup.status': { auth: 'publico', run: () => s.setupStatus() },
+    'setup.status': { auth: 'publico', allowWithoutBranch: true, run: () => s.setupStatus() },
+    'setup.createBranch': { auth: 'publico', allowWithoutBranch: true, run: (input) => s.createBranch(input) },
     'setup.createFirstAdmin': { auth: 'publico', run: (input) => s.createFirstAdmin(input) },
 
     'auth.operators': { auth: 'publico', run: () => s.auth.listOperators() },

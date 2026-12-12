@@ -18,6 +18,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - Catálogo, precios, modificadores, usuarios y permisos son del negocio: los mismos en todas las sucursales.
 - Las zonas de envío y sus costos son de cada sucursal.
 - Cada sucursal tiene una caja, con su propio folio diario, sus impresoras y su corte.
+- Una caja sin sucursal la pide antes que nada y no hace otra cosa hasta tenerla. Se elige una sola vez. El nombre es de 2 a 40 caracteres.
 - El monitor elige a qué sucursal manda la comanda. Por omisión, la última que usó esa persona.
 - Los reportes y estadísticas se ven por sucursal y del negocio completo (según permiso).
 - **PENDIENTE:** precios distintos por sucursal (hoy no se necesitan; el modelo lo permitiría como excepción).
@@ -27,6 +28,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Categorías:** nombre único, emoji e imagen opcional. Se desactivan, no se borran.
 - **Productos:** nombre, precio base, categoría, si cobra envío, cuántas especialidades incluye gratis y el precio de cada especialidad extra. Se desactivan, no se borran.
 - **Modificadores:** pertenecen a un grupo (por ejemplo, Especialidades, Extras, Salsas) y aplican a los productos de una categoría. Cada uno tiene su precio extra (puede ser 0).
+- **Nombres repetidos:** se rechazan solo dentro del mismo alcance, sin distinguir mayúsculas ni acentos: categorías en el negocio, productos y grupos en su categoría, modificadores en su grupo y zonas en su sucursal.
 - **Regla de especialidades:** las primeras N especialidades de un producto son gratis (N = las que incluye el producto); cada una de más cuesta el precio de especialidad extra **del producto**, no el del modificador. Los modificadores de otros grupos cobran su propio precio.
 - **Cambia en el repo nuevo:** en la v2 los productos y modificadores se enlazan a la categoría por su **nombre**, y el grupo de especialidades se reconoce por texto, con dos reglas distintas (igual a «Especialidades» en un lado, «contiene especialidad» en otro). En el repo nuevo todo se enlaza por id y el grupo lleva una bandera.
 

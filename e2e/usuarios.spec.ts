@@ -5,7 +5,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crearPrimerAdmin, entrar, intentarEntrar, invoke, launch, salir } from './helpers';
+import { crearPrimerAdmin, crearSucursal, entrar, intentarEntrar, invoke, launch, salir, SUCURSAL } from './helpers';
 
 const ADMIN = { name: 'Ivan', password: 'clave-de-ivan' };
 const ANA = { name: 'Ana', temporal: 'temporal-ana', password: 'clave-de-ana' };
@@ -29,8 +29,28 @@ test.afterAll(async () => {
 const diagnostico = () => page.getByRole('heading', { name: 'Diagnóstico' });
 const fila = (name: string) => page.getByRole('listitem', { name });
 
-test('configuración inicial: la caja vacía pide el primer admin, y al reabrirla ya no', async () => {
+test('la caja vacía pide primero su sucursal; mientras no la tenga, main no atiende nada más', async () => {
   await expect(page.getByRole('heading', { name: "Koko's POS" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '¿De qué sucursal es esta caja?' })).toBeVisible();
+  const sinSucursal = { ok: false, error: { code: 'CONFLICTO', message: 'La caja no tiene sucursal.' } };
+  expect(await invoke(page, 'users.list')).toEqual(sinSucursal);
+  expect(await invoke(page, 'auth.operators')).toEqual(sinSucursal);
+  expect(await invoke(page, 'setup.createFirstAdmin', { name: 'Otro', password: 'otra-clave-1' })).toEqual(sinSucursal);
+
+  await page.getByRole('button', { name: 'Guardar sucursal' }).click();
+  await expect(page.getByRole('alert')).toHaveText('El nombre de la sucursal es de 2 a 40 caracteres.');
+  await crearSucursal(page);
+  // Ya tiene: otra se rechaza.
+  expect(await invoke(page, 'setup.createBranch', { name: 'Norte' })).toMatchObject({ ok: false, error: { code: 'CONFLICTO' } });
+
+  // A medias: al reabrir sigue en el paso que falta.
+  await app.close();
+  ({ app, page } = await launch(dataDir));
+  await expect(page.getByRole('heading', { name: 'Crea el primer administrador' })).toBeVisible();
+  expect(await invoke(page, 'setup.status')).toMatchObject({ ok: true, data: { needsFirstAdmin: true, branch: { name: SUCURSAL } } });
+});
+
+test('con sucursal, la caja pide el primer admin, y al reabrirla ya no', async () => {
   // Sin sesión, nada que pida sesión responde.
   expect(await invoke(page, 'users.list')).toMatchObject({ ok: false, error: { code: 'SIN_SESION' } });
 
@@ -56,6 +76,7 @@ test('inicio de sesión: la contraseña incorrecta dice cuántos intentos quedan
   await expect(page.getByRole('alert')).toHaveText('Contraseña incorrecta. Te quedan 4 intentos.');
   await entrar(page, ADMIN.name, ADMIN.password);
   await expect(page.getByText('Administrador', { exact: true })).toBeVisible();
+  await expect(page.getByText(`Sucursal: ${SUCURSAL}`)).toBeVisible();
 });
 
 test('el admin abre Diagnóstico con Ctrl+Shift+D', async () => {

@@ -1,6 +1,6 @@
 // Infraestructura IPC. Cada canal pasa por los mismos filtros, en este orden:
-//   origen confiable → solo-desarrollo → validación zod → sesión → cambio de contraseña → permiso → handler → sobre.
-// La regla de sesión, cambio de contraseña y permiso vive en access.ts (de Mostrador).
+//   origen confiable → solo-desarrollo → validación zod → sucursal → sesión → cambio de contraseña → permiso → handler → sobre.
+// La regla de sucursal, sesión, cambio de contraseña y permiso vive en access.ts (de Mostrador).
 // Por omisión todo canal exige sesión; los públicos lo declaran explícitamente.
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
@@ -26,6 +26,8 @@ export interface IpcDeps {
   readonly log: Pick<Logger, 'error'>;
   readonly isPackaged: boolean;
   readonly isTrustedSender: (event: IpcMainInvokeEvent) => boolean;
+  /** La caja ya tiene sucursal. Sin ella solo se atiende la configuración inicial. */
+  readonly hasBranch: () => boolean;
   /** El usuario con sesión, leído de la base en cada llamada (sin caché). */
   readonly currentOperator: () => CurrentOperator | null;
   /** Alguien con sesión pidió algo sin permiso: queda en la bitácora. */
@@ -48,7 +50,7 @@ export function registerIpc(handlers: HandlerMap, deps: IpcDeps): void {
 
       try {
         const operator = deps.currentOperator();
-        const access = checkAccess(spec, operator);
+        const access = checkAccess(spec, operator, deps.hasBranch());
         if (!access.ok) {
           if (access.denied) deps.onDenied(channel, access.denied, operator);
           return fail(access.code, access.message);

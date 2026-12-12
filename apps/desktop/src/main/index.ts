@@ -6,8 +6,9 @@ import { initLog, log } from './log';
 import { applyDataDir, resolvePaths } from './paths';
 import { createMainWindow } from './window';
 import { showMessage } from './dialogs';
-import { createLogAudit } from './services/audit';
+import { createAudit } from './services/audit';
 import { createServices, type Emit } from './services';
+import { ensureDeviceId } from './services/station';
 
 const APP_TITLE = "Koko's POS";
 
@@ -86,7 +87,8 @@ if (!app.requestSingleInstanceLock()) {
     const emit: Emit = (event, payload) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(event, payload);
     };
-    const audit = createLogAudit(log);
+    ensureDeviceId(database.db);
+    const audit = createAudit(database.db, log);
     const services = createServices({ db: database.db, audit, emit });
 
     registerIpc(buildHandlers(flags, services, () => mainWindow), {
@@ -94,6 +96,7 @@ if (!app.requestSingleInstanceLock()) {
       isPackaged: app.isPackaged,
       isTrustedSender: (event) =>
         mainWindow !== null && event.sender === mainWindow.webContents && event.senderFrame === event.sender.mainFrame,
+      hasBranch: () => services.setupStatus().branch !== null,
       currentOperator: () => services.auth.current(),
       onDenied: (channel, permission, operator) =>
         audit({ action: 'acceso.negado', operatorId: operator?.id ?? null, data: { canal: channel, permiso: permission } }),

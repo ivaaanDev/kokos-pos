@@ -163,6 +163,8 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 ## ADR-013 · Datos maestros en la nube, operación en la caja
 
+> **Excepción temporal (D1):** mientras no exista la nube (hasta la F3), la sucursal y el catálogo se crean y se editan en la caja.
+
 **Contexto.** Con una sola caja, la caja puede ser dueña de todo y solo subir (como en Mostrador). Con dos, si cada una editara su catálogo o sus usuarios sin conexión, se desfasarían y habría conflictos que resolver.
 
 **Decisión.**

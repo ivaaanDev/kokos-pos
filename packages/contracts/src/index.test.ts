@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHANNELS, EVENTS, LoginPassword, Password, PermissionList, UserName, contract, isChannel, isEventName } from './index';
+import { BranchName, CHANNELS, EVENTS, LoginPassword, Password, PermissionList, UserName, contract, isChannel, isEventName } from './index';
 
 describe('contrato IPC', () => {
   it('la lista blanca del preload tiene exactamente los canales del contrato', () => {
@@ -56,6 +56,14 @@ describe('esquemas de usuarios', () => {
     expect(UserName.parse('  Ana  ')).toBe('Ana');
     expect(UserName.safeParse(' A ').success).toBe(false);
     expect(UserName.safeParse('a'.repeat(41)).success).toBe(false);
+  });
+
+  it('el nombre de la sucursal se recorta y va de 2 a 40 caracteres', () => {
+    expect(BranchName.parse('  Centro  ')).toBe('Centro');
+    expect(BranchName.safeParse('a'.repeat(40)).success).toBe(true);
+    for (const bad of ['', ' A ', 'a'.repeat(41)]) {
+      expect(message(BranchName.safeParse(bad))).toBe('El nombre de la sucursal es de 2 a 40 caracteres.');
+    }
   });
 
   it('la lista de permisos tiene tope', () => {
