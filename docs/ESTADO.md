@@ -36,7 +36,7 @@
   - **Bitácora:** `Audit` inyectado que escribe en el log (sin secretos).
   - **Pantallas** en HTML simple con botones grandes: Configuración, Entrar, Cambiar contraseña, Inicio y Usuarios.
   - **Pruebas:** unitarias de catálogo, contrato, contraseña, acceso, IPC, auth, usuarios y configuración; e2e `usuarios.spec.ts` (configuración inicial, login, Diagnóstico sin permiso, alta de personal, bloqueo y desbloqueo, último admin). `cierre-brusco.spec.ts`: matar el árbol de procesos de Electron y reabrir; el admin sigue, el personal sigue bloqueado y SQLite recupera lo que quedó en `caja.db-wal`. `ventana-caida` ahora entra como admin y revisa que la sesión siga tras la caída.
-- **D1a · Sucursal, caja y bitácora** (rama `feat/d1a-sucursal`, falta la prueba a mano de Ivan):
+- **D1a · Sucursal, caja y bitácora** (rama `feat/d1a-sucursal`, prueba a mano OK):
   - **Identidad de la caja** (`station.ts`): `device_id` se crea una vez al arrancar; `branch_id` apunta a `branches`. Las dos viven en `settings`. `requireStation(tx)` da los dos ids a cada registro de operación.
   - **Sucursal antes que nada** (`Sucursal.tsx`, canal `setup.createBranch`): la pide toda caja sin sucursal, tenga o no usuarios, así que una base de la A3 se conserva. La misma pantalla se ampliará en la F3 y la G4.
   - **Candado en main** (`access.ts`): sin sucursal solo responden `app.info`, `setup.status` y `setup.createBranch`; lo demás, `CONFLICTO`.
@@ -47,7 +47,7 @@
 
 ## Siguiente
 
-- Prueba a mano de la D1a y mezcla a `develop`. Después, la D1b (catálogo) en sesión nueva, rama `feat/d1b-catalogo`; su diseño está en `docs/PLAN.md`. B y C en paralelo cuando haya datos (ver `docs/PLAN.md`).
+- Mezcla de la D1a a `develop`. Después, la D1b (catálogo) en sesión nueva, rama `feat/d1b-catalogo`; su diseño está en `docs/PLAN.md`. B y C en paralelo cuando haya datos (ver `docs/PLAN.md`).
 - C1 (prueba de impresión) en cuanto Ivan tenga el modelo de las impresoras de cliente y de cocina, cómo se conectan y la versión de Windows de la caja. En esa visita se cierra lo que falta de la A4.
 
 ## Pendientes del negocio
@@ -59,7 +59,6 @@ Ver los **PENDIENTE** de `docs/REGLAS-NEGOCIO.md`. Los que bloquean pronto:
 
 ## Pendientes técnicos
 
-- **Renombrar la sucursal:** no hay pantalla, así que un error al escribirla no se corrige desde la app. Falta decidir en qué tarea entra (con `config.admin`).
 - **E:** lo que mueve dinero escribe su bitácora con `writeAudit(tx)`. Usuarios y sesión (A3) todavía la escriben después del cambio: un apagón justo en medio pierde ese registro.
 - **F:** cambiar la contraseña pide internet (ADR-013). Hoy se cambia solo en la caja.
 - **A4, en la visita de la C1, en la PC de la caja con el `.exe` del CI:**
