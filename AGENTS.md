@@ -6,9 +6,10 @@ Léelo completo antes de proponer cambios. Si algo de una conversación anterior
 
 Koko's POS: punto de venta de la pizzería Koko's Pizza. Reemplaza a la v2 (repo `KokosPOS`, Express en Render), que sigue en producción sin cambios hasta el lanzamiento.
 
+- **Negocio con sucursales (ADR-012):** hoy una, y la segunda sin fecha. Cada sucursal tiene **una sola caja**, con su impresora y su corte.
 - **Caja:** app de escritorio para Windows (Electron) que vende sin internet. Imprime el ticket del cliente y la orden de cocina, y abre el cajón.
-- **Monitor:** PWA para quienes toman órdenes (hasta 5 personas a la vez) y para el dueño: comandas, estado de los pedidos y reportes.
-- **Nube:** Supabase, que replica los datos de la caja y lleva las comandas del monitor a la caja.
+- **Monitor:** PWA (celulares, iPad) para quienes toman órdenes (hasta 5 personas a la vez) y para los dueños: comandas a la sucursal elegida, estado de los pedidos y reportes por sucursal y del negocio completo.
+- **Nube:** Supabase. Es la dueña de los datos maestros (catálogo, precios, usuarios y permisos), que cada caja copia para vender sin internet; recibe de cada caja su operación (ventas, comandas, cortes); y lleva las comandas del monitor a la caja de la sucursal (ADR-013).
 
 ## Fuente de verdad, en este orden
 
@@ -48,9 +49,11 @@ La infraestructura se toma de Mostrador (`ivaaanDev/mostrador`, clonado junto a 
 - Dinero en centavos, siempre entero. Fecha de negocio en `America/Mexico_City`; las horas se guardan en ISO UTC.
 - Un pedido guarda renglones estructurados: producto, cada modificador con su precio congelado y el envío como renglón propio. Nada de precios dentro de texto.
 - El ticket del cliente, la orden de cocina y sus reimpresiones salen de **una sola función** que lee la base (ADR-005).
-- Cada cambio que debe llegar a la nube se escribe en `outbox` en la misma transacción. Todo lleva UUID, así que reenviar no duplica.
-- Usuarios y contraseñas viven en la caja (SQLite, scrypt). Los permisos vienen de un solo catálogo en `@pos/core`.
-- Lo que el monitor cambia en la caja (comanda, cancelar comanda, entradas y salidas, cerrar corte) es un comando en `store_commands`. La caja lo valida otra vez y lo aplica.
+- Todo registro de operación (venta, comanda, movimiento de caja, corte) lleva `branch_id` (sucursal) y `device_id` (caja). El folio se cuenta por caja y por día.
+- **Operación:** la caja donde ocurre es su dueña. Cada cambio que debe llegar a la nube se escribe en `outbox` en la misma transacción. Todo lleva UUID, así que reenviar no duplica.
+- **Datos maestros** (catálogo, precios, zonas, usuarios y permisos): la nube es su dueña y cada caja guarda una copia. Se editan solo con internet; sin conexión, la caja vende con su copia, pero no los modifica (ADR-013).
+- Usuarios y contraseñas (scrypt) son del negocio, no de una caja: el mismo usuario entra en cualquier sucursal. Los permisos vienen de un solo catálogo en `@pos/core`.
+- Lo que el monitor cambia en una caja (comanda, cancelar comanda, entradas y salidas, cerrar corte) es un comando en `store_commands` dirigido a una sucursal. La caja de esa sucursal lo valida otra vez y lo aplica.
 - Ningún dispositivo habla con la IP de otro equipo; todo pasa por Supabase. No hay servidor propio: Render desaparece.
 - La impresión vive en main, detrás de la interfaz `Printer`. Un fallo al imprimir nunca deshace una venta.
 
