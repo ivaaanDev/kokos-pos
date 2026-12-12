@@ -18,6 +18,7 @@ const stub = () => { throw new Error('no se usa en esta prueba'); };
 const handlers = (overrides: Partial<HandlerMap> = {}): HandlerMap => ({
   'app.info': { auth: 'publico', run: () => ({ version: '1.2.3', isPackaged: false, recoveredFromCrash: false }) },
   'setup.status': { auth: 'publico', run: stub },
+  'setup.createBranch': { auth: 'publico', allowWithoutBranch: true, run: stub },
   'setup.createFirstAdmin': { auth: 'publico', run: stub },
   'auth.operators': { auth: 'publico', run: stub },
   'auth.login': { auth: 'publico', run: stub },
@@ -41,7 +42,7 @@ const PERSONAL: CurrentOperator = { id: 'p1', name: 'Ana', role: 'personal', per
 const setup = (map: HandlerMap, deps: Partial<IpcDeps> = {}) => {
   const log = { error: vi.fn() };
   const onDenied = vi.fn();
-  registerIpc(map, { log, isPackaged: false, isTrustedSender: () => true, currentOperator: () => ADMIN, onDenied, ...deps });
+  registerIpc(map, { log, isPackaged: false, isTrustedSender: () => true, hasBranch: () => true, currentOperator: () => ADMIN, onDenied, ...deps });
   const call = (channel: string, raw?: unknown) => registered.get(channel)!(event, raw);
   return { log, onDenied, call };
 };

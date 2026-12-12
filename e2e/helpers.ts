@@ -85,9 +85,24 @@ export const invoke = (page: Page, channel: string, input?: unknown): Promise<un
     [channel, input] as const,
   );
 
-/** Con la base vacía: crea el primer admin y espera la pantalla de inicio de sesión. */
+export const SUCURSAL = 'Centro';
+
+/** En una caja sin sucursal: escribe su nombre y espera el siguiente paso. */
+export async function crearSucursal(page: Page, name = SUCURSAL): Promise<void> {
+  const pregunta = page.getByRole('heading', { name: '¿De qué sucursal es esta caja?' });
+  await expect(pregunta).toBeVisible();
+  await page.getByLabel('Nombre de la sucursal').fill(name);
+  await page.getByRole('button', { name: 'Guardar sucursal' }).click();
+  await expect(pregunta).toHaveCount(0);
+}
+
+/** Con la base vacía: crea la sucursal (si falta) y el primer admin, y espera la pantalla de inicio de sesión. */
 export async function crearPrimerAdmin(page: Page, name: string, password: string): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Crea el primer administrador' })).toBeVisible();
+  const sucursal = page.getByRole('heading', { name: '¿De qué sucursal es esta caja?' });
+  const admin = page.getByRole('heading', { name: 'Crea el primer administrador' });
+  await expect(sucursal.or(admin)).toBeVisible();
+  if (await sucursal.isVisible()) await crearSucursal(page);
+  await expect(admin).toBeVisible();
   await page.getByLabel('Tu nombre').fill(name);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
   await page.getByLabel('Repite la contraseña').fill(password);

@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crearPrimerAdmin, entrar, intentarEntrar, invoke, launch, matarArbol, salir } from './helpers';
+import { crearPrimerAdmin, entrar, intentarEntrar, invoke, launch, matarArbol, salir, SUCURSAL } from './helpers';
 
 const ADMIN = { name: 'Ivan', password: 'clave-de-ivan' };
 const ANA = { name: 'Ana', password: 'temporal-ana' };
@@ -57,7 +57,7 @@ test('tras matar el proceso de golpe, el admin sigue y el personal sigue bloquea
   // Pide inicio de sesión, no configuración: el admin y Ana siguen ahí.
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Crea el primer administrador' })).toHaveCount(0);
-  expect(await invoke(page, 'setup.status')).toEqual({ ok: true, data: { needsFirstAdmin: false } });
+  expect(await invoke(page, 'setup.status')).toEqual({ ok: true, data: { needsFirstAdmin: false, branch: { id: expect.any(String), name: SUCURSAL } } });
   await expect(page.getByRole('button', { name: /^Ivan\b/ })).toBeVisible();
 
   // Ana sigue bloqueada: ni con la contraseña correcta entra.

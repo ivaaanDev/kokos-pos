@@ -22,6 +22,7 @@ export const Password = z.string()
 /** Para entrar: más permisiva, así el mensaje de error es el de main (contraseña incorrecta), no el del formato. */
 export const LoginPassword = z.string().min(1, 'Escribe tu contraseña.').max(128, 'La contraseña es demasiado larga.');
 export const UserName = z.string().trim().min(2, 'El nombre es de 2 a 40 letras.').max(40, 'El nombre es de 2 a 40 letras.');
+export const BranchName = z.string().trim().min(2, 'El nombre de la sucursal es de 2 a 40 caracteres.').max(40, 'El nombre de la sucursal es de 2 a 40 caracteres.');
 const RoleSchema = z.enum(ROLES);
 /** Main revisa cada clave contra el catálogo de @pos/core y rechaza las que no se le pueden dar a un personal. */
 export const PermissionList = z.array(z.string().max(64)).max(64);
@@ -35,7 +36,14 @@ export interface AppInfo {
   readonly recoveredFromCrash: boolean;
 }
 
+export interface BranchSummary {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface SetupStatus {
+  /** La sucursal de esta caja. Mientras sea null, main solo atiende `app.info`, `setup.status` y `setup.createBranch`. */
+  readonly branch: BranchSummary | null;
   /** No hay ningún usuario: la caja pide crear el primer admin. */
   readonly needsFirstAdmin: boolean;
 }
@@ -68,6 +76,8 @@ export const contract = {
   'app.info': channel<AppInfo>()(Empty),
 
   'setup.status': channel<SetupStatus>()(Empty),
+  /** Solo si la caja no tiene sucursal: la crea y la deja como la suya. */
+  'setup.createBranch': channel<SetupStatus>()(z.object({ name: BranchName })),
   /** Solo con la base sin usuarios: crea el primer admin. */
   'setup.createFirstAdmin': channel<SetupStatus>()(z.object({ name: UserName, password: Password })),
 

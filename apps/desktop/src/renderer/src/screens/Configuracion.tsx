@@ -1,5 +1,5 @@
 // Configuración inicial: la caja no tiene usuarios y se crea el primer administrador.
-// De Mostrador (screens/Setup.tsx), reducido: sin tienda ni nube (llegan en la F).
+// De Mostrador (screens/Setup.tsx), reducido: la sucursal va antes (Sucursal.tsx) y la nube llega en la F.
 
 import { useState, type FormEvent } from 'react';
 import type { SetupStatus } from '@pos/contracts';

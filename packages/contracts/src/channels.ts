@@ -4,6 +4,7 @@
 export const CHANNELS = [
   'app.info',
   'setup.status',
+  'setup.createBranch',
   'setup.createFirstAdmin',
   'auth.operators',
   'auth.login',
