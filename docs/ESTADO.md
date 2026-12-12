@@ -35,7 +35,7 @@
   - **IPC:** cada canal pide sesión por omisión; los públicos lo declaran. Diagnóstico exige `config.admin`.
   - **Bitácora:** `Audit` inyectado que escribe en el log (sin secretos).
   - **Pantallas** en HTML simple con botones grandes: Configuración, Entrar, Cambiar contraseña, Inicio y Usuarios.
-  - **Pruebas:** unitarias de catálogo, contrato, contraseña, acceso, IPC, auth, usuarios y configuración; e2e `usuarios.spec.ts` (configuración inicial, login, Diagnóstico sin permiso, alta de personal, bloqueo y desbloqueo, último admin). `ventana-caida` ahora entra como admin y revisa que la sesión siga tras la caída.
+  - **Pruebas:** unitarias de catálogo, contrato, contraseña, acceso, IPC, auth, usuarios y configuración; e2e `usuarios.spec.ts` (configuración inicial, login, Diagnóstico sin permiso, alta de personal, bloqueo y desbloqueo, último admin). `cierre-brusco.spec.ts`: SIGKILL a Electron y reabrir; el admin sigue, el personal sigue bloqueado y SQLite recupera lo que quedó en `caja.db-wal`. `ventana-caida` ahora entra como admin y revisa que la sesión siga tras la caída.
 
 ## Siguiente
 
