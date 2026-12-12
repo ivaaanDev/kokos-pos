@@ -35,7 +35,7 @@
   - **IPC:** cada canal pide sesión por omisión; los públicos lo declaran. Diagnóstico exige `config.admin`.
   - **Bitácora:** `Audit` inyectado que escribe en el log (sin secretos).
   - **Pantallas** en HTML simple con botones grandes: Configuración, Entrar, Cambiar contraseña, Inicio y Usuarios.
-  - **Pruebas:** unitarias de catálogo, contrato, contraseña, acceso, IPC, auth, usuarios y configuración; e2e `usuarios.spec.ts` (configuración inicial, login, Diagnóstico sin permiso, alta de personal, bloqueo y desbloqueo, último admin). `cierre-brusco.spec.ts`: SIGKILL a Electron y reabrir; el admin sigue, el personal sigue bloqueado y SQLite recupera lo que quedó en `caja.db-wal`. `ventana-caida` ahora entra como admin y revisa que la sesión siga tras la caída.
+  - **Pruebas:** unitarias de catálogo, contrato, contraseña, acceso, IPC, auth, usuarios y configuración; e2e `usuarios.spec.ts` (configuración inicial, login, Diagnóstico sin permiso, alta de personal, bloqueo y desbloqueo, último admin). `cierre-brusco.spec.ts`: matar el árbol de procesos de Electron y reabrir; el admin sigue, el personal sigue bloqueado y SQLite recupera lo que quedó en `caja.db-wal`. `ventana-caida` ahora entra como admin y revisa que la sesión siga tras la caída.
 
 ## Siguiente
 
@@ -56,6 +56,7 @@ Ver los **PENDIENTE** de `docs/REGLAS-NEGOCIO.md`. Los que bloquean pronto:
 - **A4, en la visita de la C1, en la PC de la caja con el `.exe` del CI:**
   - Confirmar que «Forzar caída» no aparece en Diagnóstico (desde la A3 hay que entrar como admin para abrirlo).
   - Convivencia con la v2 (ADR-009): las carpetas de la v2 no cambian y la v2 sigue funcionando.
+  - Terminar la app desde el Administrador de tareas y reabrirla de inmediato: confirmar que abre y que no se perdió nada (usuarios, sesión y bloqueos).
 
 ## Problemas conocidos
 

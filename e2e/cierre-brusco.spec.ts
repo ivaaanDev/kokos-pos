@@ -1,5 +1,5 @@
-// Persistencia ante un cierre brusco (apagón, administrador de tareas): se mata el proceso de Electron de golpe,
-// sin cerrar la ventana ni la base, y se vuelve a abrir con la misma carpeta de datos.
+// Persistencia ante un cierre brusco (apagón, administrador de tareas): se mata el árbol de procesos de Electron
+// de golpe, sin cerrar la ventana ni la base, y se vuelve a abrir con la misma carpeta de datos.
 // La base está en modo WAL con synchronous=FULL: lo confirmado puede estar solo en caja.db-wal. La prueba no lo
 // borra ni lo toca: SQLite debe recuperarlo al abrir.
 
@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crearPrimerAdmin, entrar, intentarEntrar, invoke, launch, salir } from './helpers';
+import { crearPrimerAdmin, entrar, intentarEntrar, invoke, launch, matarArbol, salir } from './helpers';
 
 const ADMIN = { name: 'Ivan', password: 'clave-de-ivan' };
 const ANA = { name: 'Ana', password: 'temporal-ana' };
@@ -40,14 +40,9 @@ test('tras matar el proceso de golpe, el admin sigue y el personal sigue bloquea
   await intentarEntrar(page, ANA.name, 'equivocada');
   await expect(page.getByRole('alert')).toHaveText('Usuario bloqueado por 5 minutos. Pide al administrador que lo desbloquee.');
 
-  // SIGKILL al proceso principal: sin `close`, sin `will-quit`, sin cerrar SQLite.
-  const proc = app.process();
-  const exited = new Promise<void>((resolveExit) => {
-    if (proc.exitCode !== null || proc.signalCode !== null) resolveExit();
-    else proc.once('exit', () => resolveExit());
-  });
-  proc.kill('SIGKILL');
-  await exited;
+  // Muere todo el árbol de procesos (en Windows, taskkill /T /F; en Linux, SIGKILL): sin `close`, sin
+  // `will-quit`, sin cerrar SQLite. Espera a que no quede ninguno vivo antes de relanzar.
+  await matarArbol(app);
   app = null; // ya no existe: no se cierra en afterAll
 
   const db = join(dataDir, 'datos', 'caja.db');

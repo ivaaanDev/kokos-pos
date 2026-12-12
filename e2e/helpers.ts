@@ -2,6 +2,7 @@
 // configuración inicial e inicio de sesión. Salen de caja.spec.ts y de las e2e de Mostrador (B1).
 
 import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 export const APP_DIR = resolve(__dirname, '../apps/desktop');
@@ -32,6 +33,49 @@ export async function osKey(app: ElectronApplication, keyCode: string, modifiers
     wc.sendInputEvent({ type: 'keyDown', keyCode: args.keyCode, modifiers: mods });
     wc.sendInputEvent({ type: 'keyUp', keyCode: args.keyCode, modifiers: mods });
   }, { keyCode, modifiers });
+}
+
+/** true si el proceso existe. `kill(pid, 0)` no manda señal: solo pregunta (también en Windows). */
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM'; // existe, pero es de otro usuario
+  }
+};
+
+/**
+ * Mata la app de golpe, como un apagón: muere todo el árbol (main, ventana, GPU, utilitarios), sin cerrar nada.
+ * En Windows, matar solo main deja vivos a los hijos: retienen el candado de instancia única y archivos de la
+ * carpeta de datos, y la app nueva sale sin abrir ventana. Por eso ahí se usa `taskkill /T /F`.
+ * Regresa cuando ya no queda vivo ningún proceso del árbol (sondeo con tiempo límite).
+ */
+export async function matarArbol(app: ElectronApplication): Promise<void> {
+  const proc = app.process();
+  const mainPid = proc.pid;
+  if (mainPid === undefined) throw new Error('El proceso de la app no tiene PID.');
+  // Todos los procesos de Electron de esta app, leídos antes de matar a main.
+  const pids = [...new Set([mainPid, ...(await app.evaluate(({ app: a }) => a.getAppMetrics().map((m) => m.pid)))])];
+
+  const exited = new Promise<void>((resolveExit) => {
+    if (proc.exitCode !== null || proc.signalCode !== null) resolveExit();
+    else proc.once('exit', () => resolveExit());
+  });
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('taskkill', ['/PID', String(mainPid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    } catch {
+      // taskkill sale con error si algún hijo ya había muerto. Lo que cuenta es el sondeo de abajo.
+    }
+  } else {
+    proc.kill('SIGKILL');
+  }
+  await exited;
+
+  await expect
+    .poll(() => pids.filter(isAlive), { timeout: 20_000, message: 'procesos de la app que siguen vivos' })
+    .toEqual([]);
 }
 
 /** Llama a un canal desde la ventana, como lo haría una pantalla (o alguien que la manipula). */
