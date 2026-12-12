@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHANNELS, EVENTS, contract, isChannel, isEventName } from './index';
+import { CHANNELS, EVENTS, LoginPassword, Password, PermissionList, UserName, contract, isChannel, isEventName } from './index';
 
 describe('contrato IPC', () => {
   it('la lista blanca del preload tiene exactamente los canales del contrato', () => {
@@ -17,9 +17,58 @@ describe('contrato IPC', () => {
   });
 
   it('los canales sin entrada rechazan cualquier dato', () => {
-    for (const c of CHANNELS) {
-      expect(contract[c].input.safeParse(undefined).success).toBe(true);
-      expect(contract[c].input.safeParse({}).success).toBe(false);
+    const empty = CHANNELS.filter((c) => contract[c].input.safeParse(undefined).success);
+    // Si un canal nuevo no recibe entrada, debe aparecer aquí: así ninguno queda fuera de la prueba sin querer.
+    expect(empty.sort()).toEqual([
+      'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'diag.crashRenderer', 'diag.nativeDialog', 'setup.status', 'users.list',
+    ]);
+    for (const c of empty) {
+      expect(contract[c].input.safeParse({}).success, c).toBe(false);
+      expect(contract[c].input.safeParse('x').success, c).toBe(false);
     }
+  });
+
+  it('los canales con entrada piden sus campos', () => {
+    const withInput = CHANNELS.filter((c) => !contract[c].input.safeParse(undefined).success);
+    expect(withInput.length).toBeGreaterThan(0);
+    for (const c of withInput) expect(contract[c].input.safeParse({}).success, c).toBe(false);
+  });
+});
+
+describe('esquemas de usuarios', () => {
+  const message = (result: { success: boolean; error?: { issues: Array<{ message: string }> } }) => result.error?.issues[0]?.message;
+
+  it('contraseña nueva: de 8 a 64 caracteres y no solo espacios', () => {
+    expect(message(Password.safeParse('1234567'))).toBe('Mínimo 8 caracteres.');
+    expect(Password.safeParse('12345678').success).toBe(true);
+    expect(Password.safeParse('a'.repeat(64)).success).toBe(true);
+    expect(message(Password.safeParse('a'.repeat(65)))).toBe('Máximo 64 caracteres.');
+    expect(message(Password.safeParse('         '))).toBe('La contraseña no puede ser solo espacios.');
+    expect(Password.parse('  con espacios  ')).toBe('  con espacios  '); // no se recorta
+  });
+
+  it('para entrar basta con no estar vacía', () => {
+    expect(message(LoginPassword.safeParse(''))).toBe('Escribe tu contraseña.');
+    expect(LoginPassword.safeParse('x').success).toBe(true);
+  });
+
+  it('el nombre se recorta y va de 2 a 40 letras', () => {
+    expect(UserName.parse('  Ana  ')).toBe('Ana');
+    expect(UserName.safeParse(' A ').success).toBe(false);
+    expect(UserName.safeParse('a'.repeat(41)).success).toBe(false);
+  });
+
+  it('la lista de permisos tiene tope', () => {
+    expect(PermissionList.safeParse(['venta.cobrar']).success).toBe(true);
+    expect(PermissionList.safeParse(Array.from({ length: 65 }, () => 'x')).success).toBe(false);
+    expect(PermissionList.safeParse(['x'.repeat(65)]).success).toBe(false);
+  });
+
+  it('el rol solo es admin o personal', () => {
+    const create = contract['users.create'].input;
+    const base = { name: 'Ana', password: '12345678' };
+    expect(create.safeParse({ ...base, role: 'personal' }).success).toBe(true);
+    expect(create.safeParse({ ...base, role: 'admin' }).success).toBe(true);
+    expect(create.safeParse({ ...base, role: 'cajero' }).success).toBe(false);
   });
 });

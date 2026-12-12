@@ -3,11 +3,28 @@
 // siempre los decide main con la base de datos.
 
 import { z } from 'zod';
+import { ROLES, type Role } from '@pos/core';
 import type { Channel, EventName } from './channels';
 
 const channel = <Output>() => <Input extends z.ZodType>(input: Input) => ({ input, output: null as unknown as Output });
 
 const Empty = z.undefined();
+const Id = z.uuid();
+
+/**
+ * Contraseña nueva: de 8 a 64 caracteres, no solo espacios. No se recorta: se guarda tal cual se escribe.
+ * 8 porque en la F4 cada usuario tendrá su espejo en Supabase Auth, que pide 8: así no hay contraseñas válidas solo en la caja.
+ */
+export const Password = z.string()
+  .min(8, 'Mínimo 8 caracteres.')
+  .max(64, 'Máximo 64 caracteres.')
+  .refine((value) => value.trim() !== '', 'La contraseña no puede ser solo espacios.');
+/** Para entrar: más permisiva, así el mensaje de error es el de main (contraseña incorrecta), no el del formato. */
+export const LoginPassword = z.string().min(1, 'Escribe tu contraseña.').max(128, 'La contraseña es demasiado larga.');
+export const UserName = z.string().trim().min(2, 'El nombre es de 2 a 40 letras.').max(40, 'El nombre es de 2 a 40 letras.');
+const RoleSchema = z.enum(ROLES);
+/** Main revisa cada clave contra el catálogo de @pos/core y rechaza las que no se le pueden dar a un personal. */
+export const PermissionList = z.array(z.string().max(64)).max(64);
 
 // ---------------------------------------------------------------- tipos de salida
 
@@ -18,10 +35,68 @@ export interface AppInfo {
   readonly recoveredFromCrash: boolean;
 }
 
+export interface SetupStatus {
+  /** No hay ningún usuario: la caja pide crear el primer admin. */
+  readonly needsFirstAdmin: boolean;
+}
+
+export interface OperatorSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly role: Role;
+}
+
+export interface CurrentOperator extends OperatorSummary {
+  /** Permisos marcados (solo personal; el admin los tiene todos y aquí va vacío). */
+  readonly permissions: readonly string[];
+  /** Mientras sea true, main solo atiende `auth.changePassword` y `auth.logout`. */
+  readonly mustChangePassword: boolean;
+}
+
+/** Lo que la pantalla de usuarios ve de cada usuario. Nunca incluye el hash ni la contraseña. */
+export interface UserSummary extends OperatorSummary {
+  readonly permissions: readonly string[];
+  readonly active: boolean;
+  readonly mustChangePassword: boolean;
+  /** ISO en UTC si el usuario está bloqueado ahora mismo en esta caja; si no, null. */
+  readonly lockedUntil: string | null;
+}
+
 // ---------------------------------------------------------------- canales
 
 export const contract = {
   'app.info': channel<AppInfo>()(Empty),
+
+  'setup.status': channel<SetupStatus>()(Empty),
+  /** Solo con la base sin usuarios: crea el primer admin. */
+  'setup.createFirstAdmin': channel<SetupStatus>()(z.object({ name: UserName, password: Password })),
+
+  /** Usuarios activos, para elegir quién entra. Sin permisos ni estado. */
+  'auth.operators': channel<OperatorSummary[]>()(Empty),
+  'auth.login': channel<CurrentOperator>()(z.object({ operatorId: Id, password: LoginPassword })),
+  'auth.current': channel<CurrentOperator | null>()(Empty),
+  'auth.logout': channel<null>()(Empty),
+  'auth.changePassword': channel<CurrentOperator>()(z.object({ current: LoginPassword, next: Password })),
+
+  'users.list': channel<UserSummary[]>()(Empty),
+  /** Un personal nuevo sin `permissions` recibe los de omisión del catálogo. */
+  'users.create': channel<UserSummary>()(z.object({
+    name: UserName,
+    role: RoleSchema,
+    password: Password,
+    permissions: PermissionList.optional(),
+  })),
+  'users.update': channel<UserSummary>()(z.object({
+    id: Id,
+    name: UserName.optional(),
+    role: RoleSchema.optional(),
+    permissions: PermissionList.optional(),
+  })),
+  /** Contraseña temporal: a otro usuario lo obliga a cambiarla al entrar. */
+  'users.setPassword': channel<UserSummary>()(z.object({ id: Id, password: Password })),
+  'users.setActive': channel<UserSummary>()(z.object({ id: Id, active: z.boolean() })),
+  'users.unlock': channel<UserSummary>()(z.object({ id: Id })),
+
   /** Diagnóstico: diálogo nativo para probar que el foco vuelve a la ventana. También en la app instalada. */
   'diag.nativeDialog': channel<{ response: number }>()(Empty),
   /** Diagnóstico: tira el proceso de la ventana. Solo en desarrollo. */
@@ -37,6 +112,8 @@ export type InputArgs<C extends Channel> = Input<C> extends undefined ? [] : [in
 export interface EventPayloads {
   /** Teclas que main no deja pasar a Chromium ni al menú de Windows y reenvía a la ventana. */
   'shortcut': { key: 'F5' | 'F10' };
+  /** Entró, salió o cambió el usuario con sesión (permisos, rol, contraseña pendiente o baja). */
+  'session.changed': CurrentOperator | null;
 }
 
 export type EventPayload<E extends EventName> = EventPayloads[E];
@@ -45,7 +122,11 @@ export type EventPayload<E extends EventName> = EventPayloads[E];
 
 export type ErrorCode =
   | 'VALIDACION'
+  | 'SIN_SESION'
+  | 'DEBE_CAMBIAR_CONTRASENA'
   | 'SIN_PERMISO'
+  | 'CREDENCIALES'
+  | 'BLOQUEADO'
   | 'NO_ENCONTRADO'
   | 'CONFLICTO'
   | 'INTERNO';

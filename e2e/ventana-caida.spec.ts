@@ -6,13 +6,11 @@
 //   - Un `executeJavaScript` mandado a la ventana que se está cayendo no responde nunca.
 // Por eso todo se hace desde main y se espera a que main avise que la ventana nueva terminó de cargar.
 
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-
-const APP_DIR = resolve(__dirname, '../apps/desktop');
-const EXTRA_ARGS = process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : [];
+import { join } from 'node:path';
+import { crearPrimerAdmin, entrar, launch } from './helpers';
 
 // La traza captura la ventana en segundo plano, o sea, órdenes pendientes justo cuando se cae.
 test.use({ trace: 'off' });
@@ -23,12 +21,7 @@ let page: Page;
 
 test.beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), 'pos-e2e-caida-'));
-  app = await electron.launch({
-    args: [...EXTRA_ARGS, APP_DIR],
-    env: { ...process.env, POS_DATA_DIR: dataDir, POS_NO_MAXIMIZE: '1', ELECTRON_RENDERER_URL: '' },
-  });
-  page = await app.firstWindow();
-  await page.waitForLoadState('domcontentloaded');
+  ({ app, page } = await launch(dataDir));
 });
 
 test.afterAll(async () => {
@@ -42,8 +35,11 @@ const screenText = () => app.evaluate(async ({ BrowserWindow }) => {
   return (await wc.executeJavaScript('document.body.innerText')) as string;
 });
 
-test('si la ventana se cae, se recarga sola y lo avisa', async () => {
+test('si la ventana se cae, se recarga sola, lo avisa y la sesión sigue', async () => {
   await expect(page.getByRole('heading', { name: "Koko's POS" })).toBeVisible();
+  // Diagnóstico pide `config.admin` (A3): se crea el admin y se entra.
+  await crearPrimerAdmin(page, 'Ivan', 'clave-de-ivan');
+  await entrar(page, 'Ivan', 'clave-de-ivan');
   await page.keyboard.press('Control+Shift+D');
   await expect(page.getByRole('button', { name: 'Forzar caída de la ventana' })).toBeVisible();
 
@@ -72,6 +68,8 @@ test('si la ventana se cae, se recarga sola y lo avisa', async () => {
   // La ventana nueva ya cargó; falta que pinte el aviso.
   await expect.poll(screenText, { timeout: 20_000 }).toContain('La pantalla se cerró y se recuperó sola.');
   expect(await screenText()).toContain("Koko's POS");
+  // La sesión vive en main: la ventana nueva sigue con el mismo usuario, sin pedir la contraseña.
+  await expect.poll(screenText, { timeout: 20_000 }).toContain('Hola, Ivan');
   const newPid = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getOSProcessId());
   expect(newPid).not.toBe(oldPid); // es otro proceso de ventana, no la pantalla de antes
   expect(app.windows()).toHaveLength(1);

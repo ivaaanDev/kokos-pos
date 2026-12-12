@@ -6,6 +6,8 @@ import { initLog, log } from './log';
 import { applyDataDir, resolvePaths } from './paths';
 import { createMainWindow } from './window';
 import { showMessage } from './dialogs';
+import { createLogAudit } from './services/audit';
+import { createServices, type Emit } from './services';
 
 const APP_TITLE = "Koko's POS";
 
@@ -40,7 +42,7 @@ if (!app.requestSingleInstanceLock()) {
   initLog();
   let mainWindow: BrowserWindow | null = null;
   const flags: AppFlags = { recoveredFromCrash: false };
-  // Referencia viva a la base mientras la app corre. Los servicios de las siguientes tareas la reciben de aquí.
+  // Referencia viva a la base mientras la app corre. Los servicios la reciben de aquí.
   let database: OpenedDatabase | null = null;
 
   app.on('second-instance', () => {
@@ -81,11 +83,20 @@ if (!app.requestSingleInstanceLock()) {
       return;
     }
 
-    registerIpc(buildHandlers(flags, () => mainWindow), {
+    const emit: Emit = (event, payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(event, payload);
+    };
+    const audit = createLogAudit(log);
+    const services = createServices({ db: database.db, audit, emit });
+
+    registerIpc(buildHandlers(flags, services, () => mainWindow), {
       log,
       isPackaged: app.isPackaged,
       isTrustedSender: (event) =>
         mainWindow !== null && event.sender === mainWindow.webContents && event.senderFrame === event.sender.mainFrame,
+      currentOperator: () => services.auth.current(),
+      onDenied: (channel, permission, operator) =>
+        audit({ action: 'acceso.negado', operatorId: operator?.id ?? null, data: { canal: channel, permiso: permission } }),
     });
 
     mainWindow = createMainWindow({

@@ -71,14 +71,15 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 
 - **En la v2:** un solo PIN maestro protege Reportes, Inventario y Configuración, y se valida en la pantalla.
 - **En el repo nuevo:**
-  - Usuario y contraseña por persona (scrypt) y bloqueo de 5 minutos tras 5 intentos fallidos.
+  - Usuario y contraseña por persona (scrypt), de 8 a 64 caracteres (lo que pedirá Supabase Auth en la F4), y bloqueo de 5 minutos tras 5 intentos fallidos. El bloqueo se cuenta en cada caja.
+  - Para entrar se toca el nombre (botones grandes) y se escribe la contraseña. Una contraseña que puso el admin es temporal: hay que cambiarla al entrar.
   - Los usuarios son del negocio: el mismo usuario entra en cualquier caja (ADR-013).
   - Nunca se borran, solo se desactivan.
   - El negocio no se queda sin un admin activo, y nadie se desactiva ni se cambia el rol a sí mismo.
 - **Roles:**
   - `admin`: tiene todos los permisos y no se le pueden quitar.
   - `personal`: tiene los permisos que el admin le marque, uno por uno.
-- **Catálogo de permisos** (vive en `@pos/core`; los nombres finales los fija la A3):
+- **Catálogo de permisos** (vive en `@pos/core`, `permissions.ts`; nombres fijados en la A3):
 
 | Permiso | Qué permite | `personal` nuevo |
 |---|---|---|
@@ -96,8 +97,10 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 | `reportes.ver` | Estadísticas por sucursal y del negocio | No |
 | `catalogo.editar` | Productos, precios, modificadores y zonas | No |
 | `inventario.ver` / `inventario.ajustar` | Inventario (etapa H) | No |
-| `usuarios.admin` | Usuarios y permisos | No |
-| `config.admin` | Impresoras, sucursales, nube, respaldos y Diagnóstico | No |
+| `usuarios.admin` | Usuarios y permisos | Nunca: solo admin |
+| `config.admin` | Impresoras, sucursales, nube, respaldos y Diagnóstico | Nunca: solo admin |
+
+- **Solo admin:** `usuarios.admin` y `config.admin` no se le pueden dar a un `personal` (con `usuarios.admin` podría crear un admin). La pantalla no los ofrece y main rechaza la petición aunque la ventana los mande; si aparecen en la base, no cuentan.
 
 - **Configuración inicial sugerida:**
   - Los dueños e Ivan: `admin`.

@@ -1,0 +1,30 @@
+// Composición de servicios. Un solo lugar donde se arma todo lo que main necesita. De Mostrador (services/index.ts).
+
+import type { EventName, EventPayload } from '@pos/contracts';
+import type { Db } from '../db';
+import type { Audit } from './audit';
+import { AuthService } from './auth';
+import { createFirstAdmin, setupStatus } from './setup';
+import { UsersService } from './users';
+
+export type Emit = <E extends EventName>(event: E, payload: EventPayload<E>) => void;
+
+export interface AppServices {
+  readonly audit: Audit;
+  readonly auth: AuthService;
+  readonly users: UsersService;
+  setupStatus(): ReturnType<typeof setupStatus>;
+  createFirstAdmin(input: { name: string; password: string }): ReturnType<typeof createFirstAdmin>;
+}
+
+export function createServices(deps: { db: Db; audit: Audit; emit: Emit }): AppServices {
+  const auth = new AuthService(deps.db, deps.audit, (op) => deps.emit('session.changed', op));
+  const users = new UsersService(deps.db, deps.audit, auth);
+  return {
+    audit: deps.audit,
+    auth,
+    users,
+    setupStatus: () => setupStatus(deps.db),
+    createFirstAdmin: (input) => createFirstAdmin({ db: deps.db, audit: deps.audit }, input),
+  };
+}

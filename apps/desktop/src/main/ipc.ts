@@ -1,16 +1,19 @@
 // Infraestructura IPC. Cada canal pasa por los mismos filtros, en este orden:
-//   origen confiable → solo-desarrollo → validación zod → handler → sobre.
-// La sesión y los permisos llegan en la A3 (access.ts), entre la validación y el handler.
+//   origen confiable → solo-desarrollo → validación zod → sesión → cambio de contraseña → permiso → handler → sobre.
+// La regla de sesión, cambio de contraseña y permiso vive en access.ts (de Mostrador).
+// Por omisión todo canal exige sesión; los públicos lo declaran explícitamente.
 
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { z } from 'zod';
-import { contract, type Channel, type ErrorCode, type IpcResult, type Output } from '@pos/contracts';
+import type { Permission } from '@pos/core';
+import { contract, type Channel, type CurrentOperator, type ErrorCode, type IpcResult, type Output } from '@pos/contracts';
+import { checkAccess, type AccessSpec } from './access';
 import { PosError } from './errors';
 import type { Logger } from './log';
 
 type ParsedInput<C extends Channel> = z.output<(typeof contract)[C]['input']>;
 
-export interface HandlerSpec<C extends Channel> {
+export interface HandlerSpec<C extends Channel> extends AccessSpec {
   /** Solo en desarrollo (diagnóstico). En la app instalada responde SIN_PERMISO. */
   readonly devOnly?: boolean;
   readonly run: (input: ParsedInput<C>) => Output<C> | Promise<Output<C>>;
@@ -23,6 +26,10 @@ export interface IpcDeps {
   readonly log: Pick<Logger, 'error'>;
   readonly isPackaged: boolean;
   readonly isTrustedSender: (event: IpcMainInvokeEvent) => boolean;
+  /** El usuario con sesión, leído de la base en cada llamada (sin caché). */
+  readonly currentOperator: () => CurrentOperator | null;
+  /** Alguien con sesión pidió algo sin permiso: queda en la bitácora. */
+  readonly onDenied: (channel: Channel, permission: Permission, operator: CurrentOperator | null) => void;
 }
 
 const fail = (code: ErrorCode, message: string): IpcResult<never> => ({ ok: false, error: { code, message } });
@@ -40,9 +47,16 @@ export function registerIpc(handlers: HandlerMap, deps: IpcDeps): void {
       if (!parsed.success) return fail('VALIDACION', parsed.error.issues[0]?.message ?? 'Datos inválidos.');
 
       try {
+        const operator = deps.currentOperator();
+        const access = checkAccess(spec, operator);
+        if (!access.ok) {
+          if (access.denied) deps.onDenied(channel, access.denied, operator);
+          return fail(access.code, access.message);
+        }
         return { ok: true, data: await spec.run(parsed.data as never) };
       } catch (err) {
         if (err instanceof PosError) return fail(err.code, err.message);
+        // Solo el canal y el error: la entrada (que puede traer una contraseña) nunca va al log.
         deps.log.error(`[ipc] ${channel}`, err);
         return fail('INTERNO', 'Ocurrió un error inesperado. Quedó registrado en el log.');
       }
