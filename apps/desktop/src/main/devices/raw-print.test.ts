@@ -126,31 +126,32 @@ describe.runIf(process.platform === 'win32')('raw-print.ps1 en Windows', () => {
     await expect(printRaw(name, Buffer.from('x'), real())).rejects.toMatchObject({ reason: expect.stringMatching(/^salida 1\d{5}$/) });
   }, 90_000);
 
-  // Crea una impresora en la PC: solo en el CI, nunca en la de alguien.
-  describe.runIf(process.env['CI'])('con una impresora que escribe a un archivo', () => {
+  // Crea una impresora en la PC: solo en el CI, nunca en la de alguien. Está pausada: el trabajo se queda en la cola de
+  // Windows y ahí se lee tal como llegó.
+  describe.runIf(process.env['CI'])('con una impresora pausada', () => {
     const name = "Koko's 80 mm (CI)";
-    let dir: string;
-    let port: string;
+    const spool = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'spool', 'PRINTERS');
     const powershell = (command: string) =>
-      execFileSync(powershellPath(), ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; ${command}`], { encoding: 'utf8', timeout: 120_000 });
-    const quoted = (text: string) => `'${text.replace(/'/g, "''")}'`;
+      execFileSync(powershellPath(), ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; $name = 'Koko''s 80 mm (CI)'; ${command}`], { encoding: 'utf8', timeout: 120_000 });
 
     beforeAll(() => {
-      dir = mkdtempSync(join(tmpdir(), 'pos-port-'));
-      port = join(dir, 'papel.prn');
-      powershell(`Add-PrinterDriver -Name 'Generic / Text Only'; Add-PrinterPort -Name ${quoted(port)}; Add-Printer -Name ${quoted(name)} -DriverName 'Generic / Text Only' -PortName ${quoted(port)}`);
+      powershell(`Add-PrinterDriver -Name 'Generic / Text Only'
+        Add-Printer -Name $name -DriverName 'Generic / Text Only' -PortName 'FILE:'
+        $paused = Get-CimInstance Win32_Printer | Where-Object Name -eq $name | Invoke-CimMethod -MethodName Pause
+        if ($paused.ReturnValue -ne 0) { throw "Pause: $($paused.ReturnValue)" }`);
     }, 150_000);
     afterAll(() => {
-      powershell(`Remove-Printer -Name ${quoted(name)} -ErrorAction SilentlyContinue`);
-      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      powershell('Get-PrintJob -PrinterName $name | Remove-PrintJob; Remove-Printer -Name $name');
     }, 150_000);
 
-    it('llegan los mismos bytes, en un solo trabajo', async () => {
+    it('llega un solo trabajo, RAW y con los mismos bytes', async () => {
       const bytes = testTicketBytes(new Date());
       await printRaw(name, bytes, real());
-      await vi.waitFor(() => expect(readFileSync(port)).toHaveLength(bytes.length), { timeout: 30_000, interval: 250 });
-      expect(readFileSync(port).equals(bytes)).toBe(true);
-      expect(readdirSync(dir)).toEqual(['papel.prn']);
+      const jobs = JSON.parse(powershell('ConvertTo-Json -InputObject @(Get-PrintJob -PrinterName $name | Select-Object Datatype, Size, DocumentName)')) as unknown;
+      expect(jobs).toEqual([{ Datatype: 'RAW', Size: bytes.length, DocumentName: "Koko's POS" }]);
+      const files = readdirSync(spool).filter((file) => /\.spl$/i.test(file));
+      expect(files).toHaveLength(1);
+      expect(readFileSync(join(spool, files[0]!)).equals(bytes)).toBe(true);
     }, 120_000);
   });
 });
