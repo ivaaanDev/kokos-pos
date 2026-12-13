@@ -26,7 +26,7 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| B1 | Dirección visual | Ivan | En Figma: pantalla de venta, comandas, cobro, corte y monitor. Paleta, tipografía y tamaños táctiles |
+| B1 | Dirección visual | Ivan | Parte de `docs/DISENO.md` (auditoría de la v2, reglas de interfaz y paleta propuesta). En Figma: pantalla de venta, comandas y encargos, cobro (pago mixto y anticipo), corte y monitor. Paleta, tipografía y tamaños táctiles |
 | B2 | Tokens y componentes | **Aislado** | `@pos/ui` con los tokens de Koko's (no los de Mostrador) y los componentes base sobre React Aria: botón, campo, diálogo, tabla, tarjeta de producto, avisos sin robar el foco |
 
 ## C · Impresora (fase 4, riesgo #1)
@@ -42,7 +42,7 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 |---|---|---|---|
 | D1a | Sucursal, caja y bitácora | Núcleo | Rama `feat/d1a-sucursal`. Identidad de la caja (`device_id`, `branch_id`) en `settings` y tabla `branches`. Una caja sin sucursal la pide antes que nada y main no atiende otra cosa; sin pantalla de alta de sucursales. `audit_log` como tabla con `branch_id` y `device_id` |
 | D1b | Catálogo | Núcleo | Rama `feat/d1b-catalogo`, con la D1a ya en `develop`. Catálogo del negocio: categorías, productos, grupos de modificadores y modificadores. Zonas de envío por sucursal. Todo enlazado por id; el grupo de especialidades lleva bandera. Centavos, UUID y `updated_at` (ADR-013). Pantalla para quien tenga `catalogo.editar`. Diseño acordado abajo |
-| D2 | Pedido y recibo | Núcleo | Reglas puras en `@pos/core`: precio de un renglón con especialidades gratis y extras, envío por viaje o por artículo, total. El pedido guarda renglones con producto, modificadores (id, nombre y precio congelados) y envío como renglón. `buildReceipt(pedido)` arma el ticket del cliente y la orden de cocina desde la base; reimprimir usa la misma función con «REIMPRESIÓN» |
+| D2 | Pedido y recibo | Núcleo | Reglas puras en `@pos/core`: precio de un renglón con especialidades gratis y extras, envío por viaje o por artículo, total. El pedido guarda renglones con producto, modificadores (id, nombre y precio congelados) y envío como renglón. Tiene de 0 a n pagos (método, monto, hora, caja, sucursal y usuario), y una fecha y hora de entrega si es encargo; saldo, estado de pago y estado del pedido se calculan en `@pos/core` (REGLAS «Pagos» y «Estados del pedido»). `buildReceipt(pedido)` incluye los pagos y lo que resta, y arma el ticket del cliente y la orden de cocina desde la base; reimprimir usa la misma función con «REIMPRESIÓN» |
 
 **Diseño acordado de la D1b** (su sesión entrega su propio plan a partir de esto):
 
@@ -67,10 +67,10 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| E1 | Venta y cobro | Núcleo | Mostrador y domicilio. Cobro con efectivo, tarjeta o transferencia; con efectivo, «pagó con» y cambio. UUID desde que se abre el cobro (idempotente). Cada venta lleva `branch_id` y `device_id`; folio corto por caja y por día. Imprime según REGLAS |
-| E2 | Comandas abiertas | Núcleo | Abrir, agregar, editar y cancelar una comanda; cobrarla después. Qué imprime cocina al editar: según REGLAS (pendiente) |
-| E3 | Caja y corte | Núcleo | Corte por caja. Apertura, entradas y salidas (gastos y sueldos) con motivo, corte con efectivo contado, diferencia y foto inmutable. Desglose por método de pago. Sin `caja.verEsperado`, corte ciego (REGLAS) |
-| E4 | Ventas del día | Núcleo | Historial, detalle, reimprimir, cancelar con motivo y permiso, corregir método de pago con bitácora |
+| E1 | Venta y cobro | Núcleo | Mostrador y domicilio. Cobro con uno o varios pagos (efectivo, tarjeta o transferencia); con efectivo, «pagó con» y cambio. Pagar completo, al entregar o con anticipo (REGLAS «Pagos»). UUID por pago desde que se abre el cobro (idempotente). Cada venta lleva `branch_id` y `device_id`; folio corto por caja y por día. Imprime según REGLAS |
+| E2 | Comandas y encargos | Núcleo | Abrir, agregar, editar y cancelar una comanda; cobrar su saldo después. Encargos con fecha y hora de entrega, en una lista por fecha, y «Entregado». Cancelar o bajar el total con pagos genera reembolso. Qué imprime cocina al editar y cuándo imprime un encargo: según REGLAS (pendientes) |
+| E3 | Caja y corte | Núcleo | Corte por caja. Apertura, entradas y salidas (gastos y sueldos) con motivo, corte con efectivo contado, diferencia y foto inmutable. Desglose por método de pago: cada pago cuenta en la caja y el día en que entró; los reembolsos restan de la caja abierta; los pedidos con saldo salen como «Por cobrar». Sin `caja.verEsperado`, corte ciego (REGLAS) |
+| E4 | Ventas del día | Núcleo | Historial, detalle con sus pagos, reimprimir, cancelar con motivo y permiso (con reembolso de lo pagado), corregir el método de un pago con bitácora |
 | E5 | Respaldos | **Aislado** | Desde Mostrador F2: automático diario y al cerrar el corte, carpeta externa, 30 copias |
 
 ## F · Nube y monitor (fase 7)
@@ -79,7 +79,7 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 |---|---|---|---|
 | F1 | Supabase | Núcleo | Proyecto de desarrollo local (CLI + podman). Modelo negocio → sucursales → cajas (ADR-012). Tablas espejo de operación y tablas de datos maestros, con RLS por negocio y sucursal desde el día uno. `has_permission()` igual al catálogo de `@pos/core` (prueba que los compara). pgTAP |
 | F2 | Sincronización de operación | Núcleo | Desde Mostrador E2 y su `fix/una-caja`: outbox en orden, lotes, reintentos, atorados, latido. **Una caja activa por sucursal** (no por negocio). Integración con **dos cajas** de sucursales distintas contra la Supabase local |
-| F3 | Datos maestros desde la nube | Núcleo | **Nueva (ADR-013).** La nube pasa a ser dueña de catálogo, zonas, usuarios y permisos: la primera caja los sube una vez; las cajas bajan cambios (al arrancar, periódico y por Realtime) y venden con su copia sin internet. Editar desde la caja exige internet y se valida en la nube. Hash de contraseña legible solo por las cuentas de caja. Una caja nueva se conecta sin pasar por la configuración inicial. **Pendiente de decidir:** si la nube adopta lo creado en la caja (sucursal, catálogo, usuarios) con los mismos UUID o si se descarta por ser de prueba. La pantalla «¿De qué sucursal es esta caja?» (D1a) se amplía para elegir una que baja de la nube. Renombrar sucursales (desde la nube; hasta entonces, en desarrollo se borra `caja.db`) |
+| F3 | Datos maestros desde la nube | Núcleo | **Nueva (ADR-013).** La nube pasa a ser dueña de catálogo, zonas, usuarios y permisos: la primera caja los sube una vez; las cajas bajan cambios (al arrancar, periódico y por Realtime) y venden con su copia sin internet. Editar desde la caja exige internet y se valida en la nube. Hash de contraseña legible solo por las cuentas de caja. Una caja nueva se conecta sin pasar por la configuración inicial. **Pendiente de decidir:** si la nube adopta lo creado en la caja (sucursal, catálogo, usuarios) con los mismos UUID o si se descarta por ser de prueba. La pantalla «¿De qué sucursal es esta caja?» (D1a) se amplía para elegir una que baja de la nube. Renombrar sucursales (desde la nube; hasta entonces, en desarrollo se borra `caja.db`). Fotos de productos (`docs/DISENO.md`): se guardan en la caja y viajan con los datos maestros |
 | F4 | Usuarios en el monitor | Núcleo | Desde Mostrador E3: usuarios espejo en Supabase Auth, código del negocio y QR. Los mismos usuarios y permisos que en las cajas |
 | F5 | Comandas desde el monitor | Núcleo | `store_commands` desde Mostrador E4, con el pedido estructurado de D2 y la **sucursal destino**. Hasta 5 personas a la vez. Solo la caja de esa sucursal lo aplica, revalida precios y permisos, e imprime cocina |
 | F6 | Pantallas del monitor | Núcleo | Celular e iPad. Elegir sucursal, tomar orden (catálogo con modificadores), estado de mis comandas. Con permiso: ventas del día y corte por sucursal y del negocio |
