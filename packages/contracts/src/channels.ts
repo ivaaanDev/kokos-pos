@@ -19,6 +19,8 @@ export const CHANNELS = [
   'users.unlock',
   'diag.nativeDialog',
   'diag.crashRenderer',
+  'diag.printers',
+  'diag.printTest',
 ] as const;
 
 export type Channel = (typeof CHANNELS)[number];

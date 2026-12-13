@@ -47,7 +47,7 @@ beforeEach(async () => {
   ensureDeviceId(opened.db);
   const services = createServices({ db: opened.db, audit: createAudit(opened.db, log), emit: () => undefined });
   const flags: AppFlags = { recoveredFromCrash: false };
-  handlers = buildHandlers(flags, services, () => null);
+  handlers = buildHandlers(flags, services, () => null, { printers: async () => [], run: async () => ({ ok: true, ms: 0, message: '' }) });
   registerIpc(handlers, {
     log,
     isPackaged: false,

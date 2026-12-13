@@ -143,6 +143,8 @@ test('un personal sin config.admin no abre Diagnóstico ni llama a sus canales',
   await page.waitForTimeout(300);
   await expect(diagnostico()).toHaveCount(0);
   expect(await invoke(page, 'diag.nativeDialog')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+  expect(await invoke(page, 'diag.printers')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+  expect(await invoke(page, 'diag.printTest', { method: 'raw', printer: 'POS80' })).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
   expect(await invoke(page, 'users.list')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
   await salir(page);
 });

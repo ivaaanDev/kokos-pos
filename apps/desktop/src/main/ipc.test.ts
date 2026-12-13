@@ -33,6 +33,8 @@ const handlers = (overrides: Partial<HandlerMap> = {}): HandlerMap => ({
   'users.unlock': { permission: 'usuarios.admin', run: stub },
   'diag.nativeDialog': { permission: 'config.admin', run: () => ({ response: 0 }) },
   'diag.crashRenderer': { devOnly: true, permission: 'config.admin', run: () => null },
+  'diag.printers': { permission: 'config.admin', run: () => [] },
+  'diag.printTest': { permission: 'config.admin', run: stub },
   ...overrides,
 });
 

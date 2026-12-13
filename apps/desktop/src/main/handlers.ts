@@ -4,6 +4,7 @@
 
 import { app, type BrowserWindow } from 'electron';
 import type { HandlerMap } from './ipc';
+import type { PrintTest } from './devices/print-test';
 import { showMessage } from './dialogs';
 import type { AppServices } from './services';
 
@@ -12,7 +13,7 @@ export interface AppFlags {
   recoveredFromCrash: boolean;
 }
 
-export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null): HandlerMap {
+export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printTest: PrintTest): HandlerMap {
   return {
     'app.info': {
       auth: 'publico',
@@ -63,6 +64,26 @@ export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => 
       run: () => {
         setTimeout(() => getWindow()?.webContents.forcefullyCrashRenderer(), 50);
         return null;
+      },
+    },
+
+    // También en la app instalada: se mide con la impresora real (C1).
+    'diag.printers': { permission: 'config.admin', run: () => printTest.printers() },
+    'diag.printTest': {
+      permission: 'config.admin',
+      run: async (input) => {
+        const result = await printTest.run(input);
+        const win = getWindow();
+        if (!result.ok && win) {
+          await showMessage(win, {
+            type: 'warning',
+            title: 'Prueba de impresora',
+            message: 'No se pudo imprimir la prueba.',
+            detail: result.message,
+            buttons: ['Cerrar'],
+          });
+        }
+        return result;
       },
     },
   };

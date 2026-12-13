@@ -24,6 +24,9 @@ export const LoginPassword = z.string().min(1, 'Escribe tu contraseña.').max(12
 export const UserName = z.string().trim().min(2, 'El nombre es de 2 a 40 letras.').max(40, 'El nombre es de 2 a 40 letras.');
 export const BranchName = z.string().trim().min(2, 'El nombre de la sucursal es de 2 a 40 caracteres.').max(40, 'El nombre de la sucursal es de 2 a 40 caracteres.');
 const RoleSchema = z.enum(ROLES);
+/** Prueba de impresión (C1). `driver`: HTML por el driver de Windows. `raw`: bytes ESC/POS directos a la cola. */
+export const PRINT_METHODS = ['driver', 'raw'] as const;
+export type PrintMethod = (typeof PRINT_METHODS)[number];
 /** Main revisa cada clave contra el catálogo de @pos/core y rechaza las que no se le pueden dar a un personal. */
 export const PermissionList = z.array(z.string().max(64)).max(64);
 
@@ -70,6 +73,20 @@ export interface UserSummary extends OperatorSummary {
   readonly lockedUntil: string | null;
 }
 
+export interface PrinterSummary {
+  /** El nombre con el que Windows la conoce: es el que se manda a `diag.printTest`. */
+  readonly name: string;
+  readonly description: string;
+}
+
+export interface PrintTestResult {
+  /** Windows aceptó el trabajo. No asegura que el papel haya salido. */
+  readonly ok: boolean;
+  /** Lo que tardó el envío. */
+  readonly ms: number;
+  readonly message: string;
+}
+
 // ---------------------------------------------------------------- canales
 
 export const contract = {
@@ -111,6 +128,10 @@ export const contract = {
   'diag.nativeDialog': channel<{ response: number }>()(Empty),
   /** Diagnóstico: tira el proceso de la ventana. Solo en desarrollo. */
   'diag.crashRenderer': channel<null>()(Empty),
+  /** Diagnóstico: impresoras instaladas en esta PC. */
+  'diag.printers': channel<PrinterSummary[]>()(Empty),
+  /** Diagnóstico: manda el ticket de prueba (lo arma main). Si falla, main ya lo avisó con un diálogo. */
+  'diag.printTest': channel<PrintTestResult>()(z.object({ method: z.enum(PRINT_METHODS), printer: z.string().min(1).max(260) })),
 } satisfies Record<Channel, { input: z.ZodType; output: unknown }>;
 
 export type Contract = typeof contract;

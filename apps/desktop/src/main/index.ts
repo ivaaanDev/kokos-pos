@@ -6,6 +6,9 @@ import { initLog, log } from './log';
 import { applyDataDir, resolvePaths } from './paths';
 import { createMainWindow } from './window';
 import { showMessage } from './dialogs';
+import { printHtml } from './devices/html-print';
+import { createPrintTest, fakePrinter } from './devices/print-test';
+import { printRaw } from './devices/raw-print';
 import { createAudit } from './services/audit';
 import { createServices, type Emit } from './services';
 import { ensureDeviceId } from './services/station';
@@ -91,7 +94,23 @@ if (!app.requestSingleInstanceLock()) {
     const audit = createAudit(database.db, log);
     const services = createServices({ db: database.db, audit, emit });
 
-    registerIpc(buildHandlers(flags, services, () => mainWindow), {
+    const fake = fakePrinter(app.isPackaged, process.env);
+    const printTest = createPrintTest({
+      log,
+      listPrinters: async () => {
+        if (fake) return [fake];
+        const printers = await mainWindow?.webContents.getPrintersAsync() ?? [];
+        return printers.map(({ name, description }) => ({ name, description }));
+      },
+      printHtml: (printer, html) => printHtml(printer, html, mainWindow),
+      printRaw: (printer, bytes) => printRaw(printer, bytes, {
+        script: paths.rawPrintScript,
+        tempDir: paths.printTemp,
+        onCleanupError: (err) => log.warn('[impresión] no se pudo borrar el temporal', err),
+      }),
+    });
+
+    registerIpc(buildHandlers(flags, services, () => mainWindow, printTest), {
       log,
       isPackaged: app.isPackaged,
       isTrustedSender: (event) =>

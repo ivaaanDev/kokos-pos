@@ -81,7 +81,7 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - **USB por el spooler de Windows:** enviar el ESC/POS en crudo (RAW) a la cola de impresión, sin addon nativo.
 - **HTML con el driver:** `webContents.print` silencioso. Ojo: una ventana oculta de impresión es una causa conocida de robo de foco (ADR-004).
 
-**Decisión.** Pendiente de la C1. Se reemplaza este ADR con lo medido.
+**Decisión.** Pendiente de la C1. Lo reemplaza el ADR-014 cuando se llene con lo medido.
 
 ---
 
@@ -184,3 +184,37 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
   - En la nube, el hash solo lo leen las cuentas de las cajas, nunca el monitor.
 - La etapa F crece con una tarea nueva: F3, datos maestros desde la nube.
 - La primera caja crea el negocio y el primer admin. Las siguientes se conectan con una cuenta del negocio y bajan todo de la nube; no pasan por la configuración inicial.
+
+---
+
+## ADR-014 · Método de impresión (BORRADOR: se cierra con la visita de la C1)
+
+> Reemplaza al ADR-006 cuando se llene. Los huecos «___» salen de `docs/C1-VISITA.md`. Mientras tanto no decide nada.
+
+**Contexto.** Una sola térmica de 80 mm con driver de Windows, modelo ___, en Windows ___. El ticket del cliente y la orden de cocina salen en un trabajo con dos cortes, y el cajón abre solo con el ticket. No se admiten módulos nativos nuevos (ADR-003). La opción de red del ADR-006 no aplica: ___ (conexión de la impresora).
+
+**Métodos medidos**, con el mismo ticket, desde Diagnóstico:
+- **A · Driver:** HTML con `webContents.print` silencioso en una ventana oculta. Corte y cajón los decide el driver.
+- **C · RAW:** bytes ESC/POS a la cola de Windows (winspool) con un script de PowerShell, sin pipes.
+
+| | A · Driver | C · RAW |
+|---|---|---|
+| ¿Imprimió? | ___ | ___ |
+| ¿Acentos bien? | ___ | ___ (`ESC t` ___) |
+| ¿48 columnas? | ___ | ___ |
+| ¿Dos cortes? | ___ | ___ |
+| ¿Cajón una vez? | ___ | ___ |
+| Tiempo del envío (primera / siguientes) | ___ | ___ |
+| Tiempo hasta el segundo corte | ___ | ___ |
+| ¿Robó el foco? | ___ | ___ |
+| Impresora apagada | ___ | ___ |
+| Configuración que pide en la PC | ___ | ___ |
+
+- **B · koffi a winspool.drv:** no se programó. Es una dependencia nativa nueva; solo entra, con su propio ADR, si A y C fallan.
+
+**Decisión.** Método ___, porque ___.
+
+**Consecuencias.**
+- La C2 implementa `Printer` con el método ___. El código del otro y la prueba de Diagnóstico: ___ (se quitan o se quedan).
+- Que Windows acepte el trabajo no asegura que salga el papel. La C2 necesita otra forma de saber si la impresora está desconectada: ___.
+- ___

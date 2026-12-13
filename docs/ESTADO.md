@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): usuarios, sesión y permisos (A3) (#4)
+**Último commit en develop:** docs: pagos, encargos y base del diseño (#6). Ya incluye la D1a (#5). Es la base de `DISENO.md`: la B1 **no** está hecha.
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** D1a · Sucursal, caja y bitácora (rama `feat/d1a-sucursal`, en revisión).
+**Tarea en curso:** C1 · Prueba de impresión (rama `feat/c1-impresion`). El código está listo; falta la visita y llenar el ADR-014. No se mezcla hasta entonces.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -36,7 +36,7 @@
   - **Bitácora:** `Audit` inyectado que escribe en el log (sin secretos).
   - **Pantallas** en HTML simple con botones grandes: Configuración, Entrar, Cambiar contraseña, Inicio y Usuarios.
   - **Pruebas:** unitarias de catálogo, contrato, contraseña, acceso, IPC, auth, usuarios y configuración; e2e `usuarios.spec.ts` (configuración inicial, login, Diagnóstico sin permiso, alta de personal, bloqueo y desbloqueo, último admin). `cierre-brusco.spec.ts`: matar el árbol de procesos de Electron y reabrir; el admin sigue, el personal sigue bloqueado y SQLite recupera lo que quedó en `caja.db-wal`. `ventana-caida` ahora entra como admin y revisa que la sesión siga tras la caída.
-- **D1a · Sucursal, caja y bitácora** (rama `feat/d1a-sucursal`, prueba a mano OK):
+- **D1a · Sucursal, caja y bitácora:**
   - **Identidad de la caja** (`station.ts`): `device_id` se crea una vez al arrancar; `branch_id` apunta a `branches`. Las dos viven en `settings`. `requireStation(tx)` da los dos ids a cada registro de operación.
   - **Sucursal antes que nada** (`Sucursal.tsx`, canal `setup.createBranch`): la pide toda caja sin sucursal, tenga o no usuarios, así que una base de la A3 se conserva. La misma pantalla se ampliará en la F3 y la G4.
   - **Candado en main** (`access.ts`): sin sucursal solo responden `app.info`, `setup.status` y `setup.createBranch`; lo demás, `CONFLICTO`.
@@ -44,11 +44,17 @@
   - **Bitácora en la base:** `writeAudit(tx)` para la misma transacción del cambio (la sucursal ya lo usa) y `createAudit` para lo de la A3. Si `createAudit` no puede escribir, deja el registro en el log y no lanza.
   - **`normalizeText`** de Mostrador en `@pos/core`.
   - **Pruebas:** `handlers.test.ts` abre una base de la A3 con los canales reales (el login sin sucursal se rechaza y no escribe nada). Las e2e cubren la sucursal, la configuración a medias y que la sucursal siga tras un cierre brusco.
+- **C1 · Prueba de impresión** (rama `feat/c1-impresion`, **sin cerrar**: falta medir en la PC de la caja):
+  - **Diagnóstico › Prueba de impresora**, también en el `.exe`, solo con `config.admin`. Manda el mismo ticket por dos métodos: A (HTML con el driver) y C (RAW ESC/POS con `resources/raw-print.ps1`). Canales `diag.printers` y `diag.printTest`.
+  - **Código** en `src/main/devices/`. Solo mide: no es `Printer`, que es de la C2.
+  - **Log:** una línea por intento, con método, impresora, tiempo y resultado.
+  - **Pruebas:** bytes, argumentos, código de salida y e2e con una impresora simulada (`POS_FAKE_PRINTER`, solo en desarrollo y con `POS_DATA_DIR`). El script real solo corre en el CI de Windows.
 
 ## Siguiente
 
-- Mezcla de la D1a a `develop`. Después, la D1b (catálogo) en sesión nueva, rama `feat/d1b-catalogo`; su diseño está en `docs/PLAN.md`. B y C en paralelo cuando haya datos (ver `docs/PLAN.md`).
-- C1 (prueba de impresión) en cuanto Ivan tenga el modelo de las impresoras de cliente y de cocina, cómo se conectan y la versión de Windows de la caja. En esa visita se cierra lo que falta de la A4.
+- **Visita a la caja** con `docs/C1-VISITA.md` y el `.exe` del CI de la rama. Con lo medido se llena el ADR-014 en la misma rama y se mezcla.
+- La D1b (catálogo) en sesión nueva, rama `feat/d1b-catalogo`; su diseño está en `docs/PLAN.md`. B y C en paralelo cuando haya datos (ver `docs/PLAN.md`).
+- En la visita de la C1 se cierra también lo que falta de la A4.
 
 ## Pendientes del negocio
 

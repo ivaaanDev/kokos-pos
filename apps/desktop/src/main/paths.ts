@@ -16,6 +16,10 @@ export interface AppPaths {
   readonly backups: string;
   /** Migraciones de drizzle. Dentro del .asar en la app instalada (fs puede leerlo). */
   readonly migrations: string;
+  /** Datos temporales de la prueba de impresión (C1). Se borra al terminar cada una. */
+  readonly printTemp: string;
+  /** Script de winspool. En la app instalada va en `resources/`, fuera del .asar: PowerShell no puede leerlo dentro. */
+  readonly rawPrintScript: string;
 }
 
 /**
@@ -41,5 +45,7 @@ export function resolvePaths(): AppPaths {
     database: join(data, 'datos', 'caja.db'),
     backups: join(data, 'respaldos'),
     migrations: join(app.getAppPath(), 'drizzle'),
+    printTemp: join(data, 'impresion'),
+    rawPrintScript: join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'), 'raw-print.ps1'),
   };
 }
