@@ -6,7 +6,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 
 - **Repo y nube nuevos:** la v2 sigue en producción sin cambios hasta el lanzamiento. Del Supabase de la v2 solo se migra el catálogo; tickets y gastos no se migran.
 - **Quién toma órdenes:** hasta 5 personas a la vez, desde el monitor o desde la caja.
-- **Métodos de pago:** efectivo, tarjeta y transferencia.
+- **Métodos de pago:** efectivo, tarjeta y transferencia. Un pedido puede tener varios pagos: anticipo, pago mixto o cobro al entregar (ver «Pagos»).
 - **Fecha de negocio:** `America/Mexico_City`.
 - **Inventario y estadísticas:** llegan después del lanzamiento (etapas H e I).
 - **Sucursales (ADR-012):** el negocio tendrá una segunda sucursal, sin fecha. Una sola caja por sucursal, también en temporada alta, cada una con su impresora y su corte. Por ahora, mismo menú y mismos precios en todas.
@@ -25,8 +25,9 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 
 ## Catálogo (así funciona en la v2 y se conserva)
 
-- **Categorías:** nombre único, emoji e imagen opcional. Se desactivan, no se borran.
+- **Categorías:** nombre único y emoji. Se desactivan, no se borran.
 - **Productos:** nombre, precio base, categoría, si cobra envío, cuántas especialidades incluye gratis y el precio de cada especialidad extra. Se desactivan, no se borran.
+- **Fotos:** cada producto puede tener su propia foto, cuadrada y con el mismo estilo que las demás. Sin foto, se ve el emoji de su categoría (`docs/DISENO.md`, «Imágenes de productos»).
 - **Modificadores:** pertenecen a un grupo (por ejemplo, Especialidades, Extras, Salsas) y aplican a los productos de una categoría. Cada uno tiene su precio extra (puede ser 0).
 - **Nombres repetidos:** se rechazan solo dentro del mismo alcance, sin distinguir mayúsculas ni acentos: categorías en el negocio, productos y grupos en su categoría, modificadores en su grupo y zonas en su sucursal.
 - **Regla de especialidades:** las primeras N especialidades de un producto son gratis (N = las que incluye el producto); cada una de más cuesta el precio de especialidad extra **del producto**, no el del modificador. Los modificadores de otros grupos cobran su propio precio.
@@ -44,11 +45,49 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Zonas:** son de cada sucursal (ADR-012).
 - **Zonas con «requiere notas»:** la columna existe en la v2, pero la app no la usa. **PENDIENTE:** ¿esa zona debe exigir una nota (dirección o referencia) para enviar el pedido?
 
+## Pagos
+
+- **En la v2:** un pedido tiene un solo método de pago y se cobra completo. No hay anticipos, pago mixto ni «pagar al entregar».
+- **En el repo nuevo, el pedido tiene un total y de 0 a n pagos.** Cada pago guarda:
+  - el método (efectivo, tarjeta o transferencia) y el monto;
+  - la hora, la caja, la sucursal y quién lo cobró.
+- **Saldo** = total − lo pagado (pagos menos reembolsos). Lo calcula main.
+- **Estado de pago** (se calcula, no se guarda):
+  - «Por cobrar»: sin pagos.
+  - «Con anticipo»: lo pagado es menor que el total.
+  - «Pagado»: saldo 0.
+- **Pagar al tomar la orden:** se cobra completo en ese momento, como la venta de la v2.
+- **Al entregar:** aplica a domicilio y a mostrador. El pedido se guarda sin pagos y se cobra cuando se entrega. En domicilio, el repartidor cobra y el pago se registra cuando el dinero llega a la caja.
+- **Pago mixto:** un cobro puede tener varios pagos (por ejemplo, parte en efectivo y parte con tarjeta).
+- **Cambio:** solo el efectivo da cambio. Un pago con tarjeta o transferencia no puede pasar del saldo.
+- **Anticipo:** un pago parcial.
+  - En un encargo, el mínimo es de $100. Es un ajuste que cambia el admin (`config.admin`).
+  - Con clientes en particular se puede aceptar menos: la caja avisa «Menos del mínimo», lo deja pasar y queda en la bitácora.
+  - Otros pedidos también pueden recibir pagos parciales; el mínimo solo se revisa en encargos.
+- **Encargos:** pedidos para otro día o para más tarde, con fecha y hora de entrega.
+  - Se ven en una lista por fecha de entrega.
+  - Siguen abiertos hasta que se entregan, aunque ya estén pagados; marcarlos como entregados es un toque.
+  - **PENDIENTE:** ¿la orden de cocina se imprime al guardar el encargo o el día de la entrega?
+- **Cancelar un pedido con pagos:** se devuelve lo pagado. El reembolso se registra en la caja abierta del momento y resta de su corte, aunque el pago haya entrado en otro corte; ese corte no cambia. Pide motivo y permiso, y queda en la bitácora.
+  - **PENDIENTE:** ¿se devuelve por el mismo método con que se pagó, o siempre en efectivo?
+- **Editar un pedido con pagos:** si el nuevo total queda por debajo de lo pagado, la diferencia se devuelve como reembolso, con la misma regla.
+- **Corte:**
+  - Cada pago cuenta en la caja y el día en que entró, por método. Un anticipo del lunes cuenta el lunes, aunque el encargo sea del sábado.
+  - Los pedidos con saldo pasan a la siguiente caja. El corte los lista como «Por cobrar», sin contarlos como ingreso.
+- **Ticket:**
+  - Muestra cada pago con su método y «Pagado $X · Resta $Y». Con saldo, lo que falta cobrar se ve claro, para que el repartidor sepa cuánto cobrar.
+  - Un encargo muestra su fecha y hora de entrega.
+  - La reimpresión sale con los pagos que tenga en ese momento (misma función, ADR-005).
+- **Corregir el método de pago:** se corrige un pago, no el pedido completo (`venta.metodoPago`, con bitácora).
+- **Permisos:**
+  - Registrar un pago: `venta.cobrar`.
+  - Cancelar un pedido abierto: `comanda.cancelar`; uno ya pagado por completo: `venta.cancelar`.
+
 ## Estados del pedido
 
-- **Abierto** (comanda o mesa): se puede editar y se cobra después, eligiendo el método de pago en ese momento.
-- **Cobrado.**
-- **Cancelado:** en la v2 se cancela en cualquier momento, sin motivo ni permiso. **Cambia:** pide motivo y permiso, y queda en la bitácora. **PENDIENTE:** cancelar una venta de un corte ya cerrado: ¿se registra como reembolso en la caja abierta, como en Mostrador?
+- **Abierto:** se puede editar. Es abierto mientras tenga saldo, o si es un encargo que aún no se entrega. Incluye las comandas y las mesas.
+- **Cerrado:** saldo 0 y, si es encargo, ya entregado. Ya no se edita. Un pedido pagado completo al tomarlo se cierra en ese momento.
+- **Cancelado:** en la v2 se cancela en cualquier momento, sin motivo ni permiso. **Cambia:** pide motivo y permiso, y queda en la bitácora. Si tenía pagos, se reembolsan (ver «Pagos»).
 
 ## Impresión (así funciona en la v2)
 
@@ -127,4 +166,4 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 
 - Tabla `configuracion` (clave/valor): está en el esquema, pero el código no la usa.
 - Estados de cocina (Recibido, Preparando, Listo): aparecen en el README viejo, pero la app ya no los usa. **PENDIENTE:** ¿se quiere pantalla de cocina, o basta la orden impresa?
-- Imágenes de categoría en Supabase Storage. **PENDIENTE:** se decide en el rediseño (etapa B) si se conservan y dónde se guardan.
+- Imágenes de categoría en Supabase Storage. **Decidido (B):** las categorías llevan emoji y cada producto su foto opcional, guardada en la caja y sincronizada con los datos maestros (F3).
