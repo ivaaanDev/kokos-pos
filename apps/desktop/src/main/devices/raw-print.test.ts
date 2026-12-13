@@ -1,7 +1,7 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -127,7 +127,7 @@ describe.runIf(process.platform === 'win32')('raw-print.ps1 en Windows', () => {
   }, 90_000);
 
   // Crea una impresora en la PC: solo en el CI, nunca en la de alguien. Está pausada: el trabajo se queda en la cola de
-  // Windows y ahí se lee tal como llegó.
+  // Windows y ahí se lee tal como llegó. Puerto NUL: y no FILE:, que imprime de inmediato aunque esté pausada.
   describe.runIf(process.env['CI'])('con una impresora pausada', () => {
     const name = "Koko's 80 mm (CI)";
     const spool = join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'spool', 'PRINTERS');
@@ -136,7 +136,8 @@ describe.runIf(process.platform === 'win32')('raw-print.ps1 en Windows', () => {
 
     beforeAll(() => {
       powershell(`Add-PrinterDriver -Name 'Generic / Text Only'
-        Add-Printer -Name $name -DriverName 'Generic / Text Only' -PortName 'FILE:'
+        if (-not (Get-PrinterPort -Name 'NUL:' -ErrorAction SilentlyContinue)) { Add-PrinterPort -Name 'NUL:' }
+        Add-Printer -Name $name -DriverName 'Generic / Text Only' -PortName 'NUL:'
         $paused = Get-CimInstance Win32_Printer | Where-Object Name -eq $name | Invoke-CimMethod -MethodName Pause
         if ($paused.ReturnValue -ne 0) { throw "Pause: $($paused.ReturnValue)" }`);
     }, 150_000);
@@ -147,11 +148,10 @@ describe.runIf(process.platform === 'win32')('raw-print.ps1 en Windows', () => {
     it('llega un solo trabajo, RAW y con los mismos bytes', async () => {
       const bytes = testTicketBytes(new Date());
       await printRaw(name, bytes, real());
-      const jobs = JSON.parse(powershell('ConvertTo-Json -InputObject @(Get-PrintJob -PrinterName $name | Select-Object Datatype, Size, DocumentName)')) as unknown;
-      expect(jobs).toEqual([{ Datatype: 'RAW', Size: bytes.length, DocumentName: "Koko's POS" }]);
-      const files = readdirSync(spool).filter((file) => /\.spl$/i.test(file));
-      expect(files).toHaveLength(1);
-      expect(readFileSync(join(spool, files[0]!)).equals(bytes)).toBe(true);
+      const jobs = JSON.parse(powershell('ConvertTo-Json -InputObject @(Get-PrintJob -PrinterName $name | Select-Object Id, Datatype, Size, DocumentName)')) as Array<{ Id: number }>;
+      expect(jobs).toEqual([{ Id: expect.any(Number), Datatype: 'RAW', Size: bytes.length, DocumentName: "Koko's POS" }]);
+      const spooled = readFileSync(join(spool, `${String(jobs[0]!.Id).padStart(5, '0')}.SPL`));
+      expect(spooled.equals(bytes)).toBe(true);
     }, 120_000);
   });
 });
