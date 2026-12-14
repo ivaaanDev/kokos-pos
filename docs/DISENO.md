@@ -1,6 +1,21 @@
 # Diseño · Koko's POS
 
-Base de la etapa B. Sale de la auditoría de la v2 (10 capturas de la caja y del celular, 12 de diciembre de 2026), hecha con las guías *Cimientos de UI* (7 principios) y *Cimientos de UX* (10 heurísticas de Nielsen). Los tokens finales viven en `@pos/ui`; este documento dice qué significan y por qué.
+Base de la etapa B. Sale de la auditoría de la v2 (10 capturas de la caja y del celular, 12 de diciembre de 2026), hecha con las guías *Cimientos de UI* (7 principios) y *Cimientos de UX* (10 heurísticas de Nielsen). La B1 la cerró el 13 de diciembre de 2026 con el diseño aprobado en Figma. Los tokens de abajo son los finales: la B2 los pasa a `@pos/ui`, y este documento dice qué significan y por qué.
+
+## Archivo de Figma
+
+- **Liga:** https://www.figma.com/design/fDtGVybhx4ELfFglRQGBzU/
+- **Versión final:** «B1 · R4 corregida». Hay dos con ese nombre en el historial; vale la más reciente.
+
+| Página | Qué tiene |
+|---|---|
+| 0 Fundamentos | Logo, color en los dos temas, tipografía, espaciado, radio e íconos |
+| 1 Componentes | Cada componente con sus estados y una nota de uso |
+| 2 Caja | Venta, Producto, Cobro, Comandas y encargos, Corte, Formulario de producto, Papel y Menú |
+| 3 Monitor | Celular (390 y 360) e iPad |
+| 4 Prototipo | Dos flujos enlazados: venta a cobro, y orden desde el celular |
+
+Los textos bajo cada pantalla son parte del diseño: dicen cuándo sale y qué pasa después. «Papel» es una guía de contenido, no el ticket final (C2). Si el diseño y `REGLAS-NEGOCIO.md` se contradicen, se pregunta.
 
 ## Qué se conserva de la v2
 
@@ -37,13 +52,64 @@ Los datos sucios del catálogo («gd promo», «PIzza Personal», «jamon», «P
 2. **El método de pago se elige al cobrar**, con un control segmentado neutro (ícono y texto) en el que el elegido lleva el acento. Los métodos no tienen color propio. Pago mixto: se agrega otro pago en el mismo diálogo.
 3. **El color significa siempre lo mismo** (ver Paleta). El naranja es solo para la acción primaria, lo seleccionado y la navegación activa.
 4. **Destruir o desactivar nunca va junto a editar.** Desactivar vive dentro del formulario, abajo y separado, con confirmación. En las listas, todo el renglón abre la ficha.
-5. **Modificadores como mosaicos, no como casillas:** mínimo 56 px de alto, 12 px entre ellos, en 2 columnas en el celular y 3 o 4 en la caja. Elegido = borde y fondo de acento con palomita. Especialidades primero, con contador «2 de 3 gratis · la extra $X». Pie fijo con el importe.
+5. **Modificadores como mosaicos, no como casillas:** mínimo 56 px de alto, 16 px entre ellos, en 2 columnas en el celular y 3 en la caja y el iPad. Elegido = borde y fondo de acento con palomita. Especialidades primero, con «Elige una o varias (mitad y mitad)» y el contador «2 de 3 gratis · la extra $X». Pie fijo con el importe.
 6. **Etiquetas siempre visibles** en los formularios (arriba del campo); el placeholder solo da un ejemplo.
-7. **Formulario de producto en secciones:** Datos, Precio, Especialidades y Envío. «Cobra envío» apagado por omisión.
+7. **Formulario de producto en secciones:** Datos, Precio, Especialidades y Envío. «Cobra envío» apagado por omisión. Especialidades es condicional (ver Menú).
 8. **Productos:** nombre y precio mandan. La imagen es un recuadro de 1:1 a la izquierda o arriba, nunca más de un tercio de la tarjeta.
-9. **Formatos de México:** «12 dic 2026», «$1,250.00», horas de 12 h con a. m. y p. m.
+9. **Formatos de México:** «sáb 19 dic 2026» (en minúscula), «$1,250.00», horas de 12 h con a. m. y p. m.
 10. **Íconos de interfaz: un solo set** (Lucide, trazo 2 px, 20–24 px), con texto salvo buscar, cerrar y menú. Los emoji solo identifican comida (categorías y productos), nunca como ícono de interfaz.
 11. **Nada roba el foco** (`AGENTS.md`): avisos con `role=status`, sin modales mientras se escribe.
+12. **El foco se ve:** contorno de 2 px en `text`. «Elegido» usa `accent-text`, así que nunca se confunden.
+13. **Los avisos dentro de un formulario tienen tres tipos:** información (ícono neutro), aviso y error. El de aviso es solo para algo que conviene revisar.
+
+### Venta y cobro
+
+- **Entrega:** «Comer aquí», «Pasa a recoger» o «Domicilio». Solo domicilio lleva zona y «Dirección o referencia (opcional)».
+- **Comer aquí** pide un solo dato, «Mesa o nombre», en texto libre. Ese nombre, y ningún otro, se ve en la lista, el detalle y la venta.
+- **El botón secundario dice lo que guarda:** «Guardar mesa», «Guardar encargo» o «Guardar comanda».
+- **«Vaciar»** solo existe en pedidos sin guardar. No pregunta: vacía y ofrece «Deshacer» en el aviso.
+- **Cambio:** tras cobrar en efectivo, el panel del pedido muestra «Cambio $X» en 40 px hasta que se toca el siguiente producto. El aviso solo dice «Pedido N cobrado».
+- **«Imprimir ticket»** es solo el ticket del cliente. La orden de cocina de un pedido nuevo sale siempre.
+- **El envío** es un renglón sin cantidad.
+
+### Comandas y encargos
+
+- **Una sola lista** con mesas, comandas y encargos: «Ahora», «Encargos de hoy» y «Próximos encargos».
+- **«Imprimir» es un menú:** «Imprimir cuenta» no cobra, y el papel dice «CUENTA, no es comprobante de pago». «Reimprimir cocina» saca la orden completa.
+- **Encargos:** nunca se imprimen solos en cocina. El día de la entrega, o al guardarlos si son para hoy, llevan el recordatorio «Mandar a cocina» en la lista y en el detalle. Ya mandados, queda «Reimprimir cocina».
+- **Cobrar el saldo** trae la casilla «Marcar como entregado», marcada si la entrega es hoy.
+- **Editar un pedido guardado:** cocina recibe solo lo que cambió, marcado «AGREGADO» o «QUITADO». Cobrar sin guardar también guarda y manda a cocina lo agregado. «Volver» con cambios pregunta «Tienes cambios sin guardar»: «Guardar y mandar a cocina» o «Descartar cambios».
+- **Cancelar con pagos:** se elige cómo devolver, por el método original (por omisión) o en efectivo. Si es en efectivo, el aviso dice «Saca $X del cajón». El motivo es obligatorio.
+
+### Caja abierta y corte
+
+- **Abrir caja** pregunta «¿Con cuánto efectivo abres la caja?» y acepta $0.00. En el corte es el renglón «Fondo inicial».
+- **«Por cobrar»** va aparte y nunca se suma al ingreso.
+- **Corte ciego:** solo lo contado y «La diferencia la revisa quien tenga permiso», también al confirmar el cierre.
+
+### Marco de la caja
+
+- **Barra de estado**, siempre visible abajo: sucursal, impresora («Impresora lista» o «Impresora desconectada», con punto de color y texto), el lugar reservado para la nube y la hora con la fecha.
+- **Menú de usuario:** al tocar el nombre en la barra lateral salen «Cambiar usuario», «Cambiar contraseña» y «Cerrar sesión». Las salidas regresan a Entrar: nada cierra la app.
+
+### Menú (catálogo)
+
+- **Nada se borra, se desactiva.** «Ver desactivados» los muestra.
+- **Especialidades en el formulario de producto** solo aparece si su categoría tiene un grupo de especialidades. Sin categoría: «Elige la categoría para ver sus opciones».
+- **Un grupo de especialidades por categoría, máximo.** Si ya existe, la casilla «Es de especialidades» sale deshabilitada y dice por qué.
+- **Una especialidad no lleva precio:** se cobra el precio de especialidad extra de cada producto. Los extras sí llevan el suyo.
+- **El grupo se llama igual en todas partes** («Extras»), y su categoría va como dato aparte.
+- **Categoría:** nombre y un emoji de una rejilla de 24.
+
+### Monitor
+
+- **No cobra:** toma la orden y la envía. El botón lleva el nombre corto de la sucursal: «Enviar a Centro».
+- **Estados de una comanda:** «Enviando a la caja», «En espera: la caja no está conectada» (más de 2 min sin latido; se conserva y se aplica cuando la caja vuelve), «Recibida · Pedido N», «Cobrada · Pedido N» y «No pasó: motivo», con «Corregir y enviar».
+- **Sin conexión:** «Enviar» se deshabilita y la orden sigue en pantalla. Se guarda en el teléfono y sobrevive a cerrar la app (F6).
+- **Detalle:** toda la tarjeta lo abre. «Cancelar comanda» va abajo y aparte, con motivo; pide `comanda.cancelar` y que la caja aún no la haya cobrado.
+- **«Agregar a esta mesa»:** solo en comandas recibidas de Comer aquí. Abre Tomar orden con la mesa ya elegida, se envía con «Agregar a Mesa 3» y cocina recibe solo lo agregado.
+- **iPad:** la orden o el detalle siempre van al lado. En el celular son una pantalla aparte.
+- **Menú de usuario:** «Cambiar contraseña» y «Cerrar sesión».
 
 ## Imágenes de productos
 
@@ -51,43 +117,100 @@ Los datos sucios del catálogo («gd promo», «PIzza Personal», «jamon», «P
 - Todas iguales en formato: cuadradas (1:1), el platillo centrado y fondo liso. main las recorta y las guarda a 512 px.
 - Se guardan en la caja y viajan a la nube con los datos maestros (F3). El campo de foto llega cuando haya dónde sincronizarla; el emoji llega en la D1b.
 
-## Paleta (tema oscuro; propuesta)
+## Paleta (final)
 
-Contrastes medidos con la fórmula de WCAG 2.1.
+La caja usa el tema oscuro y el monitor, el claro. Los dos tienen los mismos tokens.
 
-| Token | Valor | Uso | Contraste |
+| Token | Oscuro | Claro | Uso |
 |---|---|---|---|
-| `bg` | `#14100D` | Fondo de la app | — |
-| `surface` | `#1F1915` | Tarjetas, diálogos, campos | — |
-| `surface-raised` | `#2A221D` | Hover, mosaico sin elegir | — |
-| `border` | `#3A302A` | Bordes y separadores | — |
-| `text` | `#F5EFE9` | Texto principal | 16.6:1 sobre `bg` |
-| `text-muted` | `#B8ADA3` | Texto secundario | 8.6:1 sobre `bg` |
-| `text-subtle` | `#9C9087` | Detalles, etiquetas | 5.6:1 sobre `surface` |
-| `accent` | `#E8743B` | Acción primaria, elegido, pestaña activa | 6.3:1 sobre `bg` |
-| `on-accent` | `#1A0F08` | Texto sobre `accent` | 6.3:1 (blanco daba 3.0:1) |
-| `success` | `#4CB782` | Cobrado, conectado, cuadra | 7.0:1 sobre `surface` |
-| `danger` | `#F0564A` | Error, cancelado, faltante | 5.1:1 sobre `surface` |
-| `warning` | `#E5B53A` | Aviso, pendiente, por cobrar | 9.9:1 sobre `bg` |
+| `bg` | `#14100D` | `#FAF7F4` | Fondo de la app y de los campos |
+| `surface` | `#1F1915` | `#FFFFFF` | Tarjetas, diálogos y paneles |
+| `surface-raised` | `#2A221D` | `#F1EBE5` | Avisos, menús y recuadro de la imagen |
+| `control` | `#2A221D` | `#FFFFFF` | Botón secundario, chip y mosaico sin elegir |
+| `control-hover` | `#342A24` | `#F1EBE5` | Control o renglón con el puntero encima |
+| `border` | `#3A302A` | `#E2D9D1` | Separadores y contorno de tarjetas |
+| `border-strong` | `#857669` | `#877A70` | Contorno de todo lo que se toca |
+| `text` | `#F5EFE9` | `#1A1411` | Texto principal y contorno de foco |
+| `text-muted` | `#B8ADA3` | `#6B6058` | Texto secundario |
+| `text-subtle` | `#9C9087` | `#70655C` | Ejemplos dentro de un campo y lo deshabilitado |
+| `accent` | `#E8743B` | `#E8743B` | Relleno de la acción primaria |
+| `accent-hover` | `#F08954` | `#F08954` | Primaria con el puntero encima |
+| `on-accent` | `#1A0F08` | `#1A0F08` | Texto sobre `accent` |
+| `accent-text` | `#E8743B` | `#B83C0A` | Borde, ícono y palomita de lo elegido |
+| `accent-subtle` | `#3D2418` | `#FDEBDF` | Fondo de lo elegido y de la navegación activa |
+| `success` | `#4CB782` | `#1B7046` | Pagado, recibida, impresora lista, cuadra |
+| `danger` | `#F26A5F` | `#B91C1C` | Error, cancelar, desactivar, faltante |
+| `warning` | `#E5B53A` | `#855600` | Aviso, por cobrar, con anticipo, en espera |
+| `scrim` | `#000000` al 65 % | `#1A1411` al 60 % | Velo detrás de un diálogo |
 
+**Contraste.** Medido con la fórmula de WCAG 2.1. Cada cifra es el peor caso sobre `bg`, `surface`, `surface-raised`, `control`, `control-hover` y `accent-subtle`. El mínimo es 4.5:1 para texto y 3:1 para contornos de control.
+
+| Token | Oscuro | Claro |
+|---|---|---|
+| `text` | 12.2:1 | 15.4:1 |
+| `text-muted` | 6.3:1 | 5.1:1 |
+| `text-subtle` | 4.49:1 | 4.7:1 |
+| `accent-text` | 4.6:1 | 4.8:1 |
+| `success` | 5.5:1 | 5.1:1 |
+| `danger` | 4.6:1 | 5.4:1 |
+| `warning` | 7.3:1 | 5.3:1 |
+| `border-strong` | 3.1:1 | 3.5:1 |
+| `on-accent` sobre `accent` | 6.2:1 | 6.2:1 |
+
+- **`text-subtle` no va sobre `control-hover` en el tema oscuro:** queda en 4.49:1. Ahí se usa `text-muted`. En las demás superficies da 4.6:1 o más.
+- **`border` no marca controles:** da menos de 1.5:1. Es solo para separar.
 - **Proporción:** 90 % neutros, 10 % acento.
 - **Rojo, verde y naranja del logo** (`#FF2525`, `#55996F`, `#F7941D`) quedan para la marca (logo y ticket), no para estados.
-- **Botones de peligro:** texto `danger` sobre `surface` con borde, no relleno rojo.
-- **Tema claro** (el celular a pleno sol): mismos tokens con `bg #FAF7F4`, `text #1A1411` (17:1), `text-muted #6B6058` (5.7:1) y `accent-text #C2410C` (4.9:1). Se define en la B1.
+- **Logo:** siempre sobre una placa clara de 64 px o más. Sus líneas negras se pierden en el tema oscuro.
+- **Botones de peligro:** texto y borde `danger`, sin relleno rojo.
+- **Nunca solo color:** cada estado lleva también texto, y casi siempre ícono.
 
-## Tipografía y espaciado (propuesta)
+## Tipografía y medidas (final)
 
-- **Escala:** 28 (título de pantalla) · 20 (sección) · 16 (texto) · 13 (detalle). Total del pedido y «Cobrar»: 32–40 Bold.
-- **Pesos:** Semibold para títulos y Regular para lo demás; cifras con números tabulares.
-- **Espaciado** en múltiplos de 8: 8 dentro de un grupo, 16 entre elementos, 24–32 entre grupos, 16–24 de padding en tarjetas.
-- **Controles:**
-  - Caja: 48 px de alto.
-  - Celular: 48 px.
-  - Mosaicos de producto y de modificador: 56 px o más.
-  - Un solo radio para todo lo interactivo (8 px).
+Familia: Inter. Números tabulares en todas las cifras.
+
+| Estilo | Tamaño / renglón | Peso | Uso |
+|---|---|---|---|
+| Título | 28 / 36 | Semibold | Título grande y totales del corte |
+| Sección | 20 / 28 | Semibold | Título de pantalla, panel, tarjeta o diálogo |
+| Texto | 16 / 24 | Regular o Semibold | Texto, botones, nombres e importes |
+| Detalle | 13 / 16 | Regular o Semibold | Etiquetas de campo, detalles y estados |
+| Total de la caja | 40 / 48 | Bold | Total, resta y cambio |
+| Total del monitor | 32 / 40 | Bold | Total de la orden |
+
+- **Espaciado:** 8 dentro de un grupo, 16 entre elementos, 24 o 32 entre grupos, 48 para separar bloques.
+- **Radio:** 8 px en todo.
+- **Controles:** 48 px de alto en la caja y el monitor. Mosaicos, 56 px o más. Íconos de 24 px, o de 16 px junto a un texto de detalle.
+- **El borde no ocupa lugar:** lo elegido pasa de 1 a 2 px sin mover lo de alrededor.
+- **Tamaños de referencia:** caja en 1366×768 y 1920×1080; monitor en 390×844, 360×800 y iPad vertical y horizontal. En 1366×768 quedan unos 656 px útiles: «Cobrar» siempre cabe ahí.
+
+## Qué cambió contra la propuesta
+
+| Propuesta | Final | Por qué |
+|---|---|---|
+| Un solo `border` | `border` y `border-strong` | `border` no llega a 3:1 y no servía para campos ni mosaicos |
+| Lo elegido y la primaria, con el mismo naranja | `accent-subtle` y `accent-text` para lo elegido; `accent` para la primaria | Para no confundir «elegido» con «toca aquí» |
+| `surface-raised` para hover y mosaicos | `control` y `control-hover` aparte | En el tema claro, un control es blanco y un aviso es gris |
+| — | `accent-hover` y `scrim` | Faltaban para dibujar los estados y los diálogos |
+| `danger #F0564A` | `#F26A5F` | El anterior no llegaba a 4.5:1 sobre `control-hover` ni `accent-subtle` |
+| `accent-text` claro `#C2410C` | `#B83C0A` | El anterior bajaba a 4.4:1 sobre superficies elevadas |
+| Tema claro a medias | Completo | Es el tema del monitor |
+| 12 px entre mosaicos | 16 px | 12 no está en la escala y 16 evita errores de dedo |
+| Total de 32 a 40 px | 40 en la caja y 32 en el monitor | Un valor fijo por dispositivo |
+| Tipografía por decidir | Inter | Se lee bien a 13 px y se ve igual en todos los equipos |
+| «12 dic 2026» | «sáb 19 dic 2026» | En los encargos importa el día de la semana |
+| Especialidades siempre en el formulario | Solo si la categoría tiene ese grupo | Un refresco no lleva especialidades |
+
+## Para la B2
+
+- **Números tabulares:** Figma no los muestra (su API no deja activarlos). En `@pos/ui`, `font-variant-numeric: tabular-nums` en importes, cantidades y horas.
+- **Emoji:** Figma muestra los de Noto; en la caja se verán los de Windows (Segoe UI Emoji). Hay que revisar ahí los 24 de la rejilla.
+- **Casilla:** el cuadro mide 24 px, pero la casilla **con su etiqueta** es una sola área de 48 px de alto.
+- **Inter va empaquetada** en la caja y en el monitor, sin pedirla a internet.
+- **Horas y fechas sin partirse:** espacio duro en «2:35 p. m.» para que «m.» no baje solo de renglón.
+- **Borde de 2 px sin mover nada:** con `outline` o `box-shadow`, no cambiando `border-width`.
 
 ## Pendiente
 
 - Probar la paleta con la luz real de la pizzería y en un celular al sol.
-- Tipografía: la del sistema o una propia empaquetada (sin depender de internet).
-- Validar con la familia las pantallas de la B1 antes de la etapa E.
+- Validar las pantallas con la familia antes de la etapa E, con el prototipo de Figma.
