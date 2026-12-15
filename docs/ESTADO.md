@@ -4,7 +4,7 @@
 
 **Último commit en develop:** docs: pagos, encargos y base del diseño (#6). Ya incluye la D1a (#5). Es la base de `DISENO.md`: la B1 **no** está hecha.
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** C1 · Prueba de impresión (rama `feat/c1-impresion`). El código está listo; falta la visita y llenar el ADR-014. No se mezcla hasta entonces.
+**Tarea en curso:** C1 · Prueba de impresión, cerrada (rama `feat/c1-impresion`, PR #7). Falta mezclarla a `develop`.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -20,7 +20,8 @@
   - **Empaquetado (ADR-009):** `appId mx.kokos.pos`, `executableName KokosPOS`, NSIS por usuario.
   - **Carpeta de datos:** `%APPDATA%\KokosPOS` en Windows; `~/.config/KokosPOS (desarrollo)` en Fedora. La base vive en `datos/caja.db`.
   - **Pruebas:** e2e de humo (abre, sin Node, Ctrl+R/F5 no recargan, segunda instancia, ventana caída). El CI de Windows corre `check`, las e2e y `dist:win`, y sube el `.exe`.
-- **A4 (parcial) · Prueba en Windows:** pasaron a mano la instalación sin administrador, los datos en `%APPDATA%\KokosPOS`, el foco tras el diálogo nativo, Alt sola y F10 sin menú, Ctrl+R, F5 y el zoom bloqueados, y la instancia única. Lo que falta está en «Pendientes técnicos».
+- **A4 (parcial) · Prueba en Windows:** pasaron a mano la instalación sin administrador, los datos en `%APPDATA%\KokosPOS`, el foco tras el diálogo nativo, Alt sola y F10 sin menú, Ctrl+R, F5 y el zoom bloqueados, y la instancia única. En la visita de la C1, en la PC de la caja: «Forzar caída» no aparece en Diagnóstico; al terminar la app desde el Administrador de tareas reabre y siguen usuarios y sucursal; la v2 sigue imprimiendo. Falta la revisión de las carpetas de la v2 (ver «Pendientes técnicos»).
+- **PC de la caja:** Windows 11 Home 26H2, pantalla de 1920×1080 al 100 %, no táctil, Windows Defender. Impresora POS80 por USB con el «POS80 Driver».
 - **Docs · Sucursales, datos maestros y permisos:**
   - ADR-012: un negocio con varias sucursales, una caja por sucursal.
   - ADR-013: la nube es dueña de los datos maestros y la caja, de su operación.
@@ -44,7 +45,11 @@
   - **Bitácora en la base:** `writeAudit(tx)` para la misma transacción del cambio (la sucursal ya lo usa) y `createAudit` para lo de la A3. Si `createAudit` no puede escribir, deja el registro en el log y no lanza.
   - **`normalizeText`** de Mostrador en `@pos/core`.
   - **Pruebas:** `handlers.test.ts` abre una base de la A3 con los canales reales (el login sin sucursal se rechaza y no escribe nada). Las e2e cubren la sucursal, la configuración a medias y que la sucursal siga tras un cierre brusco.
-- **C1 · Prueba de impresión** (rama `feat/c1-impresion`, **sin cerrar**: falta medir en la PC de la caja):
+- **C1 · Prueba de impresión** (rama `feat/c1-impresion`). **Resultado (ADR-014): se usa el método C, RAW por `raw-print.ps1`.**
+  - **Método C:** imprime todo, con dos cortes y el cajón una vez, en 0.55–1.2 s. Acentos con CP850 (`ESC t 2`), 48 columnas.
+  - **Método A:** no imprime (hoja en blanco con una tira a la derecha) y el log dice «ok».
+  - **Apagada o sin papel:** la app dice «se envió»; ver TRAMPAS. La C2 vigila la cola.
+  - El registro de la visita está en `docs/C1-VISITA.md`.
   - **Diagnóstico › Prueba de impresora**, también en el `.exe`, solo con `config.admin`. Manda el mismo ticket por dos métodos: A (HTML con el driver) y C (RAW ESC/POS con `resources/raw-print.ps1`). Canales `diag.printers` y `diag.printTest`.
   - **Código** en `src/main/devices/`. Solo mide: no es `Printer`, que es de la C2.
   - **Log:** una línea por intento, con método, impresora, tiempo y resultado.
@@ -52,9 +57,8 @@
 
 ## Siguiente
 
-- **Visita a la caja** con `docs/C1-VISITA.md` y el `.exe` del CI de la rama. Con lo medido se llena el ADR-014 en la misma rama y se mezcla.
+- Mezcla de la C1 a `develop`. Después, la C2 (`Printer` con el método C; su alcance está en `docs/PLAN.md`).
 - La D1b (catálogo) en sesión nueva, rama `feat/d1b-catalogo`; su diseño está en `docs/PLAN.md`. B y C en paralelo cuando haya datos (ver `docs/PLAN.md`).
-- En la visita de la C1 se cierra también lo que falta de la A4.
 
 ## Pendientes del negocio
 
@@ -67,10 +71,7 @@ Ver los **PENDIENTE** de `docs/REGLAS-NEGOCIO.md`. Los que bloquean pronto:
 
 - **E:** lo que mueve dinero escribe su bitácora con `writeAudit(tx)`. Usuarios y sesión (A3) todavía la escriben después del cambio: un apagón justo en medio pierde ese registro.
 - **F:** cambiar la contraseña pide internet (ADR-013). Hoy se cambia solo en la caja.
-- **A4, en la visita de la C1, en la PC de la caja con el `.exe` del CI:**
-  - Confirmar que «Forzar caída» no aparece en Diagnóstico (desde la A3 hay que entrar como admin para abrirlo).
-  - Convivencia con la v2 (ADR-009): las carpetas de la v2 no cambian y la v2 sigue funcionando.
-  - Terminar la app desde el Administrador de tareas y reabrirla de inmediato: confirmar que abre y que no se perdió nada (usuarios, sesión y bloqueos).
+- **A4:** confirmar que las carpetas de la v2 no cambiaron al instalar la caja (ADR-009). En la hoja de la visita quedó «no», sin aclarar; falta que Ivan lo confirme.
 
 ## Problemas conocidos
 

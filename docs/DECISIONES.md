@@ -72,7 +72,7 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 ---
 
-## ADR-006 · Impresión sin módulos nativos (propuesta; se decide en la C1)
+## ADR-006 · Impresión sin módulos nativos (reemplazado por el ADR-014)
 
 **Contexto.** En la v2, `@thiagoelg/node-printer` obligó a compilar con node-gyp y VS Build Tools y a copiar binarios a mano. Mostrador prohíbe recompilar módulos nativos.
 
@@ -81,7 +81,7 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - **USB por el spooler de Windows:** enviar el ESC/POS en crudo (RAW) a la cola de impresión, sin addon nativo.
 - **HTML con el driver:** `webContents.print` silencioso. Ojo: una ventana oculta de impresión es una causa conocida de robo de foco (ADR-004).
 
-**Decisión.** Pendiente de la C1. Lo reemplaza el ADR-014 cuando se llene con lo medido.
+**Decisión.** Reemplazado por el ADR-014: se eligió el método RAW por la cola de Windows.
 
 ---
 
@@ -187,34 +187,44 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 ---
 
-## ADR-014 · Método de impresión (BORRADOR: se cierra con la visita de la C1)
+## ADR-014 · Impresión RAW por la cola de Windows (método C)
 
-> Reemplaza al ADR-006 cuando se llene. Los huecos «___» salen de `docs/C1-VISITA.md`. Mientras tanto no decide nada.
+> Reemplaza al ADR-006. Medido en la C1, el 14 de diciembre de 2026; el registro completo está en `docs/C1-VISITA.md`.
 
-**Contexto.** Una sola térmica de 80 mm con driver de Windows, modelo ___, en Windows ___. El ticket del cliente y la orden de cocina salen en un trabajo con dos cortes, y el cajón abre solo con el ticket. No se admiten módulos nativos nuevos (ADR-003). La opción de red del ADR-006 no aplica: ___ (conexión de la impresora).
+**Contexto.**
+- **La caja:** Windows 11 Home 26H2 y Windows Defender.
+- **La impresora:** una térmica de 80 mm por USB, «POS80», con el driver del fabricante («POS80 Driver»). Su papel en el driver es de 80 × 3276 mm y corta «After one page».
+- **Lo que se imprime:** el ticket del cliente y la orden de cocina salen en un trabajo con dos cortes, y el cajón abre solo con el ticket.
+- **Sin módulos nativos nuevos** (ADR-003). La opción de red del ADR-006 no aplica: la impresora es USB.
 
-**Métodos medidos**, con el mismo ticket, desde Diagnóstico:
-- **A · Driver:** HTML con `webContents.print` silencioso en una ventana oculta. Corte y cajón los decide el driver.
-- **C · RAW:** bytes ESC/POS a la cola de Windows (winspool) con un script de PowerShell, sin pipes.
+**Métodos medidos** con el mismo ticket desde Diagnóstico:
+- **A · Driver:** HTML con `webContents.print` silencioso en una ventana oculta.
+- **C · RAW:** bytes ESC/POS a la cola de Windows (winspool) con `resources/raw-print.ps1`, sin pipes.
 
 | | A · Driver | C · RAW |
 |---|---|---|
-| ¿Imprimió? | ___ | ___ |
-| ¿Acentos bien? | ___ | ___ (`ESC t` ___) |
-| ¿48 columnas? | ___ | ___ |
-| ¿Dos cortes? | ___ | ___ |
-| ¿Cajón una vez? | ___ | ___ |
-| Tiempo del envío (primera / siguientes) | ___ | ___ |
-| Tiempo hasta el segundo corte | ___ | ___ |
-| ¿Robó el foco? | ___ | ___ |
-| Impresora apagada | ___ | ___ |
-| Configuración que pide en la PC | ___ | ___ |
+| ¿Imprimió? | **No.** Hoja en blanco con una tira a la derecha (el inicio de las palabras) | Sí: ticket y orden de cocina |
+| ¿Lo que dice el log? | `resultado=ok` | `resultado=ok` |
+| Acentos | — | Bien con `ESC t 2` (CP850) y `ESC t 19` (CP858); mal con `ESC t 16` (CP1252) |
+| 48 columnas | — | Sí: la regla cabe en un renglón |
+| Cortes | — | Dos |
+| Cajón | — | Una vez, antes del primer corte, con `ESC p 0 27 112` |
+| Tiempo del envío (log) | 0.89–2.7 s | 0.55–1.2 s (el primero, 1.15 s) |
+| ¿Robó el foco? | No se vio ventana | No; no se perdió ninguna letra |
+| Impresora apagada o sin papel | No se probó | Dice «se envió». Ver TRAMPAS |
 
-- **B · koffi a winspool.drv:** no se programó. Es una dependencia nativa nueva; solo entra, con su propio ADR, si A y C fallan.
+- **Por qué falló A**, sin depurar: probablemente el tamaño de página a la medida (80 mm × alto del ticket) no coincide con el papel del driver (80 × 3276 mm).
+- **B · koffi a winspool.drv:** no se programó; no hizo falta.
 
-**Decisión.** Método ___, porque ___.
+**Decisión.**
+- **Método C.** main arma los bytes ESC/POS y `raw-print.ps1` los manda a la cola como un trabajo `RAW`. PowerShell sale con `stdio: 'ignore'` y el resultado se lee del código de salida.
+- **Página de códigos:** CP850 con `ESC t 2`, precedido de `ESC @` y `FS .`.
+- **Ancho:** 48 columnas en letra normal y 24 en doble ancho.
+- **Cajón:** `ESC p 0 27 112`. **Corte:** avance de papel y `GS V 0`.
+- **Sin dependencias nativas.** El método A no se usa.
 
 **Consecuencias.**
-- La C2 implementa `Printer` con el método ___. El código del otro y la prueba de Diagnóstico: ___ (se quitan o se quedan).
-- Que Windows acepte el trabajo no asegura que salga el papel. La C2 necesita otra forma de saber si la impresora está desconectada: ___.
-- ___
+- La C2 implementa `Printer` con el método C; la impresión no depende de cómo esté configurado el driver.
+- Que Windows acepte el trabajo no asegura que salga el papel: el código de salida 0 solo dice que entró a la cola. La C2 tiene que vigilar el trabajo en la cola (PLAN, fila C2).
+- Lo de la caja solo funciona en Windows. En Fedora, el método C se prueba con unitarias y en el CI de Windows con una impresora pausada.
+- Depende de que la PC deje correr PowerShell y `Add-Type`. En esta caja, Defender lo permitió.

@@ -34,7 +34,7 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
 | C1 | Prueba de impresión | **Aislado** | Desde main, sin módulos nativos nuevos: imprimir en la impresora real de la pizzería un ticket de prueba con corte y apertura de cajón. Evaluar las opciones del ADR-006 y dejar la elegida en un ADR con lo medido |
-| C2 | `Printer` real | Núcleo | Implementación elegida detrás de la interfaz `Printer` (de Mostrador): cola, reintento, estado visible («Impresora desconectada») sin reiniciar la app, configuración de la impresora de cliente y de cocina. Un fallo nunca deshace la venta |
+| C2 | `Printer` real | Núcleo | Solo el método C (ADR-014), detrás de la interfaz `Printer` (de Mostrador). Primero, medir si el driver POS80 reporta el estado (sin papel, apagada). Después de enviar, vigila el trabajo en la cola unos segundos. Si sigue ahí o marca error: aviso «La impresora no respondió» con «Cancelar impresión», para que no salga tarde, duplicado ni abra el cajón. Estado visible sin reiniciar la app y configuración de la impresora. Un fallo nunca deshace la venta |
 
 ## D · core (fase 5)
 
