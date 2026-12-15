@@ -19,7 +19,8 @@ Sirve para cerrar el ADR-014. Hazla fuera del horario de venta: las pruebas abre
 
 | Dato | Anota |
 |---|---|
-| Marca y modelo (etiqueta de abajo) |ML2-S2-MX-00427 |
+| Marca y modelo (etiqueta de abajo) | Genérica, 80 mm (driver POS80) |
+| Número de serie | ML2-S2-MX-00427 |
 | Nombre en Windows |POS80 |
 | Nombre y versión del driver (Propiedades › Opciones avanzadas) |POS80 Driver |
 | Conexión: USB, red o serie |usb |
@@ -43,7 +44,7 @@ Instala el `.exe`, crea la sucursal y el admin, entra y abre Diagnóstico con Ct
 | ¿Cortó **dos** veces? |no |si |
 | ¿El corte respetó el texto, sin comerse renglones? |no |si |
 | ¿El cajón abrió **una** vez, antes del primer corte? |no |si |
-| Papel en blanco de sobra, en cm |no | si|
+| Papel en blanco de sobra, en cm |no | Normal, sin desperdicio|
 | Tiempo que dice la app, primera vez | | 1.2|
 | Tiempo con cronómetro: del clic al segundo corte | 2.7| 0.7|
 | Si falló: mensaje completo |No imprimio nada, solo saco papel en blanco con intento de impresion a la derecha | |
@@ -52,7 +53,7 @@ Instala el `.exe`, crea la sucursal y el admin, entra y abre Diagnóstico con Ct
 
 | ESC t 2 CP850 | ESC t 16 CP1252 | ESC t 19 CP858 |
 |---|---|---|
-| Si| |si |
+| Si| No|si |
 
 Si en A no corta o no abre el cajón, activa esas opciones en las preferencias del driver, repite y anota qué cambiaste.
 

@@ -193,7 +193,7 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 **Contexto.**
 - **La caja:** Windows 11 Home 26H2 y Windows Defender.
-- **La impresora:** una térmica de 80 mm por USB, «POS80», con el driver del fabricante («POS80 Driver»). Su papel en el driver es de 80 × 3276 mm y corta «After one page».
+- **La impresora:** una térmica genérica de 80 mm por USB, número de serie ML2-S2-MX-00427, «POS80» en Windows, con el driver del fabricante («POS80 Driver»). Su papel en el driver es de 80 × 3276 mm y corta «After one page».
 - **Lo que se imprime:** el ticket del cliente y la orden de cocina salen en un trabajo con dos cortes, y el cajón abre solo con el ticket.
 - **Sin módulos nativos nuevos** (ADR-003). La opción de red del ADR-006 no aplica: la impresora es USB.
 
@@ -208,8 +208,9 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 | Acentos | — | Bien con `ESC t 2` (CP850) y `ESC t 19` (CP858); mal con `ESC t 16` (CP1252) |
 | 48 columnas | — | Sí: la regla cabe en un renglón |
 | Cortes | — | Dos |
+| Papel de sobra | — | Normal, sin desperdicio |
 | Cajón | — | Una vez, antes del primer corte, con `ESC p 0 27 112` |
-| Tiempo del envío (log) | 0.89–2.7 s | 0.55–1.2 s (el primero, 1.15 s) |
+| Tiempo del envío (log) | 0.89–2.7 s | 0.55–1.2 s. El primero es el más lento (1.15 s), porque arranca PowerShell |
 | ¿Robó el foco? | No se vio ventana | No; no se perdió ninguna letra |
 | Impresora apagada o sin papel | No se probó | Dice «se envió». Ver TRAMPAS |
 
