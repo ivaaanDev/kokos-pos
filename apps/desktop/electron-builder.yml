@@ -17,6 +17,11 @@ files:
   - "!**/node_modules/better-sqlite3/{deps,src,binding.gyp}"
   - "!**/node_modules/node-addon-api/**"
 
+# Queda en resources/, fuera del .asar: PowerShell no puede leer dentro de un .asar.
+extraResources:
+  - from: resources/raw-print.ps1
+    to: raw-print.ps1
+
 # Los .node no pueden cargarse desde dentro del .asar.
 asarUnpack:
   - "**/*.node"

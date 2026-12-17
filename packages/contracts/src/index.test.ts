@@ -20,7 +20,7 @@ describe('contrato IPC', () => {
     const empty = CHANNELS.filter((c) => contract[c].input.safeParse(undefined).success);
     // Si un canal nuevo no recibe entrada, debe aparecer aquí: así ninguno queda fuera de la prueba sin querer.
     expect(empty.sort()).toEqual([
-      'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'diag.crashRenderer', 'diag.nativeDialog', 'setup.status', 'users.list',
+      'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printers', 'setup.status', 'users.list',
     ]);
     for (const c of empty) {
       expect(contract[c].input.safeParse({}).success, c).toBe(false);
@@ -32,6 +32,15 @@ describe('contrato IPC', () => {
     const withInput = CHANNELS.filter((c) => !contract[c].input.safeParse(undefined).success);
     expect(withInput.length).toBeGreaterThan(0);
     for (const c of withInput) expect(contract[c].input.safeParse({}).success, c).toBe(false);
+  });
+});
+
+describe('prueba de impresión', () => {
+  it('solo acepta los dos métodos y un nombre de impresora', () => {
+    const { input } = contract['diag.printTest'];
+    for (const method of ['driver', 'raw']) expect(input.safeParse({ method, printer: 'POS80' }).success).toBe(true);
+    expect(input.safeParse({ method: 'koffi', printer: 'POS80' }).success).toBe(false);
+    expect(input.safeParse({ method: 'raw', printer: '' }).success).toBe(false);
   });
 });
 

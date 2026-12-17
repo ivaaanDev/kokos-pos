@@ -97,6 +97,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Reimprimir ticket:** dice «REIMPRESIÓN» y no imprime cocina. **Cambia:** sale de los datos guardados, con la misma función que la venta original.
 - **Reimprimir cocina:** desde el historial.
 - **Editar una comanda:** la v2 reimprime en cocina la comanda **completa**. **PENDIENTE:** ¿cocina debe recibir solo lo agregado o cambiado?
+- **Una sola impresora:** hoy el ticket del cliente y la orden de cocina salen en la misma térmica de 80 mm, en un trabajo con dos cortes. El cajón abre solo con el ticket del cliente.
 - **Corte:** se imprime con espacio para las firmas de quien entrega y quien recibe, y abre el cajón.
 
 ## Caja y corte
