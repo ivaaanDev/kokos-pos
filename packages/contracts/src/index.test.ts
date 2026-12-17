@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BranchName, CHANNELS, EVENTS, LoginPassword, Password, PermissionList, UserName, contract, isChannel, isEventName } from './index';
+import { BranchName, CHANNELS, CatalogName, Cents, Emoji, EVENTS, LoginPassword, Password, PermissionList, UserName, contract, isChannel, isEventName } from './index';
 
 describe('contrato IPC', () => {
   it('la lista blanca del preload tiene exactamente los canales del contrato', () => {
@@ -20,7 +20,7 @@ describe('contrato IPC', () => {
     const empty = CHANNELS.filter((c) => contract[c].input.safeParse(undefined).success);
     // Si un canal nuevo no recibe entrada, debe aparecer aquí: así ninguno queda fuera de la prueba sin querer.
     expect(empty.sort()).toEqual([
-      'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printers', 'setup.status', 'users.list',
+      'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'catalog.get', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printers', 'setup.status', 'users.list',
     ]);
     for (const c of empty) {
       expect(contract[c].input.safeParse({}).success, c).toBe(false);
@@ -87,5 +87,30 @@ describe('esquemas de usuarios', () => {
     expect(create.safeParse({ ...base, role: 'personal' }).success).toBe(true);
     expect(create.safeParse({ ...base, role: 'admin' }).success).toBe(true);
     expect(create.safeParse({ ...base, role: 'cajero' }).success).toBe(false);
+  });
+});
+
+describe('catálogo', () => {
+  it('Cents solo acepta centavos enteros de 0 a $99,999.99', () => {
+    for (const ok of [0, 1, 2550, 9_999_999]) expect(Cents.safeParse(ok).success, String(ok)).toBe(true);
+    for (const bad of [-1, 12.5, 10_000_000, Number.NaN, '100', null]) expect(Cents.safeParse(bad).success, String(bad)).toBe(false);
+  });
+
+  it('Emoji solo acepta los de la lista', () => {
+    expect(Emoji.safeParse('🍕').success).toBe(true);
+    for (const bad of ['🚗', '🍕🍕', 'pizza', '']) expect(Emoji.safeParse(bad).success, bad).toBe(false);
+  });
+
+  it('CatalogName recorta y pide de 2 a 60', () => {
+    expect(CatalogName.parse('  Pizzas ')).toBe('Pizzas');
+    expect(CatalogName.safeParse(' P ').success).toBe(false);
+    expect(CatalogName.safeParse('x'.repeat(61)).success).toBe(false);
+  });
+
+  it('setActive solo acepta las cinco entidades', () => {
+    const { input } = contract['catalog.setActive'];
+    const id = '6f9619ff-8b86-4d01-b42d-00cf4fc964ff';
+    for (const entity of ['category', 'product', 'group', 'modifier', 'zone']) expect(input.safeParse({ entity, id, active: false }).success).toBe(true);
+    expect(input.safeParse({ entity: 'operators', id, active: false }).success).toBe(false);
   });
 });

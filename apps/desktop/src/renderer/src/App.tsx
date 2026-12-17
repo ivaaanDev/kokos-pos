@@ -7,6 +7,7 @@ import { CambiarContrasena } from './screens/CambiarContrasena';
 import { Configuracion } from './screens/Configuracion';
 import { Diagnostico } from './screens/Diagnostico';
 import { Login } from './screens/Login';
+import { Menu } from './screens/Menu';
 import { Sucursal } from './screens/Sucursal';
 import { Usuarios } from './screens/Usuarios';
 
@@ -18,7 +19,7 @@ export function App() {
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   /** undefined: todavía no se sabe. */
   const [operator, setOperator] = useState<CurrentOperator | null | undefined>(undefined);
-  const [view, setView] = useState<'inicio' | 'usuarios'>('inicio');
+  const [view, setView] = useState<'inicio' | 'usuarios' | 'menu'>('inicio');
   const [diag, setDiag] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -71,7 +72,8 @@ export function App() {
   else if (!operator) content = <Login />;
   else if (operator.mustChangePassword) content = <CambiarContrasena operator={operator} />;
   else if (view === 'usuarios' && can(operator, 'usuarios.admin')) content = <Usuarios operator={operator} onBack={() => setView('inicio')} />;
-  else content = <Inicio operator={operator} branchName={setup.branch.name} onUsuarios={() => setView('usuarios')} />;
+  else if (view === 'menu' && can(operator, 'catalogo.editar')) content = <Menu onBack={() => setView('inicio')} />;
+  else content = <Inicio operator={operator} branchName={setup.branch.name} onUsuarios={() => setView('usuarios')} onMenu={() => setView('menu')} />;
 
   return (
     <main>
@@ -84,7 +86,7 @@ export function App() {
   );
 }
 
-function Inicio({ operator, branchName, onUsuarios }: { operator: CurrentOperator; branchName: string; onUsuarios: () => void }) {
+function Inicio({ operator, branchName, onUsuarios, onMenu }: { operator: CurrentOperator; branchName: string; onUsuarios: () => void; onMenu: () => void }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <section className="card">
@@ -92,6 +94,7 @@ function Inicio({ operator, branchName, onUsuarios }: { operator: CurrentOperato
       <p>{roleLabel(operator.role)}</p>
       <p>Sucursal: {branchName}</p>
       <div className="actions">
+        {can(operator, 'catalogo.editar') ? <button type="button" onClick={onMenu}>Menú</button> : null}
         {can(operator, 'usuarios.admin') ? <button type="button" onClick={onUsuarios}>Usuarios</button> : null}
         <button type="button" onClick={() => { call('auth.logout').catch((err: unknown) => setError(errorMessage(err))); }}>Cerrar sesión</button>
       </div>

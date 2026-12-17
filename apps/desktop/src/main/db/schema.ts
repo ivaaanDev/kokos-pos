@@ -5,7 +5,8 @@
 // Para cambiar el esquema: edita este archivo y corre `npm run db:generate -w @pos/desktop`.
 // Nunca edites una migración ya publicada; crea una nueva.
 
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 /** Configuración de la pizzería y de esta PC (clave → valor). Nunca guarda contraseñas ni hashes. */
 export const settings = sqliteTable('settings', {
@@ -77,4 +78,111 @@ export const auditLog = sqliteTable(
     data: text({ mode: 'json' }).$type<Record<string, unknown>>(),
   },
   (t) => [index('audit_log_at_idx').on(t.at)],
+);
+
+// ---------------------------------------------------------------- catálogo (D1b)
+// Datos maestros del negocio (ADR-013): UUID y `updated_at` para que en la F3 sean copia de la nube sin migrar datos.
+// Nada se borra: se desactiva. Los nombres no se repiten dentro de su alcance (`name_key`, también los desactivados).
+
+/** Entero y no negativo (centavos y contadores). `typeof` evita que un 12.5 se guarde como REAL. */
+const nonNegativeInt = (column: string) => sql`typeof(${sql.raw(column)}) = 'integer' AND ${sql.raw(column)} >= 0`;
+
+/** Categorías del menú. El emoji sale de `FOOD_EMOJI` (@pos/core); lo valida el contrato, no la base. */
+export const categories = sqliteTable(
+  'categories',
+  {
+    id: text().primaryKey(),
+    name: text().notNull(),
+    nameKey: text().notNull(),
+    emoji: text().notNull(),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [uniqueIndex('categories_name_key_uq').on(t.nameKey)],
+);
+
+/** Productos. Especialidades: las primeras `free_specialties` van gratis; cada una de más cuesta `extra_specialty_price_cents`. */
+export const products = sqliteTable(
+  'products',
+  {
+    id: text().primaryKey(),
+    categoryId: text().notNull().references(() => categories.id),
+    name: text().notNull(),
+    nameKey: text().notNull(),
+    priceCents: integer().notNull(),
+    /** Cuenta solo en zonas que cobran por artículo. */
+    chargesDelivery: integer({ mode: 'boolean' }).notNull().default(false),
+    freeSpecialties: integer().notNull().default(0),
+    extraSpecialtyPriceCents: integer().notNull().default(0),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex('products_category_name_key_uq').on(t.categoryId, t.nameKey),
+    check('products_price_ck', nonNegativeInt('price_cents')),
+    check('products_extra_specialty_price_ck', nonNegativeInt('extra_specialty_price_cents')),
+    check('products_free_specialties_ck', nonNegativeInt('free_specialties')),
+  ],
+);
+
+/** Grupos de modificadores de una categoría. No cambian de categoría ni de bandera. Máximo uno de especialidades por categoría. */
+export const modifierGroups = sqliteTable(
+  'modifier_groups',
+  {
+    id: text().primaryKey(),
+    categoryId: text().notNull().references(() => categories.id),
+    name: text().notNull(),
+    nameKey: text().notNull(),
+    isSpecialty: integer({ mode: 'boolean' }).notNull().default(false),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex('modifier_groups_category_name_key_uq').on(t.categoryId, t.nameKey),
+    // Parcial: cuenta también un grupo de especialidades desactivado.
+    uniqueIndex('modifier_groups_one_specialty_uq').on(t.categoryId).where(sql`is_specialty = 1`),
+  ],
+);
+
+/** Modificadores de un grupo. No cambian de grupo. Los de un grupo de especialidades valen 0: se cobra el precio extra del producto. */
+export const modifiers = sqliteTable(
+  'modifiers',
+  {
+    id: text().primaryKey(),
+    groupId: text().notNull().references(() => modifierGroups.id),
+    name: text().notNull(),
+    nameKey: text().notNull(),
+    priceCents: integer().notNull(),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex('modifiers_group_name_key_uq').on(t.groupId, t.nameKey),
+    check('modifiers_price_ck', nonNegativeInt('price_cents')),
+  ],
+);
+
+/** Zonas de envío de cada sucursal (ADR-012). La nota de domicilio nunca es obligatoria: no hay «requiere nota». */
+export const deliveryZones = sqliteTable(
+  'delivery_zones',
+  {
+    id: text().primaryKey(),
+    branchId: text().notNull().references(() => branches.id),
+    name: text().notNull(),
+    nameKey: text().notNull(),
+    costCents: integer().notNull(),
+    chargeMode: text({ enum: ['per_trip', 'per_item'] }).notNull(),
+    active: integer({ mode: 'boolean' }).notNull().default(true),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex('delivery_zones_branch_name_key_uq').on(t.branchId, t.nameKey),
+    check('delivery_zones_cost_ck', nonNegativeInt('cost_cents')),
+    check('delivery_zones_charge_mode_ck', sql`charge_mode IN ('per_trip', 'per_item')`),
+  ],
 );

@@ -1,5 +1,5 @@
 // Ayudas para las pruebas de los servicios: una base real en una carpeta temporal, con las migraciones de verdad.
-// De Mostrador (services/test-db.ts), sin productos. La bitácora se guarda en memoria para revisarla.
+// De Mostrador (services/test-db.ts). Los productos son los del catálogo de Koko's (D1b). La bitácora se guarda en memoria para revisarla.
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeText, type Role } from '@pos/core';
 import { openDatabase, type OpenedDatabase } from '../db';
-import { branches, operators } from '../db/schema';
+import { branches, categories, modifierGroups, modifiers, operators, products } from '../db/schema';
 import type { Audit, AuditEntry } from './audit';
 import { hashPassword } from './password';
 import { setSetting } from './settings';
@@ -120,5 +120,51 @@ export async function seedOperator(
     mustChangePassword: input.mustChangePassword ?? false,
     createdAt: at,
     updatedAt: at,
+  }).returning().get();
+}
+
+// ---------------------------------------------------------------- catálogo (D1b), sin pasar por el servicio ni la bitácora
+
+const SEED_AT = '2026-12-01T12:00:00.000Z';
+
+export function seedCategory(db: OpenedDatabase['db'], input: { name?: string; emoji?: string; active?: boolean } = {}) {
+  const name = input.name ?? `Categoría ${++counter}`;
+  return db.insert(categories).values({
+    id: crypto.randomUUID(), name, nameKey: normalizeText(name), emoji: input.emoji ?? '🍕', active: input.active ?? true, createdAt: SEED_AT, updatedAt: SEED_AT,
+  }).returning().get();
+}
+
+export function seedProduct(
+  db: OpenedDatabase['db'],
+  input: { categoryId: string; name?: string; priceCents?: number; freeSpecialties?: number; extraSpecialtyPriceCents?: number; active?: boolean },
+) {
+  const name = input.name ?? `Producto ${++counter}`;
+  return db.insert(products).values({
+    id: crypto.randomUUID(),
+    categoryId: input.categoryId,
+    name,
+    nameKey: normalizeText(name),
+    priceCents: input.priceCents ?? 10000,
+    freeSpecialties: input.freeSpecialties ?? 0,
+    extraSpecialtyPriceCents: input.extraSpecialtyPriceCents ?? 0,
+    active: input.active ?? true,
+    createdAt: SEED_AT,
+    updatedAt: SEED_AT,
+  }).returning().get();
+}
+
+export function seedGroup(db: OpenedDatabase['db'], input: { categoryId: string; name?: string; isSpecialty?: boolean; active?: boolean }) {
+  const name = input.name ?? `Grupo ${++counter}`;
+  return db.insert(modifierGroups).values({
+    id: crypto.randomUUID(), categoryId: input.categoryId, name, nameKey: normalizeText(name), isSpecialty: input.isSpecialty ?? false,
+    active: input.active ?? true, createdAt: SEED_AT, updatedAt: SEED_AT,
+  }).returning().get();
+}
+
+export function seedModifier(db: OpenedDatabase['db'], input: { groupId: string; name?: string; priceCents?: number; active?: boolean }) {
+  const name = input.name ?? `Opción ${++counter}`;
+  return db.insert(modifiers).values({
+    id: crypto.randomUUID(), groupId: input.groupId, name, nameKey: normalizeText(name), priceCents: input.priceCents ?? 0,
+    active: input.active ?? true, createdAt: SEED_AT, updatedAt: SEED_AT,
   }).returning().get();
 }

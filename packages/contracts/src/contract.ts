@@ -3,7 +3,7 @@
 // siempre los decide main con la base de datos.
 
 import { z } from 'zod';
-import { ROLES, type Role } from '@pos/core';
+import { DELIVERY_MODES, FOOD_EMOJI, ROLES, type DeliveryMode, type Role } from '@pos/core';
 import type { Channel, EventName } from './channels';
 
 const channel = <Output>() => <Input extends z.ZodType>(input: Input) => ({ input, output: null as unknown as Output });
@@ -29,6 +29,20 @@ export const PRINT_METHODS = ['driver', 'raw'] as const;
 export type PrintMethod = (typeof PRINT_METHODS)[number];
 /** Main revisa cada clave contra el catálogo de @pos/core y rechaza las que no se le pueden dar a un personal. */
 export const PermissionList = z.array(z.string().max(64)).max(64);
+
+/** Importe de catálogo en centavos: entero, de $0.00 a $99,999.99. La ventana lo convierte con `parsePesos`. */
+export const Cents = z.number({ error: 'Escribe un importe.' })
+  .int('El importe va en centavos enteros.')
+  .min(0, 'El importe no puede ser negativo.')
+  .max(9_999_999, 'El importe máximo es $99,999.99.');
+/** Nombre de categoría, producto, grupo, modificador o zona. 60 para que quepan los nombres que traiga la G1. */
+export const CatalogName = z.string().trim().min(2, 'El nombre es de 2 a 60 caracteres.').max(60, 'El nombre es de 2 a 60 caracteres.');
+export const FreeSpecialties = z.number().int().min(0, 'De 0 a 10 especialidades gratis.').max(10, 'De 0 a 10 especialidades gratis.');
+export const Emoji = z.enum(FOOD_EMOJI, { error: 'Elige un emoji de la lista.' });
+export const ChargeMode = z.enum(DELIVERY_MODES);
+/** Lo que se activa o desactiva desde el Menú. */
+export const CATALOG_ENTITIES = ['category', 'product', 'group', 'modifier', 'zone'] as const;
+export type CatalogEntity = (typeof CATALOG_ENTITIES)[number];
 
 // ---------------------------------------------------------------- tipos de salida
 
@@ -87,6 +101,64 @@ export interface PrintTestResult {
   readonly message: string;
 }
 
+export interface CategoryView {
+  readonly id: string;
+  readonly name: string;
+  readonly emoji: string;
+  readonly active: boolean;
+}
+
+export interface ProductView {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly name: string;
+  readonly priceCents: number;
+  readonly chargesDelivery: boolean;
+  readonly freeSpecialties: number;
+  readonly extraSpecialtyPriceCents: number;
+  readonly active: boolean;
+}
+
+export interface ModifierGroupView {
+  readonly id: string;
+  readonly categoryId: string;
+  readonly name: string;
+  readonly isSpecialty: boolean;
+  readonly active: boolean;
+}
+
+export interface ModifierView {
+  readonly id: string;
+  readonly groupId: string;
+  readonly name: string;
+  /** Siempre 0 en un grupo de especialidades: se cobra el precio extra del producto. */
+  readonly priceCents: number;
+  readonly active: boolean;
+}
+
+export interface DeliveryZoneView {
+  readonly id: string;
+  readonly name: string;
+  readonly costCents: number;
+  readonly chargeMode: DeliveryMode;
+  readonly active: boolean;
+}
+
+/** Todo el catálogo, con los desactivados, ordenado por nombre. Las zonas son solo las de la sucursal de esta caja. */
+export interface Catalog {
+  readonly categories: readonly CategoryView[];
+  readonly products: readonly ProductView[];
+  readonly groups: readonly ModifierGroupView[];
+  readonly modifiers: readonly ModifierView[];
+  readonly zones: readonly DeliveryZoneView[];
+}
+
+export interface ProductSaveResult {
+  readonly product: ProductView;
+  /** Avisos que no impiden guardar (precio 0). */
+  readonly warnings: readonly string[];
+}
+
 // ---------------------------------------------------------------- canales
 
 export const contract = {
@@ -123,6 +195,29 @@ export const contract = {
   'users.setPassword': channel<UserSummary>()(z.object({ id: Id, password: Password })),
   'users.setActive': channel<UserSummary>()(z.object({ id: Id, active: z.boolean() })),
   'users.unlock': channel<UserSummary>()(z.object({ id: Id })),
+
+  /** Con sesión: lo usa el Menú y, desde la E, la venta. */
+  'catalog.get': channel<Catalog>()(Empty),
+  // Sin `id` crea; con `id` edita. Piden `catalogo.editar`. Aquí la ventana sí manda importes: es el precio de catálogo,
+  // y main lo valida. Los importes de una venta nunca vienen de la ventana.
+  'catalog.saveCategory': channel<CategoryView>()(z.object({ id: Id.optional(), name: CatalogName, emoji: Emoji })),
+  /** Si la categoría no tiene grupo de especialidades, main guarda 0 gratis y 0 de extra. */
+  'catalog.saveProduct': channel<ProductSaveResult>()(z.object({
+    id: Id.optional(),
+    categoryId: Id,
+    name: CatalogName,
+    priceCents: Cents,
+    chargesDelivery: z.boolean(),
+    freeSpecialties: FreeSpecialties,
+    extraSpecialtyPriceCents: Cents,
+  })),
+  /** Al editar, la categoría y la bandera no cambian: si llegan distintas, main responde VALIDACION. */
+  'catalog.saveGroup': channel<ModifierGroupView>()(z.object({ id: Id.optional(), categoryId: Id, name: CatalogName, isSpecialty: z.boolean() })),
+  /** Al editar, el grupo no cambia. En un grupo de especialidades no lleva precio (se guarda 0); en los demás es obligatorio. */
+  'catalog.saveModifier': channel<ModifierView>()(z.object({ id: Id.optional(), groupId: Id, name: CatalogName, priceCents: Cents.optional() })),
+  /** La sucursal la pone main: siempre la de esta caja. */
+  'catalog.saveZone': channel<DeliveryZoneView>()(z.object({ id: Id.optional(), name: CatalogName, costCents: Cents, chargeMode: ChargeMode })),
+  'catalog.setActive': channel<null>()(z.object({ entity: z.enum(CATALOG_ENTITIES), id: Id, active: z.boolean() })),
 
   /** Diagnóstico: diálogo nativo para probar que el foco vuelve a la ventana. También en la app instalada. */
   'diag.nativeDialog': channel<{ response: number }>()(Empty),

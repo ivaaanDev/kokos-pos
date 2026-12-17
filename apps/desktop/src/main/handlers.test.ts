@@ -63,7 +63,7 @@ afterEach(() => {
 });
 
 const snapshot = () => Object.fromEntries(
-  ['operators', 'login_locks', 'audit_log', 'settings', 'branches'].map((table) => [table, opened.sqlite.prepare(`SELECT * FROM ${table}`).all()]),
+  ['operators', 'login_locks', 'audit_log', 'settings', 'branches', 'categories', 'products', 'modifier_groups', 'modifiers', 'delivery_zones'].map((table) => [table, opened.sqlite.prepare(`SELECT * FROM ${table}`).all()]),
 );
 
 describe('base de la A3: con usuarios y sin sucursal', () => {
@@ -99,13 +99,69 @@ describe('candado de la sucursal en todos los canales', () => {
   });
 
   it('los demás canales sin entrada responden CONFLICTO antes de pedir sesión', async () => {
-    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'diag.nativeDialog', 'diag.crashRenderer']) {
+    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'diag.nativeDialog', 'diag.crashRenderer']) {
       expect(await call(c), c).toEqual(NO_BRANCH);
     }
     expect(await call('app.info')).toMatchObject({ ok: true, data: { version: '1.2.3' } });
   });
 
+  it('tampoco se toca el catálogo', async () => {
+    expect(await call('catalog.saveCategory', { name: 'Pizzas', emoji: '🍕' })).toEqual(NO_BRANCH);
+    expect(opened.sqlite.prepare('SELECT count(*) AS n FROM categories').get()).toEqual({ n: 0 });
+  });
+
   it('tampoco se crea el primer admin', async () => {
     expect(await call('setup.createFirstAdmin', { name: 'Otro', password: 'clave-larga' })).toEqual(NO_BRANCH);
+  });
+});
+
+describe('permisos del catálogo', () => {
+  const BETO = '22222222-2222-4222-8222-222222222222';
+  const CARLA = '33333333-3333-4333-8333-333333333333';
+  const addPersonal = async (id: string, name: string, permissions: string[]) => {
+    opened.sqlite.prepare(`INSERT INTO operators (id, name, role, password_hash, permissions, active, must_change_password, created_at, updated_at)
+      VALUES (?, ?, 'personal', ?, ?, 1, 0, 'x', 'x')`).run(id, name, await testHash(TEST_PASSWORD), JSON.stringify(permissions));
+  };
+  const login = async (operatorId: string) => {
+    await call('auth.logout');
+    expect(await call('auth.login', { operatorId, password: TEST_PASSWORD })).toMatchObject({ ok: true });
+  };
+  const DENIED = { ok: false, error: { code: 'SIN_PERMISO', message: 'Tu usuario no tiene permiso para hacer esto.' } };
+
+  beforeEach(async () => {
+    await call('setup.createBranch', { name: 'Centro' });
+    await addPersonal(BETO, 'Beto', ['venta.cobrar']);
+    await addPersonal(CARLA, 'Carla', ['catalogo.editar']);
+  });
+
+  it('sin catalogo.editar se lee el catálogo, pero ningún cambio entra', async () => {
+    await login(ANA);
+    const created = await call('catalog.saveCategory', { name: 'Pizzas', emoji: '🍕' }) as { ok: true; data: { id: string } };
+    await login(BETO);
+    expect(await call('catalog.get')).toMatchObject({ ok: true, data: { categories: [{ name: 'Pizzas' }] } });
+    const id = created.data.id;
+    const attempts: Array<[string, unknown]> = [
+      ['catalog.saveCategory', { name: 'Postres', emoji: '🍰' }],
+      ['catalog.saveProduct', { categoryId: id, name: 'Grande', priceCents: 100, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0 }],
+      ['catalog.saveGroup', { categoryId: id, name: 'Extras', isSpecialty: false }],
+      ['catalog.saveModifier', { groupId: id, name: 'Queso', priceCents: 0 }],
+      ['catalog.saveZone', { name: 'Centro', costCents: 0, chargeMode: 'per_trip' }],
+      ['catalog.setActive', { entity: 'category', id, active: false }],
+    ];
+    const before = snapshot();
+    for (const [channel, input] of attempts) expect(await call(channel, input), channel).toEqual(DENIED);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it('un personal con catalogo.editar sí cambia, y la bitácora dice quién', async () => {
+    await login(CARLA);
+    expect(await call('catalog.saveZone', { name: 'Centro', costCents: 3000, chargeMode: 'per_trip' })).toMatchObject({ ok: true, data: { name: 'Centro' } });
+    const row = opened.db.select().from(auditLog).all().find((r) => r.action === 'zona.creada');
+    expect(row).toMatchObject({ operatorId: CARLA });
+  });
+
+  it('sin sesión, ni leer', async () => {
+    await call('auth.logout');
+    expect(await call('catalog.get')).toMatchObject({ ok: false, error: { code: 'SIN_SESION' } });
   });
 });

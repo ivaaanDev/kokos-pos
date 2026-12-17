@@ -27,6 +27,15 @@
       .users { list-style: none; padding: 0; }
       .user-row { padding-block: 8px; border-bottom: 1px solid; }
       .subcard { margin-block: 16px; }
+      select { font: inherit; min-height: 48px; max-width: 420px; }
+      fieldset { margin-block: 12px; }
+      .hint { margin-block: 4px; }
+      .rows { list-style: none; padding: 0; margin: 0; }
+      .row { width: 100%; display: flex; justify-content: space-between; gap: 16px; text-align: start; margin-block: 4px; }
+      .emoji-grid { display: grid; grid-template-columns: repeat(8, 56px); gap: 16px; }
+      .emoji { min-height: 56px; padding: 0; font-size: 28px; }
+      .emoji[aria-pressed='true'] { outline: 3px solid; }
+      .danger-zone { margin-top: 32px; padding-top: 16px; border-top: 1px solid; }
     </style>
   </head>
   <body>
