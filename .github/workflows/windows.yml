@@ -49,12 +49,14 @@ jobs:
         run: node scripts/e2e-summary.mjs
 
       - name: Subir trazas de las e2e
+        continue-on-error: true
         if: ${{ !cancelled() && (failure() || steps.e2e.outputs.flaky == 'true') }}
         uses: actions/upload-artifact@v7
         with:
           name: e2e-test-results
           path: test-results/
           if-no-files-found: ignore
+          retention-days: 7
 
       - name: Instalador de Windows
         run: npm run dist:win
@@ -65,3 +67,4 @@ jobs:
           name: KokosPOS-Setup
           path: apps/desktop/release/*/*.exe
           if-no-files-found: error
+          retention-days: 7

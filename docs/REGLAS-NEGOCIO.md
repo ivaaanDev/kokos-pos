@@ -20,6 +20,11 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - Cada sucursal tiene una caja, con su propio folio diario, sus impresoras y su corte.
 - Una caja sin sucursal la pide antes que nada y no hace otra cosa hasta tenerla. Se elige una sola vez. El nombre es de 2 a 40 caracteres.
 - El monitor elige a qué sucursal manda la comanda. Por omisión, la última que usó esa persona.
+- **Desde el monitor** (no cobra):
+  - Crear una comanda (`comanda.crear`). El botón dice a qué sucursal va («Enviar a Centro»).
+  - Agregar a una comanda o mesa ya recibida (`comanda.crear`): cocina recibe solo lo agregado.
+  - Cancelar una comanda que la caja aún no cobra (`comanda.cancelar`), con motivo.
+  - Si la caja de la sucursal lleva más de 2 minutos sin latido, la comanda queda «En espera: la caja no está conectada» y se aplica cuando vuelve. Sin internet no se envía nada; la orden se queda guardada en el teléfono, aunque se cierre la app.
 - Los reportes y estadísticas se ven por sucursal y del negocio completo (según permiso).
 - **PENDIENTE:** precios distintos por sucursal (hoy no se necesitan; el modelo lo permitiría como excepción).
 
@@ -31,11 +36,16 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Modificadores:** pertenecen a un grupo (por ejemplo, Especialidades, Extras, Salsas) y aplican a los productos de una categoría. Cada uno tiene su precio extra (puede ser 0).
 - **Nombres repetidos:** se rechazan solo dentro del mismo alcance, sin distinguir mayúsculas ni acentos: categorías en el negocio, productos y grupos en su categoría, modificadores en su grupo y zonas en su sucursal.
 - **Regla de especialidades:** las primeras N especialidades de un producto son gratis (N = las que incluye el producto); cada una de más cuesta el precio de especialidad extra **del producto**, no el del modificador. Los modificadores de otros grupos cobran su propio precio.
+- **Mitad y mitad (o más):** es una pizza con varias especialidades, y se registra eligiendo varias en el mismo renglón. Cuesta lo mismo que la regla de arriba: hoy van 3 gratis y cada una de más cuesta N, el precio de especialidad extra del producto. No importa el orden en que se eligen, porque todas las extra cuestan igual. La orden de cocina lista todas las especialidades del renglón.
 - **Cambia en el repo nuevo:** en la v2 los productos y modificadores se enlazan a la categoría por su **nombre**, y el grupo de especialidades se reconoce por texto, con dos reglas distintas (igual a «Especialidades» en un lado, «contiene especialidad» en otro). En el repo nuevo todo se enlaza por id y el grupo lleva una bandera.
 
 ## Pedido
 
-- **Datos:** nombre del cliente (por omisión «Mostrador»), zona de envío opcional, nota general y notas por artículo.
+- **Datos:** nombre del cliente (por omisión «Mostrador»), tipo de servicio, zona de envío (solo en domicilio), nota general y notas por artículo.
+- **Tipo de servicio:**
+  - *Comer aquí:* se cobra al momento, o queda abierto como mesa y se cobra al final (como la «Mesa abierta» de la v2). La mesa se identifica con el nombre del cliente o de la mesa, en texto libre (por ejemplo, «Mesa 3»). **PENDIENTE:** ¿las mesas tienen número fijo, para elegirlas de una lista?
+  - *Pasa a recoger.*
+  - *Domicilio:* lleva zona de envío.
 - **Envío:**
   - *Por viaje:* el costo de la zona se cobra una vez por pedido.
   - *Por artículo:* el costo se cobra por cada artículo que cobra envío.
@@ -43,7 +53,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Total:** suma de renglones más envío. Lo calcula main; la ventana nunca manda importes.
 - **Folio:** en la v2 es `FYYYYMMDD-N`, y el ticket muestra solo N. Se conserva un folio corto por día. **Cambia:** en la v2 se calcula con un conteo y dos ventas simultáneas pueden chocar; en el repo nuevo se asigna dentro de la transacción.
 - **Zonas:** son de cada sucursal (ADR-012).
-- **Zonas con «requiere notas»:** la columna existe en la v2, pero la app no la usa. **PENDIENTE:** ¿esa zona debe exigir una nota (dirección o referencia) para enviar el pedido?
+- **Nota de domicilio (dirección o referencia):** nunca es obligatoria, en ninguna zona. Mucha gente solo manda su ubicación. La columna «requiere notas» de la v2 no se usaba y no se migra.
 
 ## Pagos
 
@@ -67,9 +77,9 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Encargos:** pedidos para otro día o para más tarde, con fecha y hora de entrega.
   - Se ven en una lista por fecha de entrega.
   - Siguen abiertos hasta que se entregan, aunque ya estén pagados; marcarlos como entregados es un toque.
-  - **PENDIENTE:** ¿la orden de cocina se imprime al guardar el encargo o el día de la entrega?
+  - **Cocina de un encargo:** nunca se imprime sola, ni al guardarlo ni a una hora fija. El día de la entrega (o en ese momento, si es para hoy), el encargo aparece en «Encargos de hoy» con el recordatorio «Mandar a cocina», y alguien la manda con un toque. Ya mandada, el recordatorio desaparece y queda «Reimprimir cocina».
 - **Cancelar un pedido con pagos:** se devuelve lo pagado. El reembolso se registra en la caja abierta del momento y resta de su corte, aunque el pago haya entrado en otro corte; ese corte no cambia. Pide motivo y permiso, y queda en la bitácora.
-  - **PENDIENTE:** ¿se devuelve por el mismo método con que se pagó, o siempre en efectivo?
+  - **Método del reembolso:** se elige al cancelar, entre el método original del pago y efectivo (por omisión, el original). Solo un reembolso en efectivo resta del efectivo del cajón; los de tarjeta o transferencia se hacen fuera del sistema y aquí quedan registrados.
 - **Editar un pedido con pagos:** si el nuevo total queda por debajo de lo pagado, la diferencia se devuelve como reembolso, con la misma regla.
 - **Corte:**
   - Cada pago cuenta en la caja y el día en que entró, por método. Un anticipo del lunes cuenta el lunes, aunque el encargo sea del sábado.
@@ -91,13 +101,15 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 
 ## Impresión (así funciona en la v2)
 
-- **Venta nueva con ticket:** imprime el ticket del cliente y la orden de cocina, y abre el cajón. **PENDIENTE:** en la v2, una venta **sin** ticket tampoco imprime la orden de cocina. ¿Es correcto?
-- **Ticket del cliente:** nombre del negocio, tipo de servicio (domicilio o pasan a recoger), folio, fecha, cliente, zona, nota, cada artículo con sus extras cobrados, total y método de pago.
+- **Orden de cocina de un pedido nuevo:** sale **siempre** (salvo los encargos, ver «Pagos»), se cobre con ticket, sin ticket o se guarde como comanda o mesa sin cobrar. **Cambia:** en la v2, una venta sin ticket no imprime cocina.
+- **Ticket del cliente:** sale si está marcada la casilla «Imprimir ticket» del cobro (marcada por omisión).
+- **Cajón (propuesta, se confirma en la C2):** abre con cada cobro que lleva efectivo, con o sin ticket. Un pedido guardado sin cobrar no lo abre.
+- **Contenido del ticket del cliente:** nombre del negocio, tipo de servicio (comer aquí, pasa a recoger o domicilio), folio, fecha, cliente, zona, nota, cada artículo con sus extras cobrados, total y método de pago.
 - **Orden de cocina:** folio grande, cliente, domicilio o mesa, nota, artículos con sus modificadores, sin precios.
 - **Reimprimir ticket:** dice «REIMPRESIÓN» y no imprime cocina. **Cambia:** sale de los datos guardados, con la misma función que la venta original.
 - **Reimprimir cocina:** desde el historial.
-- **Editar una comanda:** la v2 reimprime en cocina la comanda **completa**. **PENDIENTE:** ¿cocina debe recibir solo lo agregado o cambiado?
-- **Una sola impresora:** hoy el ticket del cliente y la orden de cocina salen en la misma térmica de 80 mm, en un trabajo con dos cortes. El cajón abre solo con el ticket del cliente.
+- **Editar una comanda o mesa:** la v2 reimprime en cocina la comanda **completa**. **Cambia:** cocina recibe solo lo nuevo o lo cambiado, marcado en grande «AGREGADO» o «QUITADO», con el folio y la mesa o el cliente, para que no se cocine dos veces. «Reimprimir cocina» sigue sacando el pedido completo. Cobrar una mesa o comanda con cambios sin guardar también los guarda y manda a cocina lo agregado; salir con cambios sin guardar pregunta antes.
+- **Una sola impresora:** hoy el ticket del cliente y la orden de cocina salen en la misma térmica de 80 mm, en un trabajo con dos cortes (sin ticket, solo cocina y un corte).
 - **Corte:** se imprime con espacio para las firmas de quien entrega y quien recibe, y abre el cajón.
 
 ## Caja y corte
@@ -105,7 +117,8 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **En la v2:** el corte es por día. Cuenta los tickets cobrados (sin cancelados ni abiertos), los ingresos en efectivo y los digitales, y los gastos del día. Efectivo en cajón = efectivo − gastos. No hay efectivo inicial ni efectivo contado.
 - **Gastos (v2):** descripción y monto; se borran lógicamente.
 - **Corte por caja:** cada caja (una por sucursal) tiene su corte. Lo cierra quien tenga `caja.corte`; hoy, cualquiera de la familia.
-- **Propuesta para el repo nuevo (como Mostrador):** apertura con efectivo inicial, entradas y salidas con motivo (los gastos y sueldos pasan a ser salidas), corte con efectivo contado, diferencia y foto que no cambia después. **PENDIENTE:** confirmar la apertura con efectivo inicial.
+- **Propuesta para el repo nuevo (como Mostrador):** apertura con fondo inicial, entradas y salidas con motivo (los gastos y sueldos pasan a ser salidas), corte con efectivo contado, diferencia y foto que no cambia después. **PENDIENTE:** confirmar la apertura con fondo inicial.
+- **Fondo inicial (decidido):** al abrir la caja se captura el efectivo inicial; puede ser $0.00. Es el primer renglón del efectivo esperado.
 - **Corte ciego (opcional, para personal):** quien tiene `caja.corte` pero no `caja.verEsperado` captura el efectivo contado sin ver lo esperado ni la diferencia; esos los ve quien sí tiene el permiso. A la familia no se le aplica.
 - **Corregir el método de pago:** en la v2 se cambia desde el historial con un clic. **Cambia:** pide permiso y queda en la bitácora.
 

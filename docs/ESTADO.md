@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** docs: pagos, encargos y base del diseño (#6). Ya incluye la D1a (#5). Es la base de `DISENO.md`: la B1 **no** está hecha.
+**Último commit en develop:** feat(desktop): prueba de impresión en Diagnóstico (C1) (#7). Ya incluye la B1 (#6 y #8).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** C1 · Prueba de impresión, cerrada (rama `feat/c1-impresion`, PR #7). Falta mezclarla a `develop`.
+**Tarea en curso:** D1b · Catálogo (rama `feat/d1b-catalogo`).
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -55,23 +55,38 @@
   - **Log:** una línea por intento, con método, impresora, tiempo y resultado.
   - **Pruebas:** bytes, argumentos, código de salida y e2e con una impresora simulada (`POS_FAKE_PRINTER`, solo en desarrollo y con `POS_DATA_DIR`). El script real solo corre en el CI de Windows.
 
+- **B1 · Diseño:** aprobado en Figma (versión «B1 · R4 corregida», la más reciente con ese nombre; liga en `docs/DISENO.md`).
+  - **Tokens:** oscuro (caja) y claro (monitor) con contraste medido, Inter, espaciado de 8, radio de 8 px, controles de 48 px y mosaicos de 56 px.
+  - **Caja (1366 y 1920):** venta, producto, cobro, comandas y encargos, corte, abrir caja, formulario de producto y Menú.
+  - **Monitor (390, 360 e iPad):** sucursal, tomar orden, revisar y enviar, mis comandas, cancelar, agregar a una mesa, en espera y sin conexión.
+  - **Prototipo** de dos flujos.
+  - **Sin código:** los tokens llegan a `@pos/ui` en la B2.
+
 ## Siguiente
 
-- Mezcla de la C1 a `develop`. Después, la C2 (`Printer` con el método C; su alcance está en `docs/PLAN.md`).
+- La C2 (`Printer` con el método C; su alcance está en `docs/PLAN.md`).
 - La D1b (catálogo) en sesión nueva, rama `feat/d1b-catalogo`; su diseño está en `docs/PLAN.md`. B y C en paralelo cuando haya datos (ver `docs/PLAN.md`).
 
-## Pendientes del negocio
+## Pendientes
 
-Ver los **PENDIENTE** de `docs/REGLAS-NEGOCIO.md`. Los que bloquean pronto:
-- Apertura de caja con efectivo inicial (E3).
-- Qué imprime cocina al editar una comanda (E2).
+**Negocio** (no bloquean):
+- Precios distintos por sucursal.
+- Pantalla de cocina o solo la orden impresa.
+- Mesas con número fijo.
+- El cajón abre con cada cobro en efectivo (propuesta; se confirma en la C2).
 - Fecha de la segunda sucursal (decide si entra antes o después del lanzamiento; el modelo va preparado en los dos casos).
 
-## Pendientes técnicos
-
-- **E:** lo que mueve dinero escribe su bitácora con `writeAudit(tx)`. Usuarios y sesión (A3) todavía la escriben después del cambio: un apagón justo en medio pierde ese registro.
+**Técnicos:**
+- **A4:** revisar en la PC de la caja que las carpetas de la v2 no cambiaron (próxima visita; ADR-009).
+- **C2:** medir si el driver POS80 reporta el estado (sin papel, apagada).
+- **B2:** `text-subtle` oscuro pasa a `#A0948A` (4.7:1 en el peor caso) y se quita de `DISENO.md` la regla «no va sobre control-hover».
+- **E:** lo que mueve dinero escribe la bitácora con `writeAudit(tx)`; la A3 todavía la escribe después del cambio y un apagón justo en medio pierde ese registro.
 - **F:** cambiar la contraseña pide internet (ADR-013). Hoy se cambia solo en la caja.
-- **A4:** confirmar que las carpetas de la v2 no cambiaron al instalar la caja (ADR-009). En la hoja de la visita quedó «no», sin aclarar; falta que Ivan lo confirme.
+- **F3:** adoptar o descartar lo creado en la caja; renombrar sucursales; fotos de productos.
+- **Antes de la F o la G1:** revisar si el repo sigue público (hoy no tiene datos reales ni secretos).
+- **Mostrador:** aplicarle el mismo ajuste de CI al retomarlo (comparten la cuota de 2 GB).
+
+**Validación:** probar el prototipo en un celular al sol y que la familia tome una orden de prueba antes de la etapa E.
 
 ## Problemas conocidos
 

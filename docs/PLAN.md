@@ -51,15 +51,17 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
   - `products`: categoría, precio base, si cobra envío, especialidades gratis y precio de especialidad extra.
   - `modifier_groups`: categoría y bandera de especialidad.
   - `modifiers`: grupo y precio extra.
-  - `delivery_zones`: sucursal, costo, por viaje o por artículo, y si requiere nota (solo se guarda; exigirla sigue PENDIENTE).
+  - `delivery_zones`: sucursal, costo y si es por viaje o por artículo. Sin «requiere nota»: la nota de domicilio nunca es obligatoria (REGLAS, «Pedido»).
 - **Nombres repetidos:** se rechazan dentro del mismo alcance (REGLAS, «Catálogo»), con índice único. Cuentan también los desactivados: el error dice que lo actives.
 - **Nada se borra: se desactiva.** No hay botón de borrar junto a Editar. Algo desactivado no acepta hijos nuevos y los que tiene se conservan. Un producto se puede vender si él y su categoría están activos.
 - **Un grupo no cambia de categoría.** Un producto sí.
 - **Canales:** `catalog.get` (con sesión: todo el catálogo y las zonas de esta sucursal); `catalog.saveCategory`, `saveProduct`, `saveGroup`, `saveModifier`, `saveZone` y `catalog.setActive` (con `catalogo.editar`).
 - **Bitácora:** cada cambio se escribe en la misma transacción con `writeAudit(tx)`, como Mostrador, con el precio anterior.
-- **Formulario de producto en secciones:** Datos, Precio, Especialidades (gratis y precio de la extra, siempre visibles) y Envío. «Cobra envío» viene apagado por omisión.
+- **Formulario de producto en secciones:** Datos, Precio, Especialidades (gratis y precio de la extra) y Envío. La sección Especialidades aparece solo si la categoría tiene un grupo de especialidades. «Cobra envío» viene apagado por omisión.
+- **Un solo grupo de especialidades por categoría** (índice único parcial). Los modificadores de ese grupo no tienen precio propio: se guarda 0 y el formulario no lo pide, porque se cobra el precio extra del producto.
+- **Categoría:** nombre y emoji, elegido de una lista corta de emoji de comida.
+- **Diseño:** pantallas de la B1 en Figma (Menú: Productos, Categorías, Especialidades y extras, Zonas), enlazadas en `docs/DISENO.md`.
 - **Producto con precio 0:** se acepta, con aviso.
-- **Grupo de especialidades:** la pantalla avisa que se cobra el precio del producto, no el del modificador.
 - **De Mostrador:** `CatalogService` con sus pruebas, solo lo que aplica (sin códigos, granel, existencia, costo, búsqueda ni outbox), y `parsePesos` y `formatMXN` de `money.ts`.
 - **Fuera:** precios del pedido y recibo (D2), importador de la v2 (G1) e imágenes de categoría (B).
 
@@ -67,9 +69,9 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| E1 | Venta y cobro | Núcleo | Mostrador y domicilio. Cobro con uno o varios pagos (efectivo, tarjeta o transferencia); con efectivo, «pagó con» y cambio. Pagar completo, al entregar o con anticipo (REGLAS «Pagos»). UUID por pago desde que se abre el cobro (idempotente). Cada venta lleva `branch_id` y `device_id`; folio corto por caja y por día. Imprime según REGLAS |
-| E2 | Comandas y encargos | Núcleo | Abrir, agregar, editar y cancelar una comanda; cobrar su saldo después. Encargos con fecha y hora de entrega, en una lista por fecha, y «Entregado». Cancelar o bajar el total con pagos genera reembolso. Qué imprime cocina al editar y cuándo imprime un encargo: según REGLAS (pendientes) |
-| E3 | Caja y corte | Núcleo | Corte por caja. Apertura, entradas y salidas (gastos y sueldos) con motivo, corte con efectivo contado, diferencia y foto inmutable. Desglose por método de pago: cada pago cuenta en la caja y el día en que entró; los reembolsos restan de la caja abierta; los pedidos con saldo salen como «Por cobrar». Sin `caja.verEsperado`, corte ciego (REGLAS) |
+| E1 | Venta y cobro | Núcleo | Comer aquí, pasa a recoger y domicilio. Cobro con uno o varios pagos (efectivo, tarjeta o transferencia); con efectivo, «pagó con» y cambio. Pagar completo, al entregar o con anticipo (REGLAS «Pagos»). UUID por pago desde que se abre el cobro (idempotente). Cada venta lleva `branch_id` y `device_id`; folio corto por caja y por día. Imprime según REGLAS: cocina siempre en un pedido nuevo; el ticket, según la casilla |
+| E2 | Comandas, mesas y encargos | Núcleo | Abrir, agregar, editar y cancelar una comanda o mesa (comer aquí, se cobra al final); cobrar su saldo después. Encargos con fecha y hora de entrega, en una lista por fecha, y «Entregado». Cancelar o bajar el total con pagos genera reembolso. Cocina al editar recibe solo lo agregado o quitado; un encargo se manda a cocina con el recordatorio «Mandar a cocina» del día de entrega (REGLAS) |
+| E3 | Caja y corte | Núcleo | Corte por caja. Apertura con fondo inicial (puede ser $0.00), entradas y salidas (gastos y sueldos) con motivo, corte con efectivo contado, diferencia y foto inmutable. Desglose por método de pago: cada pago cuenta en la caja y el día en que entró; los reembolsos se registran en la caja abierta y solo los de efectivo restan del cajón; los pedidos con saldo salen como «Por cobrar». Sin `caja.verEsperado`, corte ciego (REGLAS) |
 | E4 | Ventas del día | Núcleo | Historial, detalle con sus pagos, reimprimir, cancelar con motivo y permiso (con reembolso de lo pagado), corregir el método de un pago con bitácora |
 | E5 | Respaldos | **Aislado** | Desde Mostrador F2: automático diario y al cerrar el corte, carpeta externa, 30 copias |
 
@@ -81,14 +83,14 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 | F2 | Sincronización de operación | Núcleo | Desde Mostrador E2 y su `fix/una-caja`: outbox en orden, lotes, reintentos, atorados, latido. **Una caja activa por sucursal** (no por negocio). Integración con **dos cajas** de sucursales distintas contra la Supabase local |
 | F3 | Datos maestros desde la nube | Núcleo | **Nueva (ADR-013).** La nube pasa a ser dueña de catálogo, zonas, usuarios y permisos: la primera caja los sube una vez; las cajas bajan cambios (al arrancar, periódico y por Realtime) y venden con su copia sin internet. Editar desde la caja exige internet y se valida en la nube. Hash de contraseña legible solo por las cuentas de caja. Una caja nueva se conecta sin pasar por la configuración inicial. **Pendiente de decidir:** si la nube adopta lo creado en la caja (sucursal, catálogo, usuarios) con los mismos UUID o si se descarta por ser de prueba. La pantalla «¿De qué sucursal es esta caja?» (D1a) se amplía para elegir una que baja de la nube. Renombrar sucursales (desde la nube; hasta entonces, en desarrollo se borra `caja.db`). Fotos de productos (`docs/DISENO.md`): se guardan en la caja y viajan con los datos maestros |
 | F4 | Usuarios en el monitor | Núcleo | Desde Mostrador E3: usuarios espejo en Supabase Auth, código del negocio y QR. Los mismos usuarios y permisos que en las cajas |
-| F5 | Comandas desde el monitor | Núcleo | `store_commands` desde Mostrador E4, con el pedido estructurado de D2 y la **sucursal destino**. Hasta 5 personas a la vez. Solo la caja de esa sucursal lo aplica, revalida precios y permisos, e imprime cocina |
-| F6 | Pantallas del monitor | Núcleo | Celular e iPad. Elegir sucursal, tomar orden (catálogo con modificadores), estado de mis comandas. Con permiso: ventas del día y corte por sucursal y del negocio |
+| F5 | Comandas desde el monitor | Núcleo | `store_commands` desde Mostrador E4, con el pedido estructurado de D2 y la **sucursal destino**. Hasta 5 personas a la vez. Solo la caja de esa sucursal lo aplica, revalida precios y permisos, e imprime cocina. Comandos: crear, **agregar a una comanda o mesa ya recibida** (cocina recibe solo lo agregado) y cancelar. «En espera» si la caja lleva más de 2 min sin latido |
+| F6 | Pantallas del monitor | Núcleo | Celular e iPad. Elegir sucursal, tomar orden (catálogo con modificadores), estado de mis comandas. Con permiso: ventas del día y corte por sucursal y del negocio. Diseño de la B1 (`docs/DISENO.md`): mis comandas con detalle, cancelar, agregar a una mesa, en espera y sin conexión; la orden en curso se guarda en el teléfono |
 
 ## G · Lanzamiento (fase 8)
 
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
-| G1 | Importador de catálogo | **Aislado** | Script de solo lectura contra el Supabase de la v2: categorías, productos, modificadores y zonas a la base nueva, con vista previa. No se migran tickets ni gastos (ADR-007) |
+| G1 | Importador de catálogo | **Aislado** | Script de solo lectura contra el Supabase de la v2: categorías, productos, modificadores y zonas a la base nueva, con vista previa. No se migran tickets ni gastos (ADR-007), ni la columna «requiere notas» de las zonas |
 | G2 | Instalador y versiones | Núcleo | Desde Mostrador F2: fuses, electron-updater con repo público de versiones, entornos de GitHub y variables del Supabase de producción. Las versiones se publican solo desde `main`, con tag `vX.Y.Z` |
 | G3 | Piloto y corte | Ivan | Supabase de producción nuevo. Piloto en paralelo con la v2 (ADR-009). Al confirmar: apagar Render, pausar el Supabase de la v2 (con eso muere la contraseña que quedó en el historial) y quitar a Devin y Copilot del repo viejo |
 | G4 | Segunda sucursal | Ivan | Cuando abra: alta de la sucursal y sus zonas, instalar su caja, conectarla a la nube (baja catálogo y usuarios), configurar sus impresoras. Sin cambios de código si la F2 y la F3 pasaron con dos cajas |
