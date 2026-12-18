@@ -1,4 +1,5 @@
-// ESC/POS para una térmica de 80 mm, sin Electron ni Node más allá de Buffer. Solo lo usa la prueba de impresión (C1).
+// ESC/POS para una térmica de 80 mm, sin Electron ni Node más allá de Buffer. Lo usan la prueba de impresión (C1) y
+// los renglones del recibo (D2, services/receipt.ts).
 // Los códigos de acentos, cajón y corte son los que la v2 ya manda a la impresora de la pizzería.
 
 /** Letra normal: 576 puntos / 12. */
@@ -62,7 +63,7 @@ export function layout(lines: readonly TicketLine[]): Row[] {
 const CP850: Readonly<Record<string, number>> = {
   'á': 0xa0, 'é': 0x82, 'í': 0xa1, 'ó': 0xa2, 'ú': 0xa3, 'ü': 0x81, 'ñ': 0xa4,
   'Á': 0xb5, 'É': 0x90, 'Í': 0xd6, 'Ó': 0xe0, 'Ú': 0xe9, 'Ü': 0x9a, 'Ñ': 0xa5,
-  '¿': 0xa8, '¡': 0xad, '°': 0xf8,
+  '¿': 0xa8, '¡': 0xad, '°': 0xf8, '·': 0xfa,
 };
 
 const encode = (text: string, high: (char: string) => number | undefined): Buffer =>

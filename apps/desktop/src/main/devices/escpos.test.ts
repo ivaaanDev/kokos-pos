@@ -44,6 +44,7 @@ describe('acentos', () => {
   it('CP850: cada letra con su byte', () => {
     expect([...encodeCp850('áéíóúüñ')]).toEqual([0xa0, 0x82, 0xa1, 0xa2, 0xa3, 0x81, 0xa4]);
     expect([...encodeCp850('ÁÉÍÓÚÜÑ¿¡')]).toEqual([0xb5, 0x90, 0xd6, 0xe0, 0xe9, 0x9a, 0xa5, 0xa8, 0xad]);
+    expect([...encodeCp850('·')]).toEqual([0xfa]); // «Pagado $200.00 · Resta $345.00»
   });
 
   it('CP1252: la ñ y la ó son otros bytes', () => {

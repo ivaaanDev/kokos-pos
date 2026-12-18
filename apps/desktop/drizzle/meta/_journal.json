@@ -29,6 +29,13 @@
       "when": 1797532743079,
       "tag": "0003_catalogo",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797618969530,
+      "tag": "0004_pedido",
+      "breakpoints": true
     }
   ]
 }

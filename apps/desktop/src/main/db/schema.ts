@@ -7,6 +7,7 @@
 
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { PAYMENT_KINDS, PAYMENT_METHODS, SERVICE_TYPES } from '@pos/core';
 
 /** Configuración de la pizzería y de esta PC (clave → valor). Nunca guarda contraseñas ni hashes. */
 export const settings = sqliteTable('settings', {
@@ -184,5 +185,138 @@ export const deliveryZones = sqliteTable(
     uniqueIndex('delivery_zones_branch_name_key_uq').on(t.branchId, t.nameKey),
     check('delivery_zones_cost_ck', nonNegativeInt('cost_cents')),
     check('delivery_zones_charge_mode_ck', sql`charge_mode IN ('per_trip', 'per_item')`),
+  ],
+);
+
+// ---------------------------------------------------------------- pedido (D2)
+// Operación de esta caja (ADR-013): las cuatro tablas llevan sucursal y caja. Los nombres y precios van congelados.
+// Los ids del catálogo y de usuarios van sin llave foránea, como en la bitácora: el pedido vale por sí solo y la F3 puede
+// reemplazar el catálogo. El total, el saldo y los estados no se guardan: los calcula @pos/core (order.ts).
+
+/** Pedido: venta, comanda, mesa o encargo. Es encargo si tiene `scheduled_for`. */
+export const orders = sqliteTable(
+  'orders',
+  {
+    id: text().primaryKey(),
+    branchId: text().notNull().references(() => branches.id),
+    deviceId: text().notNull(),
+    /** Día en que se tomó, en la hora de la pizzería (AAAA-MM-DD). */
+    businessDate: text().notNull(),
+    /** Se cuenta por caja y por día. */
+    folio: integer().notNull(),
+    serviceType: text({ enum: SERVICE_TYPES }).notNull(),
+    /** El cliente o, en comer aquí, «Mesa o nombre». */
+    customerName: text().notNull(),
+    deliveryAddress: text(),
+    note: text(),
+    /** Fecha y hora de entrega de un encargo (ISO UTC). */
+    scheduledFor: text(),
+    /** Solo encargos. */
+    deliveredAt: text(),
+    cancelledAt: text(),
+    cancelReason: text(),
+    /** Quién tomó la orden. */
+    operatorId: text().notNull(),
+    createdAt: text().notNull(),
+    updatedAt: text().notNull(),
+  },
+  (t) => [
+    uniqueIndex('orders_device_date_folio_uq').on(t.deviceId, t.businessDate, t.folio),
+    check('orders_folio_ck', sql`typeof(folio) = 'integer' AND folio >= 1`),
+    check('orders_service_type_ck', sql`service_type IN ('dine_in', 'pickup', 'delivery')`),
+    check('orders_address_ck', sql`delivery_address IS NULL OR service_type = 'delivery'`),
+    check('orders_delivered_ck', sql`delivered_at IS NULL OR scheduled_for IS NOT NULL`),
+    check('orders_cancelled_ck', sql`(cancelled_at IS NULL) = (cancel_reason IS NULL)`),
+  ],
+);
+
+/**
+ * Renglones. El envío es un renglón más (`kind = 'delivery'`), uno como máximo: ahí, y solo ahí, vive la zona.
+ * Un producto congela lo que hace falta para volver a calcularlo sin mirar el catálogo.
+ */
+export const orderItems = sqliteTable(
+  'order_items',
+  {
+    id: text().primaryKey(),
+    orderId: text().notNull().references(() => orders.id),
+    branchId: text().notNull().references(() => branches.id),
+    deviceId: text().notNull(),
+    position: integer().notNull(),
+    kind: text({ enum: ['product', 'delivery'] }).notNull(),
+    productId: text(),
+    zoneId: text(),
+    name: text().notNull(),
+    /** Piezas; en el envío, cuántos se cobraron (puede ser 0). */
+    quantity: integer().notNull(),
+    /** Precio base de una pieza, sin modificadores; en el envío, el costo de la zona. */
+    unitPriceCents: integer().notNull(),
+    /** El renglón completo, con modificadores y cantidad. */
+    amountCents: integer().notNull(),
+    chargesDelivery: integer({ mode: 'boolean' }),
+    freeSpecialties: integer(),
+    extraSpecialtyPriceCents: integer(),
+    chargeMode: text({ enum: ['per_trip', 'per_item'] }),
+    note: text(),
+  },
+  (t) => [
+    uniqueIndex('order_items_order_position_uq').on(t.orderId, t.position),
+    uniqueIndex('order_items_one_delivery_uq').on(t.orderId).where(sql`kind = 'delivery'`),
+    check('order_items_quantity_ck', nonNegativeInt('quantity')),
+    check('order_items_unit_price_ck', nonNegativeInt('unit_price_cents')),
+    check('order_items_amount_ck', nonNegativeInt('amount_cents')),
+    check('order_items_kind_ck', sql`(
+      kind = 'product' AND quantity >= 1 AND product_id IS NOT NULL AND zone_id IS NULL AND charge_mode IS NULL
+      AND charges_delivery IS NOT NULL AND ${nonNegativeInt('free_specialties')} AND ${nonNegativeInt('extra_specialty_price_cents')}
+    ) OR (
+      kind = 'delivery' AND zone_id IS NOT NULL AND charge_mode IS NOT NULL AND charge_mode IN ('per_trip', 'per_item') AND product_id IS NULL
+      AND charges_delivery IS NULL AND free_specialties IS NULL AND extra_specialty_price_cents IS NULL AND note IS NULL
+    )`),
+  ],
+);
+
+/** Modificadores de un renglón. `price_cents` es lo que se cobró en una pieza: 0 en una especialidad gratis. */
+export const orderItemModifiers = sqliteTable(
+  'order_item_modifiers',
+  {
+    id: text().primaryKey(),
+    itemId: text().notNull().references(() => orderItems.id),
+    branchId: text().notNull().references(() => branches.id),
+    deviceId: text().notNull(),
+    position: integer().notNull(),
+    modifierId: text().notNull(),
+    name: text().notNull(),
+    isSpecialty: integer({ mode: 'boolean' }).notNull(),
+    priceCents: integer().notNull(),
+  },
+  (t) => [
+    uniqueIndex('order_item_modifiers_item_position_uq').on(t.itemId, t.position),
+    check('order_item_modifiers_price_ck', nonNegativeInt('price_cents')),
+  ],
+);
+
+/** Pagos y reembolsos de un pedido, de 0 a n. El importe siempre es positivo; `kind` dice si entra o sale. */
+export const payments = sqliteTable(
+  'payments',
+  {
+    id: text().primaryKey(),
+    orderId: text().notNull().references(() => orders.id),
+    branchId: text().notNull().references(() => branches.id),
+    deviceId: text().notNull(),
+    kind: text({ enum: PAYMENT_KINDS }).notNull(),
+    method: text({ enum: PAYMENT_METHODS }).notNull(),
+    amountCents: integer().notNull(),
+    /** Con cuánto pagó, solo en efectivo. El cambio es la diferencia. */
+    receivedCents: integer(),
+    /** Quién lo cobró. */
+    operatorId: text().notNull(),
+    createdAt: text().notNull(),
+  },
+  (t) => [
+    index('payments_order_idx').on(t.orderId),
+    index('payments_created_at_idx').on(t.createdAt),
+    check('payments_kind_ck', sql`kind IN ('payment', 'refund')`),
+    check('payments_method_ck', sql`method IN ('cash', 'card', 'transfer')`),
+    check('payments_amount_ck', sql`typeof(amount_cents) = 'integer' AND amount_cents > 0`),
+    check('payments_received_ck', sql`received_cents IS NULL OR (kind = 'payment' AND method = 'cash' AND typeof(received_cents) = 'integer' AND received_cents >= amount_cents)`),
   ],
 );
