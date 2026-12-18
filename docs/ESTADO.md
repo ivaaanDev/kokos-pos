@@ -4,7 +4,7 @@
 
 **Último commit en develop:** feat(desktop): prueba de impresión en Diagnóstico (C1) (#7). Ya incluye la B1 (#6 y #8).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** D1b · Catálogo (rama `feat/d1b-catalogo`).
+**Tarea en curso:** D1b · Catálogo (rama `feat/d1b-catalogo`), lista para la revisión de Ivan; sin push ni merge.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -62,15 +62,25 @@
   - **Prototipo** de dos flujos.
   - **Sin código:** los tokens llegan a `@pos/ui` en la B2.
 
+- **D1b · Catálogo** (rama `feat/d1b-catalogo`):
+  - **Migración `0003_catalogo`:** `categories` (con emoji), `products`, `modifier_groups` (bandera `is_specialty`), `modifiers` y `delivery_zones` (por sucursal, por viaje o por artículo, sin «requiere nota»). UUID, `name_key`, `active` y `updated_at` en todas.
+  - **En la base:** CHECK de entero ≥ 0 en centavos y en especialidades gratis, y de `charge_mode`. Nombre único por alcance, contando los desactivados. Índice único parcial: un solo grupo de especialidades por categoría.
+  - **`@pos/core`:** `money.ts` de Mostrador. `parsePesos` cambia: la coma es de miles y «45,50» se rechaza. `catalog.ts` lleva los 24 emoji de Figma (`FOOD_EMOJI`), `DELIVERY_MODES`, `isSellable` y el aviso del precio 0.
+  - **`CatalogService`** (de Mostrador, sin búsqueda, códigos, costo ni outbox). Revisa nombres por alcance (si el repetido está desactivado, dice que lo actives), padres desactivados, la reactivación con el padre activo, que grupo y modificador no se muevan, que una especialidad valga 0 y que sin grupo de especialidades se guarde 0 gratis y 0 de extra. Las zonas son solo de esta sucursal. La bitácora va con `writeAudit(tx)` en la misma transacción, con lo anterior (precio, costo o nombre).
+  - **Canales:** `catalog.get` (con sesión) y `catalog.saveCategory`, `saveProduct`, `saveGroup`, `saveModifier`, `saveZone` y `setActive` (con `catalogo.editar`).
+  - **Pantalla Menú** en HTML simple, desde Inicio con `catalogo.editar`: Productos, Categorías, Especialidades y extras, y Zonas, con buscar y «Ver desactivados». Desactivar va dentro de la ficha, con confirmación en línea.
+  - **Pruebas:** unitarias de dinero, emoji, contrato, servicio (copiadas y adaptadas de Mostrador más las de Koko's), canales con permisos y migración sobre una base de la D1a. E2e `catalogo.spec.ts`.
+
 ## Siguiente
 
 - La C2 (`Printer` con el método C; su alcance está en `docs/PLAN.md`).
-- La D1b (catálogo) en sesión nueva, rama `feat/d1b-catalogo`; su diseño está en `docs/PLAN.md`. B y C en paralelo cuando haya datos (ver `docs/PLAN.md`).
+- La D2 (pedido y recibo) cuando la D1b esté en `develop`. B y C en paralelo cuando haya datos (ver `docs/PLAN.md`).
 
 ## Pendientes
 
 **Negocio** (no bloquean):
 - Precios distintos por sucursal.
+- Orden de categorías y productos en Venta: hoy alfabético; si la familia quiere un orden propio, se agrega en la E1.
 - Pantalla de cocina o solo la orden impresa.
 - Mesas con número fijo.
 - El cajón abre con cada cobro en efectivo (propuesta; se confirma en la C2).

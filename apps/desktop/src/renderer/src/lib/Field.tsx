@@ -2,7 +2,7 @@
 
 import { useId, type Ref } from 'react';
 
-export function Field({ label, value, onChange, type = 'text', error, autoFocus, disabled, inputRef }: {
+export function Field({ label, value, onChange, type = 'text', error, autoFocus, disabled, inputRef, inputMode }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -11,6 +11,8 @@ export function Field({ label, value, onChange, type = 'text', error, autoFocus,
   autoFocus?: boolean;
   disabled?: boolean;
   inputRef?: Ref<HTMLInputElement>;
+  /** Teclado en pantalla: 'decimal' para importes, 'numeric' para cantidades. */
+  inputMode?: 'decimal' | 'numeric';
 }) {
   const id = useId();
   return (
@@ -20,6 +22,7 @@ export function Field({ label, value, onChange, type = 'text', error, autoFocus,
         id={id}
         ref={inputRef}
         type={type}
+        inputMode={inputMode}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         autoFocus={autoFocus}

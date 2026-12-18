@@ -42,6 +42,15 @@ export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => 
     'users.setActive': { permission: 'usuarios.admin', run: ({ id, active }) => s.users.setActive(id, active) },
     'users.unlock': { permission: 'usuarios.admin', run: ({ id }) => s.users.unlock(id) },
 
+    // Leer el catálogo pide solo sesión (desde la E lo usa la venta); cambiarlo, `catalogo.editar`.
+    'catalog.get': { run: () => s.catalog.get() },
+    'catalog.saveCategory': { permission: 'catalogo.editar', run: (input) => s.catalog.saveCategory(input) },
+    'catalog.saveProduct': { permission: 'catalogo.editar', run: (input) => s.catalog.saveProduct(input) },
+    'catalog.saveGroup': { permission: 'catalogo.editar', run: (input) => s.catalog.saveGroup(input) },
+    'catalog.saveModifier': { permission: 'catalogo.editar', run: (input) => s.catalog.saveModifier(input) },
+    'catalog.saveZone': { permission: 'catalogo.editar', run: (input) => s.catalog.saveZone(input) },
+    'catalog.setActive': { permission: 'catalogo.editar', run: ({ entity, id, active }) => { s.catalog.setActive(entity, id, active); return null; } },
+
     // También en la app instalada: la prueba del foco solo tiene sentido en Windows, con el .exe.
     'diag.nativeDialog': {
       permission: 'config.admin',
