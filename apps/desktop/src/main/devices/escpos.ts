@@ -1,5 +1,5 @@
-// ESC/POS para una térmica de 80 mm, sin Electron ni Node más allá de Buffer. Lo usan la prueba de impresión (C1) y
-// los renglones del recibo (D2, services/receipt.ts).
+// ESC/POS para una térmica de 80 mm, sin Electron ni Node más allá de Buffer. Los renglones salen de buildReceipt
+// (services/receipt.ts) y print-job.ts arma con ellos el trabajo completo.
 // Los códigos de acentos, cajón y corte son los que la v2 ya manda a la impresora de la pizzería.
 
 /** Letra normal: 576 puntos / 12. */
@@ -45,40 +45,89 @@ export function layout(lines: readonly TicketLine[]): Row[] {
     if ('separator' in line) return [{ text: '-'.repeat(COLUMNS), bold: false, double: false }];
     const style = { bold: line.bold ?? false, double: line.double ?? false };
     const width = style.double ? COLUMNS_DOUBLE : COLUMNS;
+    // Antes de acomodar: un reemplazo cambia el largo del texto.
     if ('text' in line) {
-      return wrapText(line.text, width).map((text) => ({
+      return wrapText(toPrintable(line.text), width).map((text) => ({
         ...style,
         text: line.center ? ' '.repeat(Math.floor((width - text.length) / 2)) + text : text,
       }));
     }
-    const left = wrapText(line.left, width - line.right.length - 1);
+    const right = toPrintable(line.right);
+    const left = wrapText(toPrintable(line.left), width - right.length - 1);
     const last = left.pop() ?? '';
-    return [...left, last.padEnd(width - line.right.length) + line.right].map((text) => ({ ...style, text }));
+    return [...left, last.padEnd(width - right.length) + right].map((text) => ({ ...style, text }));
   });
 }
 
-// ---------------------------------------------------------------- acentos
+// ---------------------------------------------------------------- acentos y reemplazos
 
-/** CP850 de los caracteres que usa el español. CP858 es igual, salvo el símbolo del euro. */
+/** CP850 de los caracteres que usa el español. */
 const CP850: Readonly<Record<string, number>> = {
   'á': 0xa0, 'é': 0x82, 'í': 0xa1, 'ó': 0xa2, 'ú': 0xa3, 'ü': 0x81, 'ñ': 0xa4,
   'Á': 0xb5, 'É': 0x90, 'Í': 0xd6, 'Ó': 0xe0, 'Ú': 0xe9, 'Ü': 0x9a, 'Ñ': 0xa5,
   '¿': 0xa8, '¡': 0xad, '°': 0xf8, '·': 0xfa,
+  '«': 0xae, '»': 0xaf, '½': 0xab, '¼': 0xac, '¾': 0xf3, 'ª': 0xa6, 'º': 0xa7,
 };
 
-const encode = (text: string, high: (char: string) => number | undefined): Buffer =>
+/** Lo que no tiene ningún reemplazo. No es «?»: un «?» en el papel siempre lo escribió alguien. */
+export const MISSING = '_';
+
+/** Signos que escriben los celulares y los procesadores de texto. */
+const SIGNS: Readonly<Record<string, string>> = {
+  '‘': "'", '’': "'", '‚': "'", '‛': "'", 'ʼ': "'", '′': "'", '´': "'", '‹': "'", '›': "'",
+  '“': '"', '”': '"', '„': '"', '‟': '"', '″': '"',
+  '‐': '-', '‑': '-', '‒': '-', '–': '-', '—': '-', '―': '-', '−': '-',
+  '…': '...', '•': '·', '×': 'x', '÷': '/', '⁄': '/', '→': '->', '←': '<-',
+  '€': 'EUR', '©': '(c)', '®': '(r)', '™': '(tm)', 'ß': 'ss', 'æ': 'ae', 'Æ': 'AE', 'ø': 'o', 'Ø': 'O',
+};
+
+const OTHER_EMOJI = '(emoji)';
+/** Los del catálogo (FOOD_EMOJI) y los que cambian una orden: «🚫 cebolla» tiene que llegar a cocina como «(no) cebolla». */
+const EMOJI: Readonly<Record<string, string>> = {
+  '🍕': '(pizza)', '🍗': '(pollo)', '🥤': '(refresco)', '🍟': '(papas)', '🍔': '(hamburguesa)', '🌭': '(hot dog)',
+  '🌮': '(taco)', '🌯': '(burrito)', '🥪': '(sándwich)', '🍝': '(pasta)', '🥗': '(ensalada)', '🍲': '(guiso)',
+  '🍤': '(camarón)', '🥩': '(carne)', '🧀': '(queso)', '🥖': '(pan)', '🍰': '(pastel)', '🍩': '(dona)',
+  '🍪': '(galleta)', '🍦': '(helado)', '🍮': '(flan)', '🍺': '(cerveza)', '☕': '(café)', '🍫': '(chocolate)',
+  '🚫': '(no)', '❌': '(no)', '✖': '(no)', '⛔': '(no)', '👎': '(no)',
+  '✅': '(sí)', '✔': '(sí)', '👍': '(sí)', '👌': '(sí)', '🌶': '(picante)',
+};
+
+const graphemes = new Intl.Segmenter('es', { granularity: 'grapheme' });
+const isPrintable = (char: string): boolean => (char >= ' ' && char <= '~') || Object.hasOwn(CP850, char);
+
+function printableChar(char: string): string {
+  if (isPrintable(char)) return char;
+  if (/\s/u.test(char)) return ' ';
+  const sign = SIGNS[char];
+  if (sign !== undefined) return sign;
+  if (/[\p{Cc}\p{Cf}\p{M}]/u.test(char)) return ''; // invisibles y acentos sueltos
+  const plain = [...char.normalize('NFKD')].filter((c) => !/\p{M}/u.test(c));
+  return plain.length > 0 && plain.every(isPrintable) ? plain.join('') : MISSING;
+}
+
+/**
+ * El texto como puede salir en papel: cada signo fuera de CP850 cambia por algo legible. Un emoji nunca desaparece sin
+ * rastro: cocina tiene que saber que la nota decía algo más. Junta los espacios.
+ */
+export function toPrintable(text: string): string {
+  let out = '';
+  for (const { segment } of graphemes.segment(text.normalize('NFC'))) {
+    const base = segment.replace(/\uFE0E|\uFE0F|\p{Emoji_Modifier}/gu, ''); // variante de dibujo y tono de piel
+    const keycap = /^([0-9#*])\u20E3$/u.exec(base);
+    if (keycap) out += keycap[1]!;
+    else if (/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(segment) && SIGNS[base] === undefined) {
+      out += ` ${EMOJI[base] ?? OTHER_EMOJI} `;
+    } else out += [...segment].map(printableChar).join('');
+  }
+  return out.replace(/\s+/gu, ' ').replace(/\(emoji\)(?: \(emoji\))+/gu, OTHER_EMOJI).trim();
+}
+
+/** Espera texto de `toPrintable`. Un carácter de control nunca llega a la impresora como comando. */
+export const encodeCp850 = (text: string): Buffer =>
   Buffer.from([...text.normalize('NFC')].map((char) => {
     const code = char.codePointAt(0) ?? 0;
-    if (code >= 0x20 && code < 0x7f) return code;
-    return high(char) ?? 0x3f; // «?»: un carácter de control nunca llega a la impresora como comando
+    return code >= 0x20 && code < 0x7f ? code : (CP850[char] ?? MISSING.charCodeAt(0));
   }));
-
-export const encodeCp850 = (text: string): Buffer => encode(text, (char) => CP850[char]);
-/** CP1252 coincide con Unicode de 0xA0 a 0xFF. */
-export const encodeCp1252 = (text: string): Buffer => encode(text, (char) => {
-  const code = char.codePointAt(0) ?? 0;
-  return code >= 0xa0 && code <= 0xff ? code : undefined;
-});
 
 // ---------------------------------------------------------------- comandos
 
@@ -87,8 +136,6 @@ export const INIT = Buffer.from([0x1b, 0x40, 0x1c, 0x2e]);
 /** ESC t n: página de códigos. */
 export const codePage = (n: number): Buffer => Buffer.from([0x1b, 0x74, n]);
 export const PAGE_CP850 = 2;
-export const PAGE_CP1252 = 16;
-export const PAGE_CP858 = 19;
 /** ESC p 0 27 112: pulso por la salida 0 (54 ms). Es el que la impresora entiende de lo que manda la v2. */
 export const OPEN_DRAWER = Buffer.from([0x1b, 0x70, 0, 27, 112]);
 /** Avanza el papel hasta pasar la cuchilla y corta (GS V 0, como la v2). */
