@@ -2,6 +2,7 @@
 // Solo se suplanta Electron.
 
 import type { IpcMainInvokeEvent } from 'electron';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHANNELS, type IpcResult, type SetupStatus } from '@pos/contracts';
@@ -11,6 +12,7 @@ import { buildHandlers, type AppFlags } from './handlers';
 import { registerIpc, type HandlerMap } from './ipc';
 import { createServices } from './services';
 import { createAudit } from './services/audit';
+import { BackupService } from './services/backup';
 import { PrintingService } from './services/printing';
 import { ensureDeviceId, requireStation } from './services/station';
 import { MIGRATIONS, makeTestRoot, migrationsUpTo, removeDir, TEST_PASSWORD, testHash } from './services/test-db';
@@ -52,6 +54,9 @@ beforeEach(async () => {
   handlers = buildHandlers(flags, services, () => null, new PrintingService({
     db: opened.db, session: services.auth, audit: () => undefined, log: { info: () => undefined, warn: () => undefined, error: log.error }, emit: () => undefined,
     driver: { send: unused, status: unused, cancel: unused }, listPrinters: async () => [],
+  }), new BackupService({
+    sqlite: opened.sqlite, db: opened.db, session: services.auth, audit: createAudit(opened.db, log), log: { info: () => undefined, warn: () => undefined, error: log.error },
+    emit: () => undefined, dir: join(root, 'internos'), defaultFolder: join(root, 'externos'), dataDir: join(root, 'datos'),
   }));
   registerIpc(handlers, {
     log,
@@ -104,7 +109,7 @@ describe('candado de la sucursal en todos los canales', () => {
   });
 
   it('los demás canales sin entrada responden CONFLICTO antes de pedir sesión', async () => {
-    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'printer.status', 'printer.cancelPending', 'printer.list', 'diag.nativeDialog', 'diag.crashRenderer']) {
+    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'printer.status', 'printer.cancelPending', 'printer.list', 'backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder', 'diag.nativeDialog', 'diag.crashRenderer']) {
       expect(await call(c), c).toEqual(NO_BRANCH);
     }
     expect(await call('app.info')).toMatchObject({ ok: true, data: { version: '1.2.3' } });
@@ -163,6 +168,21 @@ describe('permisos del catálogo', () => {
     expect(await call('catalog.saveZone', { name: 'Centro', costCents: 3000, chargeMode: 'per_trip' })).toMatchObject({ ok: true, data: { name: 'Centro' } });
     const row = opened.db.select().from(auditLog).all().find((r) => r.action === 'zona.creada');
     expect(row).toMatchObject({ operatorId: CARLA });
+  });
+
+  it('respaldos: solo con config.admin, y la bitácora dice quién respaldó', async () => {
+    const channels = ['backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder'];
+    await call('auth.logout');
+    for (const c of channels) expect(await call(c), c).toMatchObject({ ok: false, error: { code: 'SIN_SESION' } });
+    await login(CARLA);
+    for (const c of channels) expect(await call(c), c).toEqual(DENIED);
+    expect(existsSync(join(root, 'internos'))).toBe(false);
+
+    await login(ANA);
+    expect(await call('backup.now')).toMatchObject({ ok: true, data: { last: { reason: 'manual' }, warning: null } });
+    const row = opened.db.select().from(auditLog).all().find((r) => r.action === 'respaldo.manual');
+    expect(row).toMatchObject({ operatorId: ANA });
+    expect(JSON.stringify(row)).not.toContain(root);
   });
 
   it('sin sesión, ni leer', async () => {

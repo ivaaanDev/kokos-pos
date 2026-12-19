@@ -1,8 +1,9 @@
 import Database from 'better-sqlite3';
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { makePrivateDir, makePrivateFile } from '../private-files';
 import * as schema from './schema';
 
 export type Db = BetterSQLite3Database<typeof schema>;
@@ -56,21 +57,23 @@ export const fileStamp = (at = new Date()): string => at.toISOString().replace(/
 
 const RETRYABLE = new Set(['EBUSY', 'EPERM']);
 
+/** Otro programa (antivirus, OneDrive) tiene el archivo un momento. */
+export const isBusyError = (err: unknown): boolean => RETRYABLE.has((err as NodeJS.ErrnoException).code ?? '');
+
 /** Reintenta una operación de archivo que Windows (antivirus) puede bloquear un momento. */
 export function retryBusy<T>(op: () => T, delayMs = 200, retries = 3): T {
   for (let attempt = 0; ; attempt++) {
     try {
       return op();
     } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (attempt >= retries || !code || !RETRYABLE.has(code)) throw err;
+      if (attempt >= retries || !isBusyError(err)) throw err;
       if (delayMs > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
     }
   }
 }
 
 export function openDatabase(file: string, migrationsFolder: string, backupsDir: string): OpenedDatabase {
-  mkdirSync(dirname(file), { recursive: true });
+  makePrivateDir(dirname(file));
   const lastTag = lastJournalTag(migrationsFolder);
 
   // Antes de abrir nada: si esta misma migración ya falló, no se toca la base ni se reintenta.
@@ -85,6 +88,7 @@ export function openDatabase(file: string, migrationsFolder: string, backupsDir:
 
   const isNew = !existsSync(file);
   const sqlite = new Database(file);
+  makePrivateFile(file); // antes del WAL: SQLite crea `-wal` y `-shm` con los permisos de la base
 
   sqlite.pragma('journal_mode = WAL');
   // FULL: cada venta confirmada sobrevive a un apagón. Las ventas son pocas por minuto; el costo no se nota.
@@ -99,9 +103,10 @@ export function openDatabase(file: string, migrationsFolder: string, backupsDir:
   if (pending) {
     const before = countViolations(sqlite);
     if (!isNew) {
-      mkdirSync(backupsDir, { recursive: true });
+      makePrivateDir(backupsDir);
       preMigrationBackup = join(backupsDir, `antes-de-actualizar-${fileStamp()}.db`);
       sqlite.exec(`VACUUM INTO '${preMigrationBackup.replaceAll("'", "''")}'`);
+      makePrivateFile(preMigrationBackup);
     }
 
     const db = drizzle({ client: sqlite, schema, casing: 'snake_case' });

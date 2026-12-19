@@ -47,6 +47,10 @@ const handlers = (overrides: Partial<HandlerMap> = {}): HandlerMap => ({
   'printer.select': { permission: 'config.admin', run: stub },
   'diag.printSample': { permission: 'config.admin', run: stub },
   'diag.printerFlags': { permission: 'config.admin', run: stub },
+  'backup.status': { permission: 'config.admin', run: stub },
+  'backup.now': { permission: 'config.admin', run: stub },
+  'backup.pickFolder': { permission: 'config.admin', run: stub },
+  'backup.useDefaultFolder': { permission: 'config.admin', run: stub },
   ...overrides,
 });
 
