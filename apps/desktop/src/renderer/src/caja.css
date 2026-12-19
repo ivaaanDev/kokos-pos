@@ -139,6 +139,10 @@
   gap: var(--space-8);
 }
 
+.venta-order__empty .k-total {
+  color: var(--color-text);
+}
+
 .venta-order__empty strong {
   color: var(--color-text);
   font-weight: var(--weight-semibold);
@@ -196,4 +200,85 @@
   align-items: start;
   gap: var(--space-16) var(--space-24);
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---- Cobro ---- */
+
+.venta-cobro {
+  display: grid;
+  gap: var(--space-24);
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+.venta-cobro__capture,
+.venta-cobro__amounts,
+.venta-cobro__added {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.venta-cobro__capture {
+  gap: var(--space-24);
+}
+
+.venta-cobro__capture > .k-button {
+  align-self: flex-start;
+}
+
+.venta-cobro__amounts {
+  gap: var(--space-16);
+}
+
+.venta-cobro__added {
+  gap: var(--space-8);
+}
+
+.venta-cobro__fields {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-16);
+}
+
+/* index.html limita los campos de las pantallas viejas a 420 px. */
+.venta-cobro__fields .k-field__input {
+  max-width: none;
+}
+
+.venta-cobro__summary {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-24);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  gap: var(--space-16);
+}
+
+.venta-cobro__figure {
+  display: flex;
+  flex-direction: column;
+}
+
+.venta-cobro__summary :is(output, .k-amount) {
+  color: var(--color-text);
+}
+
+.venta-cobro__summary .k-title {
+  font-variant-numeric: tabular-nums;
+}
+
+.venta-cobro__summary hr {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--color-border);
+}
+
+.venta-cobro__row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-16);
 }

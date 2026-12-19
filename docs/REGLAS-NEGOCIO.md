@@ -72,10 +72,13 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - «Pagado»: saldo 0 (también un pedido de $0.00).
 - **Pagar al tomar la orden:** se cobra completo en ese momento, como la venta de la v2.
 - **Al entregar:** aplica a domicilio y a mostrador. El pedido se guarda sin pagos y se cobra cuando se entrega. En domicilio, el repartidor cobra y el pago se registra cuando el dinero llega a la caja.
-- **Pago mixto:** un cobro puede tener varios pagos (por ejemplo, parte en efectivo y parte con tarjeta).
+- **Pago mixto:** un cobro puede tener varios pagos (por ejemplo, parte en efectivo y parte con tarjeta). Se registran juntos, todos o ninguno.
+- **Si un precio cambia con el cobro abierto:** no se cobra; la caja enseña el total nuevo para revisarlo con el cliente.
+- **Comer aquí sin mesa ni nombre:** se puede cobrar completo. Si queda saldo, pide la mesa o el nombre, para encontrarlo después.
+- **Pedido de $0.00:** no se cobra, se guarda. Su orden de cocina sale como la de cualquier pedido nuevo.
 - **Cambio:** solo el efectivo da cambio (lo recibido menos el monto). El monto de un pago nunca pasa del saldo, con ningún método.
 - **Anticipo:** un pago parcial.
-  - En un encargo, el mínimo es de $100. Es un ajuste que cambia el admin (`config.admin`).
+  - En un encargo, el mínimo empieza en $100. Lo cambia el admin en Ajustes (`config.admin`); con $0.00 no hay mínimo. Si el total es menor, el mínimo es el total.
   - Con clientes en particular se puede aceptar menos: la caja avisa «Menos del mínimo», lo deja pasar y queda en la bitácora.
   - Otros pedidos también pueden recibir pagos parciales; el mínimo solo se revisa en encargos.
 - **Encargos:** pedidos para otro día o para más tarde, con fecha y hora de entrega.
@@ -95,7 +98,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - La reimpresión sale con los pagos que tenga en ese momento (misma función, ADR-005).
 - **Corregir el método de pago:** se corrige un pago, no el pedido completo (`venta.metodoPago`, con bitácora).
 - **Permisos:**
-  - Registrar un pago: `venta.cobrar`.
+  - Registrar un pago: `venta.cobrar`. Basta para cobrar un pedido nuevo, sin `comanda.crear`.
   - Cancelar un pedido abierto: `comanda.cancelar`; uno ya pagado por completo: `venta.cancelar`.
 
 ## Estados del pedido
@@ -114,18 +117,19 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - Encargo: nada. Al tocar «Mandar a cocina» sale la orden y, si es a domicilio, también el ticket «POR COBRAR» (E2).
 - **Encargo sin anticipo:** se guarda, la caja avisa cuánto es el mínimo y queda en la bitácora.
 - **Cajón:** abre cada vez que entra o sale efectivo.
-  - **Cobro:** si lleva al menos un pago en efectivo, aunque sea mixto, con o sin ticket. Con tarjeta o transferencia solas, no.
+  - **Cobro:** si lleva al menos un pago en efectivo, aunque sea mixto, con o sin ticket. Con tarjeta o transferencia solas, no. Un encargo con anticipo en efectivo y sin ticket no saca papel, pero sí abre el cajón.
   - **También** con un reembolso en efectivo (E2) y con entradas y salidas de efectivo (E3).
   - **Nunca** con un pedido guardado sin cobrar, una cuenta o una reimpresión.
   - **No hay «Abrir cajón» sin venta:** se abre con la llave del dueño.
-  - Depende de la impresora: apagada, no abre, y sin papel abre hasta que se le pone. Mientras, hace falta la llave, que tiene el dueño. Si el trabajo esperó más de 10 segundos, sale sin abrirlo.
+  - Depende de la impresora: apagada, no abre, y sin papel abre hasta que se le pone. Mientras, hace falta la llave, que tiene el dueño. Si el trabajo esperó más de 14 segundos, sale sin abrirlo.
 - **Si la impresora no responde:** la venta queda guardada y la caja avisa qué no salió. Lo que sigue espera su turno y nada se repite solo. «Cancelar impresión» descarta todo lo pendiente, para que no salga tarde ni abra el cajón.
   - **Sin papel o con la tapa abierta la caja no se entera:** no avisa ni puede cancelar. El ticket sale completo al arreglarla, con todo y cajón.
 - **Emoji y signos raros** salen como palabras: «🚫 cebolla» se imprime «(no) cebolla». Uno desconocido sale «(emoji)», para que cocina pregunte.
 - **Contenido del ticket del cliente:** nombre del negocio, tipo de servicio (comer aquí, pasa a recoger o domicilio), folio, fecha, cliente, zona, nota, cada artículo con sus especialidades y extras, total y pagos (ver «Pagos»).
 - **Orden de cocina:** folio grande, cliente, domicilio o mesa, nota, artículos con sus modificadores, sin precios.
 - **Reimprimir ticket:** dice «REIMPRESIÓN» y no imprime cocina. **Cambia:** sale de los datos guardados, con la misma función que la venta original.
-- **Reimprimir cocina:** desde el historial. También dice «REIMPRESIÓN».
+- **Reimprimir cocina** (`venta.reimprimir`): desde el historial. También dice «REIMPRESIÓN». Solo si la orden ya salió, o si no se sabe (ADR-015).
+- **Mandar a cocina** (`comanda.crear`): solo si la orden nunca salió, como la de un encargo o una que se canceló. Si está en espera o atorada, ninguna de las dos se puede.
 - **Pedido cancelado:** cualquiera de sus papeles dice «CANCELADO» y no pide cobrar.
 - **Editar una comanda o mesa:** la v2 reimprime en cocina la comanda **completa**. **Cambia:** cocina recibe solo lo nuevo o lo cambiado, marcado en grande «AGREGADO» o «QUITADO», con el folio y la mesa o el cliente, para que no se cocine dos veces. «Reimprimir cocina» sigue sacando el pedido completo. Cobrar una mesa o comanda con cambios sin guardar también los guarda y manda a cocina lo agregado; salir con cambios sin guardar pregunta antes.
 - **Una sola impresora:** hoy el ticket del cliente y la orden de cocina salen en la misma térmica de 80 mm, en un trabajo con dos cortes (sin ticket, solo cocina y un corte).

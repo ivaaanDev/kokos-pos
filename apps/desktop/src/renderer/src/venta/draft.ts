@@ -4,7 +4,7 @@
 import {
   DEFAULT_CUSTOMER, deliveryCharge, formatDate, formatMXN, formatTime, isSellable, normalizeText, ORDER_LIMITS, orderTotal, priceItem, type ServiceType,
 } from '@pos/core';
-import type { Catalog, CategoryView, DeliveryZoneView, ModifierGroupView, ModifierView, OrderDraftInput, ProductView, SavedOrder } from '@pos/contracts';
+import type { Catalog, CategoryView, ChargedOrder, DeliveryZoneView, ModifierGroupView, ModifierView, OrderDraftInput, ProductView, SavedOrder } from '@pos/contracts';
 
 export type Draft = OrderDraftInput;
 export type DraftItem = Draft['items'][number];
@@ -192,4 +192,14 @@ export function savedNotice(draft: Draft, saved: SavedOrder): { kind: 'success' 
     ...(saved.papers === 'failed' ? ['No salió la orden de cocina.'] : []),
   ];
   return { kind: missing.length > 0 ? 'warning' : 'success', text: [done, ...missing].join(' ') };
+}
+
+/** Lo que se avisa al cobrar. El cambio no va aquí: queda en grande en el panel del pedido. */
+export function chargedNotice(draft: Draft, charged: ChargedOrder, incomingCents: number): { kind: 'success' | 'warning'; text: string } {
+  const name = `${draft.scheduledFor ? 'Encargo' : 'Pedido'} ${charged.folio}`;
+  const done = charged.balanceCents === 0
+    ? `${name} cobrado.`
+    : `${name} guardado con ${formatMXN(incomingCents)}. Resta ${formatMXN(charged.balanceCents)}.`;
+  const missing = charged.papers === 'unconfigured' ? ' No hay impresora elegida: no salió nada.' : charged.papers === 'failed' ? ' No se pudo imprimir.' : '';
+  return { kind: missing ? 'warning' : 'success', text: done + missing };
 }

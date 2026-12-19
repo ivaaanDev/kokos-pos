@@ -20,7 +20,10 @@ export function jobBytes({ ticket, kitchen, drawer }: PrintJob): Buffer {
 }
 
 /** «Pedido 27 (ticket y cocina)», para los avisos y el log. */
-export function describeJob({ label, ticket, kitchen, drawer }: PrintJob): string {
+export const describeJob = ({ label, ticket, kitchen, drawer }: PrintJob): string =>
+  describePapers(label, { ticket: ticket !== null, kitchen: kitchen !== null, drawer });
+
+export function describePapers(label: string, { ticket, kitchen, drawer }: { readonly ticket: boolean; readonly kitchen: boolean; readonly drawer: boolean }): string {
   const papers = [...(ticket ? ['ticket'] : []), ...(kitchen ? ['cocina'] : [])];
   if (papers.length === 0 && drawer) papers.push('cajón');
   return `${label} (${papers.join(' y ')})`;

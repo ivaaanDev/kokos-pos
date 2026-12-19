@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { orderBalance, orderTotal, type Order, type Payment } from '@pos/core';
 import { COLUMNS, COLUMNS_DOUBLE, encodeRows, layout, MISSING } from '../devices/escpos';
-import { newOrderJob, sampleOrder } from './order-job';
+import { kitchenJob, newOrderJob, sampleOrder } from './order-job';
 
 const base = sampleOrder(27, new Date('2026-12-18T20:05:00.000Z'));
 const pay = (method: Payment['method'], patch: Partial<Payment> = {}): Payment =>
@@ -28,6 +28,13 @@ describe('qué sale de un pedido nuevo', () => {
     expect(job({ payments }).drawer).toBe(drawer);
     expect(job({ payments }, false).drawer, 'sin ticket').toBe(drawer);
   });
+});
+
+it('solo cocina: completa, sin cajón aunque haya efectivo, y con «REIMPRESIÓN» si ya había salido', () => {
+  const text = (isReprint: boolean) => layout(kitchenJob(base, { isReprint }).kitchen!).map((row) => row.text).join('\n');
+  expect(kitchenJob(base, { isReprint: true })).toMatchObject({ label: 'Pedido 27', ticket: null, drawer: false, order: { id: base.id, isReprint: true } });
+  expect(text(true)).toContain('REIMPRESIÓN');
+  expect(text(false)).not.toContain('REIMPRESIÓN');
 });
 
 describe('pedido de ejemplo', () => {

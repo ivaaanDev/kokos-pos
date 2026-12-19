@@ -16,6 +16,7 @@ export function newOrderJob(order: Order, { printTicket }: { readonly printTicke
     ticket: printTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
     kitchen: order.scheduledFor === null ? buildReceipt(order, { paper: 'cocina' }) : null,
     drawer: order.payments.some((p) => p.kind === 'payment' && p.method === 'cash'),
+    order: { id: order.id, isReprint: false },
   };
 }
 
@@ -25,6 +26,17 @@ export function newOrderJob(order: Order, { printTicket }: { readonly printTicke
  */
 export function savedOrderJob(order: Order): PrintJob | null {
   return order.scheduledFor === null ? newOrderJob(order, { printTicket: order.serviceType === 'delivery' }) : null;
+}
+
+/** Solo la orden de cocina, completa: «Mandar a cocina» y, con `isReprint`, «Reimprimir cocina». Nunca abre el cajón. */
+export function kitchenJob(order: Order, { isReprint }: { readonly isReprint: boolean }): PrintJob {
+  return {
+    label: `Pedido ${order.folio}`,
+    ticket: null,
+    kitchen: buildReceipt(order, { paper: 'cocina', reprint: isReprint }),
+    drawer: false,
+    order: { id: order.id, isReprint },
+  };
 }
 
 // ---------------------------------------------------------------- pedido de ejemplo

@@ -14,6 +14,8 @@ export type SettingKey =
   | 'printer_name'
   /** Carpeta de respaldos elegida. Sin ella se usa la de por omisión. */
   | 'backup_secondary_dir'
+  /** Anticipo mínimo de un encargo, en centavos. Sin él, `MIN_DEPOSIT_CENTS`. */
+  | 'min_deposit_cents'
   /** El último respaldo hecho, en JSON (backup.ts). */
   | 'backup_last';
 

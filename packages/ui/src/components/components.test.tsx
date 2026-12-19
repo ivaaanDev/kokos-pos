@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LogOut, Users, Utensils } from 'lucide-react';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
-  Button, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo, OrderLine, OrderRow,
+  AddedPayment, Button, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, InlineMessage, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo, OrderLine, OrderRow,
   PaymentMethod, ProductTile, Quantity, SearchField, Sidebar, StatusBar, StatusLabel, TextField, UserMenu,
 } from '../index';
 
@@ -38,6 +38,16 @@ describe('Button', () => {
 });
 
 describe('TextField', () => {
+  test('selectOnFocus: al entrar queda todo seleccionado, para escribir encima', async () => {
+    render(<><TextField label="Pagó con" defaultValue="$410.00" selectOnFocus autoFocus /><TextField label="Nota" defaultValue="timbre" /></>);
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Pagó con' });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 7]);
+    const note = screen.getByRole<HTMLInputElement>('textbox', { name: 'Nota' });
+    fireEvent.focus(note);
+    expect(note.selectionStart).toBe(note.selectionEnd);
+  });
+
   test('la etiqueta nombra el campo y la pista lo describe', () => {
     render(<TextField label="Nombre de la sucursal" hint="Como la conoce la gente." />);
     const input = screen.getByRole('textbox', { name: 'Nombre de la sucursal' });
@@ -92,9 +102,36 @@ test('ModifierTile: avisa si está elegido y deshabilitado no cambia', () => {
 test('PaymentMethod: uno a la vez', () => {
   const onChange = vi.fn();
   render(<PaymentMethod value="cash" onChange={onChange} />);
+  expect(screen.getByRole('radiogroup', { name: 'Método de pago' })).toBeTruthy();
   expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Efectivo' }).checked).toBe(true);
   fireEvent.click(screen.getByRole('radio', { name: 'Transferencia' }));
   expect(onChange).toHaveBeenCalledExactlyOnceWith('transfer');
+});
+
+test('AddedPayment: dice qué pago quita, y deshabilitado no lo quita', () => {
+  const onRemove = vi.fn();
+  const { rerender } = render(<AddedPayment method="cash" amount="$200.00" detail="Pagó con $500.00 · cambio $300.00" onRemove={onRemove} />);
+  const name = 'Quitar pago: Efectivo $200.00';
+  fireEvent.click(screen.getByRole('button', { name }));
+  expect(onRemove).toHaveBeenCalledOnce();
+  rerender(<AddedPayment method="cash" amount="$200.00" isDisabled onRemove={onRemove} />);
+  fireEvent.click(screen.getByRole('button', { name }));
+  expect(onRemove).toHaveBeenCalledOnce();
+});
+
+test('InlineMessage: el error interrumpe; el aviso, no', () => {
+  render(<><InlineMessage kind="error">El total cambió.</InlineMessage><InlineMessage kind="warning">Menos del mínimo.</InlineMessage></>);
+  expect(screen.getByRole('alert').textContent).toBe('El total cambió.');
+  expect(screen.getByRole('status').textContent).toBe('Menos del mínimo.');
+});
+
+test('ChipGroup: sin ninguno elegido no marca nada, y deshabilitado no cambia', () => {
+  const onChange = vi.fn();
+  render(<ChipGroup label="Montos rápidos" value="" isDisabled onChange={onChange}><Chip id="exacto">Exacto</Chip></ChipGroup>);
+  const chip = screen.getByRole('radio', { name: 'Exacto' });
+  expect(chip.getAttribute('aria-checked')).toBe('false');
+  fireEvent.click(chip);
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 test('ChipGroup: siempre hay uno elegido', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Catalog, OrderDraftInput, SavedOrder } from '@pos/contracts';
+import type { Catalog, ChargedOrder, OrderDraftInput, SavedOrder } from '@pos/contracts';
 import {
-  addPlain, customerLabel, draftView, emptyDraft, infoDetail, itemAmount, optionDetail, optionGroups, putItem, saveLabel, savedNotice, sellableCategories, sellableProducts,
+  addPlain, chargedNotice, customerLabel, draftView, emptyDraft, infoDetail, itemAmount, optionDetail, optionGroups, putItem, saveLabel, savedNotice, sellableCategories, sellableProducts,
   setInfo, specialtyCounter, zoneDetail,
 } from './draft';
 
@@ -178,5 +178,13 @@ describe('textos', () => {
     expect(savedNotice(draft(), saved({ papers: 'unconfigured' })))
       .toEqual({ kind: 'warning', text: 'Pedido 12 guardado. No salió la orden de cocina: no hay impresora elegida.' });
     expect(savedNotice(draft(), saved({ papers: 'failed' })).kind).toBe('warning');
+  });
+
+  it('al cobrar dice si quedó pagado o cuánto resta, y si no salió nada', () => {
+    const charged = (patch: Partial<ChargedOrder> = {}): ChargedOrder => ({ folio: 24, papers: 'queued', missingDepositCents: null, balanceCents: 0, changeCents: 9000, ...patch });
+    expect(chargedNotice(draft(), charged(), 41000)).toEqual({ kind: 'success', text: 'Pedido 24 cobrado.' });
+    expect(chargedNotice(draft({ scheduledFor }), charged({ balanceCents: 31000 }), 10000)).toEqual({ kind: 'success', text: 'Encargo 24 guardado con $100.00. Resta $310.00.' });
+    expect(chargedNotice(draft(), charged({ papers: 'unconfigured' }), 41000)).toEqual({ kind: 'warning', text: 'Pedido 24 cobrado. No hay impresora elegida: no salió nada.' });
+    expect(chargedNotice(draft(), charged({ papers: 'failed' }), 41000).kind).toBe('warning');
   });
 });

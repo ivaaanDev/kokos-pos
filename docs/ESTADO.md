@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): respaldos diarios y a mano con carpeta externa (E5) (#14).
+**Último commit en develop:** feat(desktop): pantalla de venta y pedidos guardados (E1a) (#15).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** ninguna. La E1a está hecha (rama `feat/e1-venta`, PR a `develop`), sin mezclar hasta el OK de Ivan.
+**Tarea en curso:** E1b hecha en la rama `feat/e1b-cobro`, sin subir ni mezclar hasta el OK de Ivan.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -109,7 +109,7 @@
   - **Restaurar, a mano** (probado en Fedora, 19 dic 2026; falta en Windows)**:** cerrar la app; en `%APPDATA%\KokosPOS\datos`, apartar `caja.db`, `caja.db-wal` y `caja.db-shm`; copiar ahí el respaldo con el nombre `caja.db`; abrir. La hora en el nombre del archivo es UTC: 6 horas más que la de la pizzería. Lo hecho después de ese respaldo se pierde, también en la bitácora.
   - **Pruebas:** unitarias de la regla, el servicio, los canales, los permisos de Linux y las variables de prueba; e2e `respaldos.spec.ts`.
 
-- **E1a · Venta y guardar** (rama `feat/e1-venta`). Sin migración. «Cobrar» sale deshabilitado hasta la E1b:
+- **E1a · Venta y guardar**. Sin migración:
   - **Marco** (`Marco.tsx`): barra lateral (Venta, Menú y Ajustes, según permisos), menú de usuario, barra de estado y avisos. Reemplaza a Inicio y a `EstadoImpresora`. Usuarios, Diagnóstico y Respaldos se abren desde Ajustes, cada uno con su permiso.
   - **Venta** (`venta/`): `draft.ts` (el pedido en curso, funciones puras), `useSale`, `Venta`, `ProductoDialog` y `DatosDialog`.
   - **Canales:** `orders.save` (`comanda.crear`), `sale.get` y `sale.keep` (con sesión). Topes en `ORDER_LIMITS` (`@pos/core`), los mismos en el contrato y en la pantalla.
@@ -120,11 +120,19 @@
   - **Licencia de Inter** en `resources/licencias/Inter.txt`; el CI revisa que esté.
   - **Pruebas:** unitarias de cada parte y e2e `venta.spec.ts`. `ventana-caida.spec.ts` revisa también que el pedido a medias vuelva.
 
+- **E1b · Cobro y papeles** (rama `feat/e1b-cobro`):
+  - **Canales:** `orders.charge` (`venta.cobrar`), `orders.sendKitchen` (`comanda.crear`), `orders.reprintKitchen` (`venta.reimprimir`), `sale.minDeposit` (con sesión) y `sale.setMinDeposit` (`config.admin`).
+  - **Cobrar:** la ventana manda cada pago, con cuánto pagó y `paysInFull`; `OrderService.create` responde `CONFLICTO` con el total nuevo si no cubren el de main. Saldo y cambio los calcula main.
+  - **Diálogo** (`venta/CobroDialog.tsx`, con `cobro.ts` de funciones puras): «Pagó con» empieza exacto y seleccionado, y Enter cobra. Después, el cambio queda en el panel hasta el siguiente producto.
+  - **Migración `0005_papeles`:** `order_prints`, una fila por papel mandado (`services/prints.ts`, reglas en el ADR-015). Los pedidos anteriores no se rellenan.
+  - **Cajón:** `DRAWER_MAX_WAIT_MS` pasa de 10 a 14 s.
+  - **Anticipo mínimo:** ajuste `min_deposit_cents` (`services/deposit.ts`), en Ajustes → «Anticipo mínimo».
+  - **`@pos/ui`:** `InlineMessage`, `AddedPayment`, etiqueta visible en `PaymentMethod`, `isDisabled` en `ChipGroup` y `selectOnFocus` en `TextField`.
+  - **Pruebas:** unitarias de cada parte y e2e `cobro.spec.ts`, que también mata la app con un trabajo atorado.
+
 ## Siguiente
 
-- E1b (cobro y papeles), en `feat/e1b-cobro`. Decidido con Ivan:
-  - El cajón espera 14 s, no 12: quien cobró sigue enfrente y así se cierra el hueco del ADR-015. Se actualizan el ADR, REGLAS y TRAMPAS.
-  - Un reinicio con un trabajo atorado no convierte la cocina en «nunca salió»: ver la fila E1b de PLAN.
+- E2 (ver su fila en PLAN y sus pendientes abajo).
 
 ## Pendientes
 
@@ -140,15 +148,14 @@
 - **Caja, próxima visita (E5):** revisar si Documentos está en OneDrive (existe `C:\Users\Ivan\OneDrive`). Elegir una USB, escribir de inmediato al cerrar el diálogo, respaldar, desconectarla y respaldar otra vez. Medir `integrity_check` ahí: el log dice «revisado en N ms».
 - **E3:** llamar `backup.afterCorte()` justo después de confirmar la transacción del corte, sin esperarla. Mientras tanto, lo vendido hoy se respalda hasta mañana, salvo que se haga uno a mano. Cambiar también el texto de la pantalla Respaldos.
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
-- **E1b:** «Mandar a cocina» (nunca salió) y «Reimprimir cocina» (ya salió, con «REIMPRESIÓN»). Los botones van en la E2 y la E4.
-- **E1b:** el mínimo de anticipo como ajuste; hoy es fijo, $100 (`MIN_DEPOSIT_CENTS`).
+- **E2 y E4:** los botones «Mandar a cocina» y «Reimprimir cocina»; los canales ya están. Para saber cuál enseñar, main necesita exponer `printer.kitchenState(id)`.
 - **E2:** «Mandar a cocina» en un encargo a domicilio saca la orden y el ticket «POR COBRAR» juntos.
 - **E2:** editar, cobrar el saldo después, entregar, cancelar y reembolsar (la base ya lo admite, nadie lo escribe); columna de «Mandar a cocina»; papeles «AGREGADO» y «QUITADO» en `buildReceipt`.
 - **E3:** ligar cada pago a su corte.
 - **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código. En la caja, quitar «Cerrar sesión» del menú de usuario.
 - **Caja, próxima visita:** revisar los 24 emoji con Segoe UI Emoji.
 - **Pantallas viejas** (Sucursal, Configuración, Entrar, Menú, Usuarios y Diagnóstico): rediseñarlas con `@pos/ui`.
-- **E1b en adelante:** los demás componentes de Figma (mensaje en línea, pago agregado, comanda del monitor, conexión y opción de emoji) llegan con su pantalla.
+- **E2 en adelante:** los demás componentes de Figma (comanda del monitor, conexión y opción de emoji) llegan con su pantalla.
 - **E:** lo que mueve dinero escribe la bitácora con `writeAudit(tx)`; la A3 todavía la escribe después del cambio y un apagón justo en medio pierde ese registro.
 - **F:** cambiar la contraseña pide internet (ADR-013). Hoy se cambia solo en la caja.
 - **F3:** adoptar o descartar lo creado en la caja; renombrar sucursales; fotos de productos.

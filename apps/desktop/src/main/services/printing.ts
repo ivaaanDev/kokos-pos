@@ -3,25 +3,31 @@
 //   - Nunca se reenvía nada solo: repetir un envío duplica papeles y abre el cajón otra vez.
 //   - `print` nunca lanza: un fallo al imprimir no deshace una venta. El aviso va por `printer.changed`.
 //   - Lo que espera vive en memoria: si la app se cierra, se pierde. El pedido sigue en la base y se reimprime.
+//   - Cada papel de un pedido se anota al mandarlo (prints.ts). Si la app se cierra antes de saber si salió, se resuelve al
+//     arrancar: sigue en la cola, o ya no está y cuenta como que salió.
 
 import type { PrinterNotice, PrinterState, PrinterStatus, PrinterSummary, PrintOutcome } from '@pos/contracts';
 import type { Db } from '../db';
 import { describeJob, jobBytes } from '../devices/print-job';
 import { PrintError } from '../devices/print-error';
-import type { PrintDriver, Printer, PrintJob, QueueReading } from '../devices/printer';
+import type { KitchenState, PrintDriver, Printer, PrintJob, QueueReading } from '../devices/printer';
 import { formatReading, printerProblem } from '../devices/printer-status';
 import { PosError } from '../errors';
 import type { Logger } from '../log';
 import { writeAudit, type Audit } from './audit';
 import { newOrderJob, sampleOrder } from './order-job';
+import { kitchenStateOf, pendingPrints, recordSend, resolvePrints, type PrintResolution } from './prints';
 import { getSetting, setSetting } from './settings';
 
 /** Cada revisión abre un PowerShell: en reposo, pocas. */
 export const IDLE_CHECK_MS = 60_000;
 /** Con algo atorado se revisa seguido, para quitar el aviso en cuanto salga. */
 export const STUCK_CHECK_MS = 5_000;
-/** Un trabajo que esperó más que esto ya no abre el cajón: quien cobró ya no está enfrente. */
-export const DRAWER_MAX_WAIT_MS = 10_000;
+/**
+ * Un trabajo que esperó más que esto ya no abre el cajón: quien cobró ya no está enfrente. Es más que la vigilancia del
+ * trabajo anterior (`WATCH_MS`, 12 s) para que uno lento, pero que sí salió, no deje cerrado el cajón del que sigue.
+ */
+export const DRAWER_MAX_WAIT_MS = 14_000;
 const MAX_FAILURES = 20;
 
 const UNEXPECTED = 'Ocurrió un error inesperado. Quedó registrado en el log.';
@@ -47,6 +53,8 @@ interface Entry {
 /** Lo que sigue (o puede seguir) en la cola de Windows. */
 interface Stuck {
   readonly papers: readonly string[];
+  /** Sus filas en `order_prints`. */
+  readonly prints: readonly string[];
   /** No se supo si llegó a la cola: que ya no esté no quiere decir que salió. */
   readonly uncertain: boolean;
   /** Ya se pidió borrarlo y Windows todavía no termina. */
@@ -108,11 +116,16 @@ export class PrintingService implements Printer {
     });
   }
 
+  kitchenState(orderId: string): KitchenState {
+    if (this.#waiting.some(({ job }) => job.kitchen !== null && job.order?.id === orderId)) return 'pending';
+    return kitchenStateOf(this.deps.db, orderId, this.#stuck?.prints ?? []);
+  }
+
   /** Diagnóstico: pasa por el mismo camino que una venta, sin tocar la base. */
   printSample(): Promise<PrintOutcome> {
     this.#samples += 1;
     const order = sampleOrder(this.#samples, new Date(this.#now()));
-    return this.print({ ...newOrderJob(order, { printTicket: true }), label: `Prueba ${this.#samples}` });
+    return this.print({ ...newOrderJob(order, { printTicket: true }), label: `Prueba ${this.#samples}`, order: null });
   }
 
   /** Diagnóstico: las banderas de Windows sin traducir. */
@@ -145,6 +158,8 @@ export class PrintingService implements Printer {
     this.deps.db.transaction((tx) => {
       const before = getSetting(tx, 'printer_name');
       setSetting(tx, 'printer_name', printer, at);
+      // Lo que una corrida anterior mandó a la otra impresora ya no se puede revisar: no se sabe si salió.
+      resolvePrints(tx, pendingPrints(tx).ids, 'unknown', at);
       writeAudit(tx, { action: 'impresora.elegida', operatorId: this.deps.session.current()?.id ?? null, data: { impresora: printer, anterior: before } }, at);
     });
     this.#epoch += 1;
@@ -175,13 +190,17 @@ export class PrintingService implements Printer {
       const { found, gone } = await this.deps.driver.cancel(name);
       if (!gone) {
         // Se queda el aviso, con todo lo que ya no va a salir. Cuando Windows termine, la revisión lo cierra.
-        this.#stuck = { papers: [...stuck.papers, ...discarded], uncertain: false, deleting: true };
+        this.#stuck = { papers: [...stuck.papers, ...discarded], prints: stuck.prints, uncertain: false, deleting: true };
+        this.#resolve(stuck.prints, 'cancelled'); // desde ahora, para que un reinicio no lo cuente como que salió
         result = 'Windows sigue borrando';
       } else {
         this.#stuck = null;
         // Con 0 encontrados, lo atorado salió justo antes de cancelar (o nunca llegó a la cola).
-        if (found > 0 || stuck.deleting) this.#fail(`Se canceló. No salió: ${[...stuck.papers, ...discarded].join(', ')}.`);
-        else {
+        if (found > 0 || stuck.deleting) {
+          this.#resolve(stuck.prints, 'cancelled');
+          this.#fail(`Se canceló. No salió: ${[...stuck.papers, ...discarded].join(', ')}.`);
+        } else {
+          this.#resolve(stuck.prints, stuck.uncertain ? 'unknown' : 'printed');
           if (stuck.uncertain) this.#fail(`${UNKNOWN}: ${stuck.papers.join(', ')}.`);
           if (discarded.length > 0) this.#fail(`Se canceló. No salió: ${discarded.join(', ')}.`);
         }
@@ -190,6 +209,7 @@ export class PrintingService implements Printer {
     } catch (err) {
       // No se detiene la caja por esto: se suelta lo atorado y se dice la verdad.
       this.#stuck = null;
+      this.#resolve(stuck.prints, 'unknown');
       this.#fail(`No se pudo cancelar: ${stuck.papers.join(', ')}. Puede salir más tarde.`);
       if (discarded.length > 0) this.#fail(`No salió: ${discarded.join(', ')}.`);
       result = this.#explain(err);
@@ -227,15 +247,19 @@ export class PrintingService implements Printer {
     if (reading) {
       this.#read(reading);
       if (reading.jobs === 0 && this.#stuck) {
-        const { papers, uncertain, deleting } = this.#stuck;
+        const { papers, prints, uncertain, deleting } = this.#stuck;
         this.#stuck = null;
+        this.#resolve(prints, uncertain ? 'unknown' : 'printed');
         if (deleting) this.#fail(`Se canceló. No salió: ${papers.join(', ')}.`);
         else if (uncertain) this.#fail(`${UNKNOWN}: ${papers.join(', ')}.`);
         this.deps.log.info(`[impresión] ya no está en la cola: ${papers.join(', ')}`);
       } else if (reading.jobs > 0 && !this.#stuck) {
-        this.#stuck = { papers: ['una impresión anterior'], uncertain: false, deleting: false };
+        const { ids, papers } = pendingPrints(this.deps.db);
+        this.#stuck = { papers: papers.length > 0 ? papers : ['una impresión anterior'], prints: ids, uncertain: false, deleting: false };
         this.deps.log.warn(`[impresión] había ${reading.jobs} en la cola que esta corrida no mandó`);
       }
+      // Nada en la cola y nada en curso: lo que dejó pendiente una corrida anterior ya no está, y no se sabe si salió.
+      if (reading.jobs === 0) this.#resolve(pendingPrints(this.deps.db).ids, 'unknown');
     } else {
       this.#link = { state: 'disconnected', detail: error };
     }
@@ -270,6 +294,7 @@ export class PrintingService implements Printer {
       this.#fail(`El cajón no se abrió: ${requested.label}.`);
       return { result: 'failed', message: 'El cajón no se abrió: la impresora tardó en responder.' };
     }
+    const prints = this.#record(job);
     const started = performance.now();
     const entry = (result: string, reading: QueueReading | null) =>
       `[impresión] ${papers}${late ? ' sin cajón por tardanza' : ''} resultado=${result} ms=${Math.round(performance.now() - started)}${reading ? ` ${formatReading(reading)}` : ''}`;
@@ -278,26 +303,49 @@ export class PrintingService implements Printer {
       if (reading) this.#read(reading);
       else if (result === 'printed') this.#link = { state: 'ready', detail: null };
       if (result === 'printed') {
+        this.#resolve(prints, 'printed');
         this.deps.log.info(entry(result, reading));
         return { result, message: 'Windows lo entregó a la impresora.' };
       }
       this.deps.log.warn(entry(result, reading));
       if (result === 'cancelled') {
+        this.#resolve(prints, 'cancelled');
         this.#fail(`Alguien canceló desde Windows: ${papers}.`);
         return { result, message: 'Alguien lo canceló desde Windows.' };
       }
-      this.#stuck = { papers: [papers], uncertain: false, deleting: false };
+      this.#stuck = { papers: [papers], prints, uncertain: false, deleting: false };
       return { result, message: 'La impresora no respondió.' };
     } catch (err) {
       const message = this.#explain(err);
       this.deps.log.error(entry(`falló (${err instanceof PrintError ? err.reason : 'inesperado'})`, null));
       this.#link = { state: 'disconnected', detail: message };
       if (err instanceof PrintError && err.uncertain) {
-        this.#stuck = { papers: [papers], uncertain: true, deleting: false };
+        this.#stuck = { papers: [papers], prints, uncertain: true, deleting: false };
         return { result: 'stuck', message };
       }
+      this.#resolve(prints, 'failed');
       this.#fail(`No salió: ${papers}.`);
       return { result: 'failed', message };
+    }
+  }
+
+  /** Si no se puede anotar, se imprime igual: la venta va primero. */
+  #record(job: PrintJob): string[] {
+    try {
+      return recordSend(this.deps.db, job, new Date(this.#now()).toISOString());
+    } catch (err) {
+      this.deps.log.error(`[impresión] no se pudo anotar el envío: ${describeJob(job)}`, err);
+      return [];
+    }
+  }
+
+  /** Con la app cerrándose no se toca la base: queda pendiente y se resuelve al arrancar. */
+  #resolve(prints: readonly string[], result: PrintResolution): void {
+    if (prints.length === 0 || this.#stopped) return;
+    try {
+      resolvePrints(this.deps.db, prints, result, new Date(this.#now()).toISOString());
+    } catch (err) {
+      this.deps.log.error(`[impresión] no se pudo anotar el resultado: ${result}`, err);
     }
   }
 

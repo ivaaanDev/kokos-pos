@@ -3,7 +3,7 @@
 // siempre los decide main con la base de datos.
 
 import { z } from 'zod';
-import { DELIVERY_MODES, FOOD_EMOJI, ORDER_LIMITS, ROLES, SERVICE_TYPES, type DeliveryMode, type Role } from '@pos/core';
+import { DELIVERY_MODES, FOOD_EMOJI, ORDER_LIMITS, PAYMENT_METHODS, ROLES, SERVICE_TYPES, type DeliveryMode, type Role } from '@pos/core';
 import type { Channel, EventName } from './channels';
 
 const channel = <Output>() => <Input extends z.ZodType>(input: Input) => ({ input, output: null as unknown as Output });
@@ -70,6 +70,32 @@ export const OrderDraft = z.strictObject({
   items: Items,
 });
 export type OrderDraftInput = z.input<typeof OrderDraft>;
+const SavableOrder = OrderDraft.extend({ items: Items.min(1, 'El pedido está vacío.') });
+
+/** Lo que captura el cajero en un pago, en centavos: de $0.01 a $999,999.99. */
+const PaidAmount = z.number({ error: 'Escribe un importe.' })
+  .int('El importe va en centavos enteros.')
+  .min(1, 'El pago debe ser mayor que $0.00.')
+  .max(99_999_999, 'El importe máximo es $999,999.99.');
+const PaymentCapture = z.strictObject({
+  /** Nace al abrir el cobro y se conserva en los reintentos. */
+  id: Id,
+  method: z.enum(PAYMENT_METHODS),
+  /** Lo que se abona al pedido, sin el cambio. */
+  amountCents: PaidAmount,
+  /** Con cuánto pagó, solo en efectivo. */
+  receivedCents: PaidAmount.optional(),
+});
+export type PaymentCaptureInput = z.input<typeof PaymentCapture>;
+/** El cobro de un pedido nuevo. Sin total ni cambio: los calcula main, y un campo de más se rechaza. */
+export const ChargeRequest = z.strictObject({
+  order: SavableOrder,
+  payments: z.array(PaymentCapture).min(1, 'Agrega un pago.').max(ORDER_LIMITS.payments, `Máximo ${ORDER_LIMITS.payments} pagos por cobro.`),
+  /** El cajero cobra el pedido completo: si los pagos no suman el total de main, CONFLICTO con el total nuevo. */
+  paysInFull: z.boolean(),
+  printTicket: z.boolean(),
+});
+export type ChargeInput = z.input<typeof ChargeRequest>;
 
 // ---------------------------------------------------------------- tipos de salida
 
@@ -224,6 +250,18 @@ export interface SavedOrder {
   readonly missingDepositCents: number | null;
 }
 
+export interface ChargedOrder extends SavedOrder {
+  /** Lo que falta por cobrar. 0 si se pagó completo. */
+  readonly balanceCents: number;
+  /** El cambio de todos los pagos en efectivo de este cobro. null si no hubo efectivo. */
+  readonly changeCents: number | null;
+}
+
+/** Desde cuánto se acepta el anticipo de un encargo sin avisar. */
+export interface MinDeposit {
+  readonly cents: number;
+}
+
 export interface SaleState {
   /** El pedido en curso, o null si no hay. */
   readonly draft: OrderDraftInput | null;
@@ -301,10 +339,19 @@ export const contract = {
    * Guarda un pedido sin cobrar: mesa, comanda o encargo. Pide `comanda.crear`. Repetir la misma petición devuelve el
    * mismo folio sin imprimir otra vez; el mismo `id` con otro contenido es CONFLICTO.
    */
-  'orders.save': channel<SavedOrder>()(OrderDraft.extend({ items: Items.min(1, 'El pedido está vacío.') })),
+  'orders.save': channel<SavedOrder>()(SavableOrder),
+  /** Guarda y cobra un pedido nuevo, todo o nada. Pide `venta.cobrar`. Los reintentos, como en `orders.save`. */
+  'orders.charge': channel<ChargedOrder>()(ChargeRequest),
+  /** La orden de cocina que nunca salió. Pide `comanda.crear`. Si ya salió, o está en espera o atorada, CONFLICTO. */
+  'orders.sendKitchen': channel<null>()(z.object({ id: Id })),
+  /** La que ya salió, completa y con «REIMPRESIÓN». Pide `venta.reimprimir`. Si nunca salió, o está en espera o atorada, CONFLICTO. */
+  'orders.reprintKitchen': channel<null>()(z.object({ id: Id })),
   /** El pedido en curso vive en main (ADR-004): si la ventana se cae o cambia el usuario, sigue. */
   'sale.get': channel<SaleState>()(Empty),
   'sale.keep': channel<null>()(OrderDraft),
+  'sale.minDeposit': channel<MinDeposit>()(Empty),
+  /** Pide `config.admin`. Con $0.00 no hay mínimo. */
+  'sale.setMinDeposit': channel<MinDeposit>()(z.object({ cents: Cents })),
 
   /** Con sesión: cualquiera ve el estado de la impresora y puede cancelar lo que no salió. */
   'printer.status': channel<PrinterStatus>()(Empty),

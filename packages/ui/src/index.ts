@@ -2,6 +2,7 @@ export const UI_PACKAGE = '@pos/ui';
 
 export * from './icons';
 export * from './tokens/tokens';
+export * from './components/AddedPayment';
 export * from './components/Button';
 export * from './components/Card';
 export * from './components/Checkbox';
@@ -9,6 +10,7 @@ export * from './components/Chip';
 export * from './components/Dialog';
 export * from './components/Emoji';
 export * from './components/Icon';
+export * from './components/InlineMessage';
 export * from './components/ListRow';
 export * from './components/ModifierTile';
 export * from './components/NavTab';

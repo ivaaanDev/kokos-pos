@@ -13,14 +13,25 @@ export interface TextFieldProps extends Omit<AriaTextFieldProps, 'children' | 'c
   readonly hint?: string;
   /** Dice cómo corregirlo. Mientras haya error, ocupa el lugar de la pista. */
   readonly error?: string | undefined;
+  /** Al entrar, lo escrito queda seleccionado: lo que se teclea lo reemplaza. Para importes. */
+  readonly selectOnFocus?: boolean;
 }
 
-export function TextField({ label, placeholder, hint, error, ...props }: TextFieldProps) {
+/** El clic pone el cursor después del foco y quita la selección: por eso se repite en el siguiente cuadro, si nadie ha escrito. */
+function selectAll(input: HTMLInputElement): void {
+  const { value } = input;
+  input.select();
+  requestAnimationFrame(() => {
+    if (document.activeElement === input && input.value === value) input.select();
+  });
+}
+
+export function TextField({ label, placeholder, hint, error, selectOnFocus = false, ...props }: TextFieldProps) {
   const isInvalid = error !== undefined;
   return (
     <AriaTextField {...props} isInvalid={isInvalid} validationBehavior="aria" className="k-field">
       <Label className="k-field__label">{label}</Label>
-      <Input className="k-field__input" placeholder={placeholder} />
+      <Input className="k-field__input" placeholder={placeholder} {...(selectOnFocus ? { onFocus: (event) => selectAll(event.currentTarget) } : {})} />
       {hint !== undefined && !isInvalid && <Text slot="description" className="k-field__hint">{hint}</Text>}
       <FieldError className="k-field__error">
         <Icon icon={CircleAlert} small />

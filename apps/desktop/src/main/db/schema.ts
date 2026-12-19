@@ -320,3 +320,30 @@ export const payments = sqliteTable(
     check('payments_received_ck', sql`received_cents IS NULL OR (kind = 'payment' AND method = 'cash' AND typeof(received_cents) = 'integer' AND received_cents >= amount_cents)`),
   ],
 );
+
+/**
+ * Cada papel de un pedido que se mandó a la impresora, para saber si ya salió aunque la app se reinicie (ADR-015).
+ * Se anota antes de mandarlo. Sin `result` está pendiente; `unknown` (no se sabe) cuenta como que salió.
+ */
+export const orderPrints = sqliteTable(
+  'order_prints',
+  {
+    id: text().primaryKey(),
+    orderId: text().notNull().references(() => orders.id),
+    branchId: text().notNull().references(() => branches.id),
+    deviceId: text().notNull(),
+    paper: text({ enum: ['ticket', 'kitchen'] }).notNull(),
+    isReprint: integer({ mode: 'boolean' }).notNull(),
+    sentAt: text().notNull(),
+    result: text({ enum: ['printed', 'unknown', 'failed', 'cancelled'] }),
+    /** Cuándo se supo el resultado: con `printed`, la hora en que salió de la cola de Windows. */
+    resolvedAt: text(),
+  },
+  (t) => [
+    index('order_prints_order_idx').on(t.orderId),
+    index('order_prints_pending_idx').on(t.sentAt).where(sql`result IS NULL`),
+    check('order_prints_paper_ck', sql`paper IN ('ticket', 'kitchen')`),
+    check('order_prints_result_ck', sql`result IS NULL OR result IN ('printed', 'unknown', 'failed', 'cancelled')`),
+    check('order_prints_resolved_ck', sql`(result IS NULL) = (resolved_at IS NULL)`),
+  ],
+);

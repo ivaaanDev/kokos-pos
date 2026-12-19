@@ -565,6 +565,52 @@
   min-width: 0;
 }
 
+/* ---- Cobro: pago agregado y mensaje en línea ---- */
+
+.k-added {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: var(--size-tile-min);
+  padding: 0 var(--space-8) 0 var(--space-16);
+  border-radius: var(--radius-control);
+  background: var(--color-bg);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.k-added__icon {
+  color: var(--color-text-muted);
+}
+
+.k-message {
+  --k-message-color: var(--color-text-muted);
+
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-16);
+  padding: var(--space-16);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+}
+
+.k-message--warning {
+  --k-message-color: var(--color-warning);
+}
+
+.k-message--error {
+  --k-message-color: var(--color-danger);
+}
+
+.k-message__icon {
+  color: var(--k-message-color);
+}
+
+.k-message p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
 /* ---- Aviso. Dónde va en la pantalla lo decide cada pantalla: nunca sobre el pedido ni sobre Cobrar ---- */
 
 .k-notices {
