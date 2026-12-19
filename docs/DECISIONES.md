@@ -229,3 +229,26 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - Que Windows acepte el trabajo no asegura que salga el papel: el código de salida 0 solo dice que entró a la cola. La C2 tiene que vigilar el trabajo en la cola (PLAN, fila C2).
 - Lo de la caja solo funciona en Windows. En Fedora, el método C se prueba con unitarias y en el CI de Windows con una impresora pausada.
 - Depende de que la PC deje correr PowerShell y `Add-Type`. En esta caja, Defender lo permitió.
+
+---
+
+## ADR-015 · Cola de impresión y vigilancia (provisional hasta la visita de la C2)
+
+**Contexto.** Con el método C (ADR-014), Windows acepta el trabajo aunque la impresora esté apagada o sin papel: el ticket sale después, solo, y abre el cajón. `getPrintersAsync` de Electron 44 ya no da el estado de la impresora.
+
+**Decisión.**
+- **Un envío por pedido:** ticket, cajón, corte, cocina y corte. Sin ticket, el cajón va primero. Sin papeles, solo el pulso.
+- **`print` nunca lanza.** La venta se guarda antes y no espera a la impresora; el aviso llega por el evento `printer.changed`.
+- **Vigilancia:** el mismo `raw-print.ps1` que manda el trabajo mira la cola hasta 8 s. Si sigue ahí o marca error: «La impresora no respondió». Después se revisa cada 5 s, y el aviso se quita solo si sale.
+- **Nombre propio:** cada trabajo se llama `Koko's POS <uuid>`. Se busca y se cancela por ese nombre, nunca por número, porque Windows los reutiliza. Los trabajos de la v2 no se tocan.
+- **Sin reintento automático** (cambia lo que decía el ADR-004, «estado y reintento»): repetir duplica papeles y abre el cajón otra vez.
+- **Lo que sigue espera en la caja,** en memoria, y no en la cola de Windows. Un trabajo que esperó más de 10 s sale sin abrir el cajón.
+- **«Cancelar impresión»** borra lo atorado, descarta lo que espera y dice qué no salió. Lo puede usar cualquiera con sesión; queda en la bitácora.
+- **Estado:** banderas de `GetPrinter`, leídas al abrir, con cada impresión y cada 60 s.
+
+**Consecuencias.**
+- «Salió de la cola» sigue sin asegurar que el papel salió.
+- Si el driver POS80 no reporta el estado, «Impresora lista» solo cambia cuando un trabajo se atora.
+- El cajón depende de la impresora: apagada, no abre. Hace falta la llave.
+- Si la app se cierra, lo que esperaba se pierde (queda en el log); el pedido sigue en la base.
+- **Por medir** en `docs/C2-VISITA.md`: si el driver reporta el estado, si 8 s y 60 s son buenos tiempos y qué sale después de cancelar.

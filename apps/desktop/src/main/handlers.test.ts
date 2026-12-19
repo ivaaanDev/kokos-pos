@@ -11,6 +11,7 @@ import { buildHandlers, type AppFlags } from './handlers';
 import { registerIpc, type HandlerMap } from './ipc';
 import { createServices } from './services';
 import { createAudit } from './services/audit';
+import { PrintingService } from './services/printing';
 import { ensureDeviceId, requireStation } from './services/station';
 import { MIGRATIONS, makeTestRoot, migrationsUpTo, removeDir, TEST_PASSWORD, testHash } from './services/test-db';
 
@@ -30,6 +31,7 @@ let root: string;
 let opened: OpenedDatabase;
 let handlers: HandlerMap;
 const log = { error: vi.fn() };
+const unused = () => Promise.reject(new Error('no se usa en esta prueba'));
 const call = (channel: string, raw?: unknown) => registered.get(channel)!({} as IpcMainInvokeEvent, raw);
 
 /** Deja una base de la A3 (sin `branches` ni `audit_log`) con un admin y la abre con la versión actual, como main. */
@@ -47,7 +49,10 @@ beforeEach(async () => {
   ensureDeviceId(opened.db);
   const services = createServices({ db: opened.db, audit: createAudit(opened.db, log), emit: () => undefined });
   const flags: AppFlags = { recoveredFromCrash: false };
-  handlers = buildHandlers(flags, services, () => null, { printers: async () => [], run: async () => ({ ok: true, ms: 0, message: '' }) });
+  handlers = buildHandlers(flags, services, () => null, new PrintingService({
+    db: opened.db, session: services.auth, audit: () => undefined, log: { info: () => undefined, warn: () => undefined, error: log.error }, emit: () => undefined,
+    driver: { send: unused, status: unused, cancel: unused }, listPrinters: async () => [],
+  }));
   registerIpc(handlers, {
     log,
     isPackaged: false,
@@ -99,7 +104,7 @@ describe('candado de la sucursal en todos los canales', () => {
   });
 
   it('los demás canales sin entrada responden CONFLICTO antes de pedir sesión', async () => {
-    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'diag.nativeDialog', 'diag.crashRenderer']) {
+    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'printer.status', 'printer.cancelPending', 'printer.list', 'diag.nativeDialog', 'diag.crashRenderer']) {
       expect(await call(c), c).toEqual(NO_BRANCH);
     }
     expect(await call('app.info')).toMatchObject({ ok: true, data: { version: '1.2.3' } });

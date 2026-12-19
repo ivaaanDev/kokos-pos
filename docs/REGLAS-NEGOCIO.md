@@ -108,7 +108,13 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 
 - **Orden de cocina de un pedido nuevo:** sale **siempre** (salvo los encargos, ver «Pagos»), se cobre con ticket, sin ticket o se guarde como comanda o mesa sin cobrar. **Cambia:** en la v2, una venta sin ticket no imprime cocina.
 - **Ticket del cliente:** sale si está marcada la casilla «Imprimir ticket» del cobro (marcada por omisión).
-- **Cajón (propuesta, se confirma en la C2):** abre con cada cobro que lleva efectivo, con o sin ticket. Un pedido guardado sin cobrar no lo abre.
+- **Cajón:** abre cada vez que entra o sale efectivo.
+  - **Cobro:** si lleva al menos un pago en efectivo, aunque sea mixto, con o sin ticket. Con tarjeta o transferencia solas, no.
+  - **También** con un reembolso en efectivo (E2) y con entradas y salidas de efectivo (E3).
+  - **Nunca** con un pedido guardado sin cobrar, una cuenta o una reimpresión.
+  - Depende de la impresora: apagada, no abre y hace falta la llave. Si el trabajo esperó más de 10 segundos, sale sin abrirlo.
+- **Si la impresora no responde:** la venta queda guardada y la caja avisa qué no salió. Lo que sigue espera su turno y nada se repite solo. «Cancelar impresión» descarta todo lo pendiente, para que no salga tarde ni abra el cajón.
+- **Emoji y signos raros** salen como palabras: «🚫 cebolla» se imprime «(no) cebolla». Uno desconocido sale «(emoji)», para que cocina pregunte.
 - **Contenido del ticket del cliente:** nombre del negocio, tipo de servicio (comer aquí, pasa a recoger o domicilio), folio, fecha, cliente, zona, nota, cada artículo con sus especialidades y extras, total y pagos (ver «Pagos»).
 - **Orden de cocina:** folio grande, cliente, domicilio o mesa, nota, artículos con sus modificadores, sin precios.
 - **Reimprimir ticket:** dice «REIMPRESIÓN» y no imprime cocina. **Cambia:** sale de los datos guardados, con la misma función que la venta original.

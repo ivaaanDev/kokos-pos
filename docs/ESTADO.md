@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): catálogo y zonas de envío con pantalla Menú (D1b) (#10).
+**Último commit en develop:** feat(desktop): pedido, pagos y recibo único (D2) (#11).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** D2 · Pedido y recibo (rama `feat/d2-pedido`), lista para la revisión de Ivan; sin push ni merge.
+**Tarea en curso:** C2 · Impresora (rama `feat/c2-impresora`), programada y lista para la revisión de Ivan; sin push ni merge. Falta el CI de Windows y la segunda visita a la caja (`docs/C2-VISITA.md`).
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -50,10 +50,7 @@
   - **Método A:** no imprime (hoja en blanco con una tira a la derecha) y el log dice «ok».
   - **Apagada o sin papel:** la app dice «se envió»; ver TRAMPAS. La C2 vigila la cola.
   - El registro de la visita está en `docs/C1-VISITA.md`.
-  - **Diagnóstico › Prueba de impresora**, también en el `.exe`, solo con `config.admin`. Manda el mismo ticket por dos métodos: A (HTML con el driver) y C (RAW ESC/POS con `resources/raw-print.ps1`). Canales `diag.printers` y `diag.printTest`.
-  - **Código** en `src/main/devices/`. Solo mide: no es `Printer`, que es de la C2.
-  - **Log:** una línea por intento, con método, impresora, tiempo y resultado.
-  - **Pruebas:** bytes, argumentos, código de salida y e2e con una impresora simulada (`POS_FAKE_PRINTER`, solo en desarrollo y con `POS_DATA_DIR`). El script real solo corre en el CI de Windows.
+  - El código que solo medía (método A y ticket de prueba) se borró en la C2.
 
 - **B1 · Diseño:** aprobado en Figma (versión «B1 · R4 corregida», la más reciente con ese nombre; liga en `docs/DISENO.md`).
   - **Tokens:** oscuro (caja) y claro (monitor) con contraste medido, Inter, espaciado de 8, radio de 8 px, controles de 48 px y mosaicos de 56 px.
@@ -79,10 +76,21 @@
   - **`escpos.ts`:** «·» agregado a la tabla CP850.
   - **Pruebas:** unitarias de las reglas, del servicio sobre una base real, de cada papel renglón por renglón y de la migración sobre una base de la D1b. Sin e2e nuevas.
 
+- **C2 · Impresora** (rama `feat/c2-impresora`; ADR-015, provisional hasta la visita):
+  - **Para la E1:** `printing.print(newOrderJob(pedido, { printTicket }))`, sin esperarlo. Nunca lanza.
+  - **`newOrderJob`** (`services/order-job.ts`): cocina siempre, salvo encargo; ticket según la casilla; cajón si entró efectivo. `jobBytes` (`devices/print-job.ts`) arma el envío único.
+  - **`PrintingService`** (`services/printing.ts`): un trabajo a la vez, sin reintento, avisos, cancelar y estado. Evento `printer.changed`.
+  - **`raw-print.ps1`:** `send`, `status` y `cancel`, con código de salida y archivo de resultado.
+  - **Canales:** `printer.status`, `printer.cancelPending` y `printer.dismissNotice` con sesión; `printer.list`, `printer.select`, `diag.printSample` y `diag.printerFlags` con `config.admin`.
+  - **Pantallas:** estado y avisos en Inicio (`EstadoImpresora`); elegir impresora, pedido de ejemplo y «Leer estado» en Diagnóstico. La elección vive en `settings` (`printer_name`).
+  - **`toPrintable`** (`escpos.ts`): emoji, comillas y rayas salen legibles.
+  - **Para probar en Fedora:** `POS_FAKE_PRINTER=Simulada POS_DATA_DIR=/tmp/kokos npm run dev`; con `atorada` en `/tmp/kokos/impresora-simulada.txt`, el trabajo se queda.
+  - **Pruebas:** unitarias de cada parte y e2e `impresion.spec.ts`. La cola real de Windows (atorar, cancelar sin tocar lo ajeno, salir) solo corre en el CI.
+
 ## Siguiente
 
-- La C2 (`Printer` con el método C; su alcance está en `docs/PLAN.md`).
-- La E1 (venta y cobro), que usa `OrderService` y `buildReceipt`, cuando la D2 esté en `develop`. B y C en paralelo (ver `docs/PLAN.md`).
+- Segunda visita a la caja (`docs/C2-VISITA.md`) para cerrar la C2.
+- La E1 (venta y cobro), que usa `OrderService`, `newOrderJob` y `PrintingService`. B y C en paralelo (ver `docs/PLAN.md`).
 
 ## Pendientes
 
@@ -91,13 +99,13 @@
 - Orden de categorías y productos en Venta: hoy alfabético; si la familia quiere un orden propio, se agrega en la E1.
 - Pantalla de cocina o solo la orden impresa.
 - Mesas con número fijo.
-- El cajón abre con cada cobro en efectivo (propuesta; se confirma en la C2).
+- Quién tiene la llave del cajón: con la impresora apagada no abre solo.
 - Fecha de la segunda sucursal (decide si entra antes o después del lanzamiento; el modelo va preparado en los dos casos).
 
 **Técnicos:**
 - **A4:** revisar en la PC de la caja que las carpetas de la v2 no cambiaron (próxima visita; ADR-009).
-- **C2:** medir si el driver POS80 reporta el estado (sin papel, apagada).
-- **C2:** comillas curvas («’»), rayas y emoji en nombres o notas salen como «?» en el papel (`escpos.ts`).
+- **C2:** medir si el driver POS80 reporta el estado y ajustar los tiempos (`docs/C2-VISITA.md`).
+- **E1:** decidir cómo se vuelve a mandar una orden de cocina que se canceló o falló. «Reimprimir cocina» diría «REIMPRESIÓN» en algo que cocina nunca recibió, y podrían ignorarlo.
 - **E1:** canales del pedido con sus permisos y límites de texto y cantidad en el contrato; ajuste del anticipo mínimo ($100) con su aviso y bitácora (`isBelowMinDeposit` ya está).
 - **E2:** editar, cobrar el saldo después, entregar, cancelar y reembolsar (la base ya lo admite, nadie lo escribe); columna de «Mandar a cocina»; papeles «AGREGADO» y «QUITADO» en `buildReceipt`.
 - **E3:** ligar cada pago a su corte.

@@ -40,8 +40,13 @@ const handlers = (overrides: Partial<HandlerMap> = {}): HandlerMap => ({
   'catalog.setActive': { permission: 'catalogo.editar', run: stub },
   'diag.nativeDialog': { permission: 'config.admin', run: () => ({ response: 0 }) },
   'diag.crashRenderer': { devOnly: true, permission: 'config.admin', run: () => null },
-  'diag.printers': { permission: 'config.admin', run: () => [] },
-  'diag.printTest': { permission: 'config.admin', run: stub },
+  'printer.status': { run: stub },
+  'printer.cancelPending': { run: stub },
+  'printer.dismissNotice': { run: stub },
+  'printer.list': { permission: 'config.admin', run: () => [] },
+  'printer.select': { permission: 'config.admin', run: stub },
+  'diag.printSample': { permission: 'config.admin', run: stub },
+  'diag.printerFlags': { permission: 'config.admin', run: stub },
   ...overrides,
 });
 

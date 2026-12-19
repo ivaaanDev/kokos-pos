@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { orders, payments, products } from '../db/schema';
-import { COLUMNS, COLUMNS_DOUBLE, encodeRows, layout } from '../devices/escpos';
+import { COLUMNS, COLUMNS_DOUBLE, MISSING, encodeRows, layout } from '../devices/escpos';
 import { toCurrentOperator } from './auth';
 import { OrderService, type OrderInput } from './orders';
 import type { ReceiptOptions } from './receipt';
@@ -28,7 +28,7 @@ const uuid = () => crypto.randomUUID();
 function paper(id: string, options: ReceiptOptions): string {
   const rows = layout(service.receipt(id, options));
   for (const row of rows) expect(row.text.length, row.text).toBeLessThanOrEqual(row.double ? COLUMNS_DOUBLE : COLUMNS);
-  expect(encodeRows(rows).includes('?'), 'letras fuera de CP850').toBe(false);
+  expect(encodeRows(rows).includes(MISSING), 'letras fuera de CP850').toBe(false);
   return rows.map((row) => (row.double ? `#${row.text}` : row.text)).join('\n');
 }
 

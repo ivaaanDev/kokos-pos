@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { COLUMNS, COLUMNS_DOUBLE, OPEN_DRAWER, encodeCp1252, encodeCp850, layout, wrapText } from './escpos';
+import { FOOD_EMOJI } from '@pos/core';
+import { COLUMNS, COLUMNS_DOUBLE, OPEN_DRAWER, encodeCp850, encodeRows, layout, toPrintable, wrapText } from './escpos';
 
 describe('wrapText', () => {
   it('corta por palabras y no pierde ninguna', () => {
@@ -47,12 +48,47 @@ describe('acentos', () => {
     expect([...encodeCp850('·')]).toEqual([0xfa]); // «Pagado $200.00 · Resta $345.00»
   });
 
-  it('CP1252: la ñ y la ó son otros bytes', () => {
-    expect([...encodeCp1252('ñó')]).toEqual([0xf1, 0xf3]);
+  it('un carácter de control nunca llega como comando, y lo que no existe no sale como «?»', () => {
+    expect(encodeCp850('a\u001bp\n€😀?').toString('latin1')).toBe('a_p___?');
+  });
+});
+
+describe('texto fuera de CP850', () => {
+  it.each([
+    ['Koko’s “La Casa” ‘80’', `Koko's "La Casa" '80'`],
+    ['sin cebolla — bien cocida…', 'sin cebolla - bien cocida...'],
+    ['• uno\u00a0dos\u200b', '· uno dos'],
+    ['€50 × 2', 'EUR50 x 2'],
+    ['«½» ¼ ¾ 1º 2ª', '«½» ¼ ¾ 1º 2ª'],
+    ['façade Müller Žižek ﬁn', 'facade Müller Zizek fin'],
+    ['¿Piña? ¡Sí! ÁÉÍÓÚÜÑ', '¿Piña? ¡Sí! ÁÉÍÓÚÜÑ'],
+    ['n\u0303', 'ñ'],
+  ])('%s → %s', (text, printed) => expect(toPrintable(text)).toBe(printed));
+
+  it.each([
+    ['🚫 cebolla', '(no) cebolla'],
+    ['piña❌', 'piña (no)'],
+    ['✔️ orilla 👍🏽', '(sí) orilla (sí)'],
+    ['🌶️🌶️', '(picante) (picante)'],
+    ['1️⃣ pizza', '1 pizza'],
+    ['gracias 🙏😊❤️', 'gracias (emoji)'],
+    ['👨‍👩‍👧 🇲🇽', '(emoji)'],
+  ])('emoji: %s → %s', (text, printed) => expect(toPrintable(text)).toBe(printed));
+
+  it('cada emoji del catálogo tiene su palabra', () => {
+    for (const emoji of FOOD_EMOJI) expect(toPrintable(emoji), emoji).toMatch(/^\([a-zñáéíóú ]+\)$/);
+    for (const emoji of FOOD_EMOJI) expect(toPrintable(emoji), emoji).not.toBe('(emoji)');
   });
 
-  it('lo que no existe en la página y los caracteres de control salen como «?», nunca como comando', () => {
-    expect(encodeCp850('a\u001bp\n€😀').toString('latin1')).toBe('a?p???');
+  it('lo que no tiene reemplazo se nota, y un «?» escrito se conserva', () => {
+    expect(toPrintable('漢 ¿va?')).toBe('_ ¿va?');
+  });
+
+  it('se reemplaza antes de acomodar: el renglón sigue cabiendo y el importe queda a la derecha', () => {
+    const rows = layout([{ left: '🍕'.repeat(12), right: '$1.00' }, { text: '…'.repeat(40) }]);
+    for (const row of rows) expect(row.text.length).toBeLessThanOrEqual(COLUMNS);
+    expect(rows.find((row) => row.text.includes('$'))?.text).toMatch(/ \$1\.00$/);
+    expect(encodeRows(rows).includes('?')).toBe(false);
   });
 });
 

@@ -4,16 +4,16 @@
 
 import { app, type BrowserWindow } from 'electron';
 import type { HandlerMap } from './ipc';
-import type { PrintTest } from './devices/print-test';
 import { showMessage } from './dialogs';
 import type { AppServices } from './services';
+import type { PrintingService } from './services/printing';
 
 export interface AppFlags {
   /** La ventana se recargó sola tras una caída. Main lo apaga a los pocos segundos. */
   recoveredFromCrash: boolean;
 }
 
-export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printTest: PrintTest): HandlerMap {
+export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printing: PrintingService): HandlerMap {
   return {
     'app.info': {
       auth: 'publico',
@@ -51,6 +51,13 @@ export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => 
     'catalog.saveZone': { permission: 'catalogo.editar', run: (input) => s.catalog.saveZone(input) },
     'catalog.setActive': { permission: 'catalogo.editar', run: ({ entity, id, active }) => { s.catalog.setActive(entity, id, active); return null; } },
 
+    // Ver el estado y cancelar, cualquiera con sesión: el ticket atorado lo resuelve quien está cobrando.
+    'printer.status': { run: () => printing.status() },
+    'printer.cancelPending': { run: () => printing.cancelPending() },
+    'printer.dismissNotice': { run: () => printing.dismissNotice() },
+    'printer.list': { permission: 'config.admin', run: () => printing.list() },
+    'printer.select': { permission: 'config.admin', run: ({ printer }) => printing.select(printer) },
+
     // También en la app instalada: la prueba del foco solo tiene sentido en Windows, con el .exe.
     'diag.nativeDialog': {
       permission: 'config.admin',
@@ -76,24 +83,8 @@ export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => 
       },
     },
 
-    // También en la app instalada: se mide con la impresora real (C1).
-    'diag.printers': { permission: 'config.admin', run: () => printTest.printers() },
-    'diag.printTest': {
-      permission: 'config.admin',
-      run: async (input) => {
-        const result = await printTest.run(input);
-        const win = getWindow();
-        if (!result.ok && win) {
-          await showMessage(win, {
-            type: 'warning',
-            title: 'Prueba de impresora',
-            message: 'No se pudo imprimir la prueba.',
-            detail: result.message,
-            buttons: ['Cerrar'],
-          });
-        }
-        return result;
-      },
-    },
+    // También en la app instalada: se prueba con la impresora real.
+    'diag.printSample': { permission: 'config.admin', run: () => printing.printSample() },
+    'diag.printerFlags': { permission: 'config.admin', run: async () => ({ text: await printing.readFlags() }) },
   };
 }

@@ -24,15 +24,20 @@ export const CHANNELS = [
   'catalog.saveModifier',
   'catalog.saveZone',
   'catalog.setActive',
+  'printer.status',
+  'printer.cancelPending',
+  'printer.dismissNotice',
+  'printer.list',
+  'printer.select',
   'diag.nativeDialog',
   'diag.crashRenderer',
-  'diag.printers',
-  'diag.printTest',
+  'diag.printSample',
+  'diag.printerFlags',
 ] as const;
 
 export type Channel = (typeof CHANNELS)[number];
 
-export const EVENTS = ['shortcut', 'session.changed'] as const;
+export const EVENTS = ['shortcut', 'session.changed', 'printer.changed'] as const;
 
 export type EventName = (typeof EVENTS)[number];
 

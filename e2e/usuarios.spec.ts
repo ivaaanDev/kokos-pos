@@ -143,8 +143,13 @@ test('un personal sin config.admin no abre Diagnóstico ni llama a sus canales',
   await page.waitForTimeout(300);
   await expect(diagnostico()).toHaveCount(0);
   expect(await invoke(page, 'diag.nativeDialog')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
-  expect(await invoke(page, 'diag.printers')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
-  expect(await invoke(page, 'diag.printTest', { method: 'raw', printer: 'POS80' })).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+  for (const channel of ['diag.printSample', 'diag.printerFlags', 'printer.list']) {
+    expect(await invoke(page, channel), channel).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+  }
+  expect(await invoke(page, 'printer.select', { printer: 'POS80' })).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+  // Ver el estado y cancelar lo atorado sí: le toca a quien está cobrando.
+  expect(await invoke(page, 'printer.status')).toMatchObject({ ok: true, data: { state: 'unconfigured' } });
+  expect(await invoke(page, 'printer.cancelPending')).toMatchObject({ ok: true });
   expect(await invoke(page, 'users.list')).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
   await salir(page);
 });

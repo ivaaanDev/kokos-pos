@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { can } from '@pos/core';
 import type { AppInfo, CurrentOperator, SetupStatus } from '@pos/contracts';
+import { EstadoImpresora } from './lib/EstadoImpresora';
 import { roleLabel } from './lib/Field';
 import { call, errorMessage, onEvent } from './lib/ipc';
 import { CambiarContrasena } from './screens/CambiarContrasena';
@@ -93,6 +94,7 @@ function Inicio({ operator, branchName, onUsuarios, onMenu }: { operator: Curren
       <h2>Hola, {operator.name}</h2>
       <p>{roleLabel(operator.role)}</p>
       <p>Sucursal: {branchName}</p>
+      <EstadoImpresora />
       <div className="actions">
         {can(operator, 'catalogo.editar') ? <button type="button" onClick={onMenu}>Menú</button> : null}
         {can(operator, 'usuarios.admin') ? <button type="button" onClick={onUsuarios}>Usuarios</button> : null}
