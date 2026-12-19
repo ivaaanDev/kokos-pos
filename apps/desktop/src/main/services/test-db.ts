@@ -5,9 +5,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeText, type Role } from '@pos/core';
+import { normalizeText, type DeliveryMode, type Role } from '@pos/core';
 import { openDatabase, type OpenedDatabase } from '../db';
-import { branches, categories, modifierGroups, modifiers, operators, products } from '../db/schema';
+import { branches, categories, deliveryZones, modifierGroups, modifiers, operators, products } from '../db/schema';
 import type { Audit, AuditEntry } from './audit';
 import { hashPassword } from './password';
 import { setSetting } from './settings';
@@ -136,7 +136,7 @@ export function seedCategory(db: OpenedDatabase['db'], input: { name?: string; e
 
 export function seedProduct(
   db: OpenedDatabase['db'],
-  input: { categoryId: string; name?: string; priceCents?: number; freeSpecialties?: number; extraSpecialtyPriceCents?: number; active?: boolean },
+  input: { categoryId: string; name?: string; priceCents?: number; chargesDelivery?: boolean; freeSpecialties?: number; extraSpecialtyPriceCents?: number; active?: boolean },
 ) {
   const name = input.name ?? `Producto ${++counter}`;
   return db.insert(products).values({
@@ -145,6 +145,7 @@ export function seedProduct(
     name,
     nameKey: normalizeText(name),
     priceCents: input.priceCents ?? 10000,
+    chargesDelivery: input.chargesDelivery ?? false,
     freeSpecialties: input.freeSpecialties ?? 0,
     extraSpecialtyPriceCents: input.extraSpecialtyPriceCents ?? 0,
     active: input.active ?? true,
@@ -166,5 +167,16 @@ export function seedModifier(db: OpenedDatabase['db'], input: { groupId: string;
   return db.insert(modifiers).values({
     id: crypto.randomUUID(), groupId: input.groupId, name, nameKey: normalizeText(name), priceCents: input.priceCents ?? 0,
     active: input.active ?? true, createdAt: SEED_AT, updatedAt: SEED_AT,
+  }).returning().get();
+}
+
+export function seedZone(
+  db: OpenedDatabase['db'],
+  input: { branchId: string; name?: string; costCents?: number; chargeMode?: DeliveryMode; active?: boolean },
+) {
+  const name = input.name ?? `Zona ${++counter}`;
+  return db.insert(deliveryZones).values({
+    id: crypto.randomUUID(), branchId: input.branchId, name, nameKey: normalizeText(name), costCents: input.costCents ?? 4000,
+    chargeMode: input.chargeMode ?? 'per_trip', active: input.active ?? true, createdAt: SEED_AT, updatedAt: SEED_AT,
   }).returning().get();
 }

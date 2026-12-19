@@ -51,28 +51,29 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - *Domicilio:* lleva zona de envío.
 - **Envío:**
   - *Por viaje:* el costo de la zona se cobra una vez por pedido.
-  - *Por artículo:* el costo se cobra por cada artículo que cobra envío.
+  - *Por artículo:* el costo se cobra por cada **pieza** que cobra envío, como en la v2: costo × la suma de las cantidades de los renglones que cobran envío. Ejemplo: Pizza Mega de $270 a «Fuera de zona», $50 por artículo → 1 Mega = $320; 2 Mega = $640, en uno o en dos renglones.
   - **Cambia:** en la v2 el envío se reparte dentro del precio de cada artículo, y eso redondea mal en reimpresiones y ediciones. En el repo nuevo el envío es un renglón propio del pedido.
 - **Total:** suma de renglones más envío. Lo calcula main; la ventana nunca manda importes.
-- **Folio:** en la v2 es `FYYYYMMDD-N`, y el ticket muestra solo N. Se conserva un folio corto por día. **Cambia:** en la v2 se calcula con un conteo y dos ventas simultáneas pueden chocar; en el repo nuevo se asigna dentro de la transacción.
+- **Folio:** en la v2 es `FYYYYMMDD-N`, y el ticket muestra solo N. Se conserva un folio corto por día. **Cambia:** en la v2 se calcula con un conteo y dos ventas simultáneas pueden chocar; en el repo nuevo se asigna dentro de la transacción. El folio es del día en que se toma el pedido; por eso la orden de cocina de un encargo dice también «Pedido el lun 14 dic 2026»: su número puede repetirse con uno de hoy.
 - **Zonas:** son de cada sucursal (ADR-012).
-- **Nota de domicilio (dirección o referencia):** nunca es obligatoria, en ninguna zona. Mucha gente solo manda su ubicación. La columna «requiere notas» de la v2 no se usaba y no se migra.
+- **Nota de domicilio (dirección o referencia):** va aparte de la nota general y sale en el ticket y en la orden de cocina. Nunca es obligatoria, en ninguna zona. Mucha gente solo manda su ubicación. La columna «requiere notas» de la v2 no se usaba y no se migra.
 
 ## Pagos
 
 - **En la v2:** un pedido tiene un solo método de pago y se cobra completo. No hay anticipos, pago mixto ni «pagar al entregar».
 - **En el repo nuevo, el pedido tiene un total y de 0 a n pagos.** Cada pago guarda:
   - el método (efectivo, tarjeta o transferencia) y el monto;
+  - en efectivo, con cuánto pagó (lo recibido);
   - la hora, la caja, la sucursal y quién lo cobró.
 - **Saldo** = total − lo pagado (pagos menos reembolsos). Lo calcula main.
 - **Estado de pago** (se calcula, no se guarda):
   - «Por cobrar»: sin pagos.
   - «Con anticipo»: lo pagado es menor que el total.
-  - «Pagado»: saldo 0.
+  - «Pagado»: saldo 0 (también un pedido de $0.00).
 - **Pagar al tomar la orden:** se cobra completo en ese momento, como la venta de la v2.
 - **Al entregar:** aplica a domicilio y a mostrador. El pedido se guarda sin pagos y se cobra cuando se entrega. En domicilio, el repartidor cobra y el pago se registra cuando el dinero llega a la caja.
 - **Pago mixto:** un cobro puede tener varios pagos (por ejemplo, parte en efectivo y parte con tarjeta).
-- **Cambio:** solo el efectivo da cambio. Un pago con tarjeta o transferencia no puede pasar del saldo.
+- **Cambio:** solo el efectivo da cambio (lo recibido menos el monto). El monto de un pago nunca pasa del saldo, con ningún método.
 - **Anticipo:** un pago parcial.
   - En un encargo, el mínimo es de $100. Es un ajuste que cambia el admin (`config.admin`).
   - Con clientes en particular se puede aceptar menos: la caja avisa «Menos del mínimo», lo deja pasar y queda en la bitácora.
@@ -88,7 +89,8 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - Cada pago cuenta en la caja y el día en que entró, por método. Un anticipo del lunes cuenta el lunes, aunque el encargo sea del sábado.
   - Los pedidos con saldo pasan a la siguiente caja. El corte los lista como «Por cobrar», sin contarlos como ingreso.
 - **Ticket:**
-  - Muestra cada pago con su método y «Pagado $X · Resta $Y». Con saldo, lo que falta cobrar se ve claro, para que el repartidor sepa cuánto cobrar.
+  - Muestra cada pago con su método y «Pagado $X · Resta $Y». Con saldo, lo que falta sale en grande, «POR COBRAR $Y», para que el repartidor sepa cuánto cobrar. Sin pagos, sale solo «POR COBRAR».
+  - En efectivo dice «Recibido $X · Cambio $Y». Mientras falte saldo, cada pago dice «Anticipo». Un pago de otro día lleva su fecha.
   - Un encargo muestra su fecha y hora de entrega.
   - La reimpresión sale con los pagos que tenga en ese momento (misma función, ADR-005).
 - **Corregir el método de pago:** se corrige un pago, no el pedido completo (`venta.metodoPago`, con bitácora).
@@ -107,10 +109,11 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Orden de cocina de un pedido nuevo:** sale **siempre** (salvo los encargos, ver «Pagos»), se cobre con ticket, sin ticket o se guarde como comanda o mesa sin cobrar. **Cambia:** en la v2, una venta sin ticket no imprime cocina.
 - **Ticket del cliente:** sale si está marcada la casilla «Imprimir ticket» del cobro (marcada por omisión).
 - **Cajón (propuesta, se confirma en la C2):** abre con cada cobro que lleva efectivo, con o sin ticket. Un pedido guardado sin cobrar no lo abre.
-- **Contenido del ticket del cliente:** nombre del negocio, tipo de servicio (comer aquí, pasa a recoger o domicilio), folio, fecha, cliente, zona, nota, cada artículo con sus extras cobrados, total y método de pago.
+- **Contenido del ticket del cliente:** nombre del negocio, tipo de servicio (comer aquí, pasa a recoger o domicilio), folio, fecha, cliente, zona, nota, cada artículo con sus especialidades y extras, total y pagos (ver «Pagos»).
 - **Orden de cocina:** folio grande, cliente, domicilio o mesa, nota, artículos con sus modificadores, sin precios.
 - **Reimprimir ticket:** dice «REIMPRESIÓN» y no imprime cocina. **Cambia:** sale de los datos guardados, con la misma función que la venta original.
-- **Reimprimir cocina:** desde el historial.
+- **Reimprimir cocina:** desde el historial. También dice «REIMPRESIÓN».
+- **Pedido cancelado:** cualquiera de sus papeles dice «CANCELADO» y no pide cobrar.
 - **Editar una comanda o mesa:** la v2 reimprime en cocina la comanda **completa**. **Cambia:** cocina recibe solo lo nuevo o lo cambiado, marcado en grande «AGREGADO» o «QUITADO», con el folio y la mesa o el cliente, para que no se cocine dos veces. «Reimprimir cocina» sigue sacando el pedido completo. Cobrar una mesa o comanda con cambios sin guardar también los guarda y manda a cocina lo agregado; salir con cambios sin guardar pregunta antes.
 - **Una sola impresora:** hoy el ticket del cliente y la orden de cocina salen en la misma térmica de 80 mm, en un trabajo con dos cortes (sin ticket, solo cocina y un corte).
 - **Corte:** se imprime con espacio para las firmas de quien entrega y quien recibe, y abre el cajón.

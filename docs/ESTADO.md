@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): prueba de impresión en Diagnóstico (C1) (#7). Ya incluye la B1 (#6 y #8).
+**Último commit en develop:** feat(desktop): catálogo y zonas de envío con pantalla Menú (D1b) (#10).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** D1b · Catálogo (rama `feat/d1b-catalogo`), lista para la revisión de Ivan; sin push ni merge.
+**Tarea en curso:** D2 · Pedido y recibo (rama `feat/d2-pedido`), lista para la revisión de Ivan; sin push ni merge.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -62,7 +62,7 @@
   - **Prototipo** de dos flujos.
   - **Sin código:** los tokens llegan a `@pos/ui` en la B2.
 
-- **D1b · Catálogo** (rama `feat/d1b-catalogo`):
+- **D1b · Catálogo:**
   - **Migración `0003_catalogo`:** `categories` (con emoji), `products`, `modifier_groups` (bandera `is_specialty`), `modifiers` y `delivery_zones` (por sucursal, por viaje o por artículo, sin «requiere nota»). UUID, `name_key`, `active` y `updated_at` en todas.
   - **En la base:** CHECK de entero ≥ 0 en centavos y en especialidades gratis, y de `charge_mode`. Nombre único por alcance, contando los desactivados. Índice único parcial: un solo grupo de especialidades por categoría.
   - **`@pos/core`:** `money.ts` de Mostrador. `parsePesos` cambia: la coma es de miles y «45,50» se rechaza. `catalog.ts` lleva los 24 emoji de Figma (`FOOD_EMOJI`), `DELIVERY_MODES`, `isSellable` y el aviso del precio 0.
@@ -71,10 +71,18 @@
   - **Pantalla Menú** en HTML simple, desde Inicio con `catalogo.editar`: Productos, Categorías, Especialidades y extras, y Zonas, con buscar y «Ver desactivados». Desactivar va dentro de la ficha, con confirmación en línea.
   - **Pruebas:** unitarias de dinero, emoji, contrato, servicio (copiadas y adaptadas de Mostrador más las de Koko's), canales con permisos y migración sobre una base de la D1a. E2e `catalogo.spec.ts`.
 
+- **D2 · Pedido y recibo** (rama `feat/d2-pedido`). Sin pantalla, canales IPC ni impresión real:
+  - **`@pos/core`:** `order.ts` (tipos del pedido, `priceItem`, `deliveryCharge`, `orderTotal`, `checkPayment`, `orderBalance`, `paymentStatus`, `orderStatus`, `isBelowMinDeposit`) y `dates.ts` (`businessDate`, `formatDate`, `formatTime`).
+  - **Migración `0004_pedido`:** `orders`, `order_items` (el envío es un renglón, uno como máximo), `order_item_modifiers` y `payments` (pagos y reembolsos, con lo recibido en efectivo). Las cuatro con `branch_id` y `device_id`. Total, saldo y estados no se guardan. Los ids de catálogo y de usuarios van sin llave foránea.
+  - **`OrderService`** (`services.orders`): `create` (valida contra el catálogo, congela, asigna el folio, guarda de 0 a n pagos y la bitácora, todo en una transacción; repetir el mismo UUID no duplica), `get` y `receipt`.
+  - **`buildReceipt(pedido, { paper, reprint })`** (`services/receipt.ts`): papeles `ticket`, `cuenta` y `cocina`. Devuelve `TicketLine[]`; la C2 hace `encodeRows(layout(...))` y agrega cajón y cortes.
+  - **`escpos.ts`:** «·» agregado a la tabla CP850.
+  - **Pruebas:** unitarias de las reglas, del servicio sobre una base real, de cada papel renglón por renglón y de la migración sobre una base de la D1b. Sin e2e nuevas.
+
 ## Siguiente
 
 - La C2 (`Printer` con el método C; su alcance está en `docs/PLAN.md`).
-- La D2 (pedido y recibo) cuando la D1b esté en `develop`. B y C en paralelo cuando haya datos (ver `docs/PLAN.md`).
+- La E1 (venta y cobro), que usa `OrderService` y `buildReceipt`, cuando la D2 esté en `develop`. B y C en paralelo (ver `docs/PLAN.md`).
 
 ## Pendientes
 
@@ -89,6 +97,10 @@
 **Técnicos:**
 - **A4:** revisar en la PC de la caja que las carpetas de la v2 no cambiaron (próxima visita; ADR-009).
 - **C2:** medir si el driver POS80 reporta el estado (sin papel, apagada).
+- **C2:** comillas curvas («’»), rayas y emoji en nombres o notas salen como «?» en el papel (`escpos.ts`).
+- **E1:** canales del pedido con sus permisos y límites de texto y cantidad en el contrato; ajuste del anticipo mínimo ($100) con su aviso y bitácora (`isBelowMinDeposit` ya está).
+- **E2:** editar, cobrar el saldo después, entregar, cancelar y reembolsar (la base ya lo admite, nadie lo escribe); columna de «Mandar a cocina»; papeles «AGREGADO» y «QUITADO» en `buildReceipt`.
+- **E3:** ligar cada pago a su corte.
 - **B2:** `text-subtle` oscuro pasa a `#A0948A` (4.7:1 en el peor caso) y se quita de `DISENO.md` la regla «no va sobre control-hover».
 - **E:** lo que mueve dinero escribe la bitácora con `writeAudit(tx)`; la A3 todavía la escribe después del cambio y un apagón justo en medio pierde ese registro.
 - **F:** cambiar la contraseña pide internet (ADR-013). Hoy se cambia solo en la caja.
