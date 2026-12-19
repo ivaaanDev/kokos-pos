@@ -1,4 +1,4 @@
-import { Banknote, Bike, BookOpen, Calculator, ClipboardList, KeyRound, LogOut, Pencil, Settings, ShoppingBag, Store, Users, Utensils } from 'lucide-react';
+import { Banknote, Bike, BookOpen, Calculator, ClipboardList, KeyRound, Pencil, Settings, ShoppingBag, Store, Users, Utensils } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button, Card, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo,
@@ -218,7 +218,6 @@ export function Gallery() {
             footer={<UserMenu name="Ana" items={[
               { id: 'usuario', label: 'Cambiar usuario', icon: Users, onPress: noop },
               { id: 'contrasena', label: 'Cambiar contraseña', icon: KeyRound, onPress: noop },
-              { id: 'salir', label: 'Cerrar sesión', icon: LogOut, onPress: noop },
             ]} />}
           >
             <NavTab icon={ShoppingBag} isActive>Venta</NavTab>

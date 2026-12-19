@@ -32,6 +32,10 @@ export const CHANNELS = [
   'printer.dismissNotice',
   'printer.list',
   'printer.select',
+  'backup.status',
+  'backup.now',
+  'backup.pickFolder',
+  'backup.useDefaultFolder',
   'diag.nativeDialog',
   'diag.crashRenderer',
   'diag.printSample',
@@ -40,7 +44,7 @@ export const CHANNELS = [
 
 export type Channel = (typeof CHANNELS)[number];
 
-export const EVENTS = ['shortcut', 'session.changed', 'printer.changed'] as const;
+export const EVENTS = ['shortcut', 'session.changed', 'printer.changed', 'backup.changed'] as const;
 
 export type EventName = (typeof EVENTS)[number];
 

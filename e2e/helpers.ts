@@ -3,7 +3,7 @@
 
 import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 export const APP_DIR = resolve(__dirname, '../apps/desktop');
 // En contenedores Linux que corren como root, Chromium exige --no-sandbox. En Windows no aplica.
@@ -14,10 +14,11 @@ export interface Launched {
   readonly page: Page;
 }
 
-export async function launch(dataDir: string): Promise<Launched> {
+/** Los respaldos externos van dentro de `dataDir` si no se dice otra cosa: así se borran con ella y no quedan sueltos. */
+export async function launch(dataDir: string, backupDir = join(dataDir, 'respaldos-externos')): Promise<Launched> {
   const app = await electron.launch({
     args: [...EXTRA_ARGS, APP_DIR],
-    env: { ...process.env, POS_DATA_DIR: dataDir, POS_NO_MAXIMIZE: '1', ELECTRON_RENDERER_URL: '' },
+    env: { ...process.env, POS_DATA_DIR: dataDir, POS_BACKUP_DIR: backupDir, POS_NO_MAXIMIZE: '1', ELECTRON_RENDERER_URL: '' },
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
@@ -114,11 +115,13 @@ export async function crearPrimerAdmin(page: Page, name: string, password: strin
 export async function intentarEntrar(page: Page, name: string, password: string): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
   const hola = page.getByText(`Hola, ${name}. Escribe tu contraseña.`);
+  const nombre = page.getByRole('button', { name: new RegExp(`^${name}\\b`) });
+  const cambiar = page.getByRole('button', { name: 'Cambiar de usuario' });
+  // La lista tarda un momento, y con un solo usuario la caja lo elige sola: se espera a ver cuál de los casos es.
+  await expect(hola.or(nombre).or(cambiar).first()).toBeVisible();
   if (!(await hola.isVisible())) {
-    if (await page.getByRole('button', { name: 'Cambiar de usuario' }).isVisible()) {
-      await page.getByRole('button', { name: 'Cambiar de usuario' }).click();
-    }
-    await page.getByRole('button', { name: new RegExp(`^${name}\\b`) }).click();
+    if (await cambiar.isVisible()) await cambiar.click();
+    await nombre.click();
   }
   await expect(hola).toBeVisible();
   await page.getByLabel('Contraseña').fill(password);
@@ -137,7 +140,7 @@ export async function entrar(page: Page, name: string, password: string): Promis
   await esperarVenta(page, name);
 }
 
-/** Una pantalla de Ajustes: «Usuarios», «Impresora y diagnóstico». */
+/** Una pantalla de Ajustes: «Usuarios», «Impresora y diagnóstico» o «Respaldos». */
 export async function abrirAjustes(page: Page, pantalla: string): Promise<void> {
   await page.getByRole('button', { name: 'Ajustes' }).click();
   await page.getByRole('button', { name: pantalla }).click();
@@ -145,6 +148,6 @@ export async function abrirAjustes(page: Page, pantalla: string): Promise<void> 
 
 export async function salir(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^Usuario: / }).click();
-  await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
+  await page.getByRole('menuitem', { name: 'Cambiar usuario' }).click();
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
 }

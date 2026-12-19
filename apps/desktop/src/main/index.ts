@@ -9,6 +9,7 @@ import { showMessage } from './dialogs';
 import { createFakePrinter } from './devices/fake-printer';
 import { createWindowsDriver } from './devices/raw-print';
 import { createAudit } from './services/audit';
+import { BackupService } from './services/backup';
 import { createServices, type Emit } from './services';
 import { PrintingService } from './services/printing';
 import { SaleService } from './services/sale';
@@ -50,6 +51,7 @@ if (!app.requestSingleInstanceLock()) {
   // Referencia viva a la base mientras la app corre. Los servicios la reciben de aquí.
   let database: OpenedDatabase | null = null;
   let printing: PrintingService | null = null;
+  let backup: BackupService | null = null;
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -61,6 +63,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('will-quit', () => {
     printing?.stop();
+    backup?.stop();
     database?.sqlite.close();
     database = null;
   });
@@ -118,7 +121,19 @@ if (!app.requestSingleInstanceLock()) {
 
     const sale = new SaleService({ orders: services.orders, printer: printing, log });
 
-    registerIpc(buildHandlers(flags, services, () => mainWindow, printing, sale), {
+    backup = new BackupService({
+      sqlite: database.sqlite,
+      db: database.db,
+      session: services.auth,
+      audit,
+      log,
+      emit: (status) => emit('backup.changed', status),
+      dir: paths.backups,
+      defaultFolder: paths.externalBackups,
+      dataDir: paths.data,
+    });
+
+    registerIpc(buildHandlers(flags, services, () => mainWindow, printing, sale, backup), {
       log,
       isPackaged: app.isPackaged,
       isTrustedSender: (event) =>
@@ -150,6 +165,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     mainWindow.on('closed', () => { mainWindow = null; });
     printing.start();
+    backup.scheduleDaily();
   }).catch((err: unknown) => {
     log.error('[app] no se pudo iniciar', err);
     dialog.showErrorBox(

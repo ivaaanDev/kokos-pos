@@ -231,6 +231,7 @@ test('el pedido en curso sigue al ir al Menú y al cambiar de usuario; sin coman
 
 test('cada quien cambia su contraseña desde su menú', async () => {
   await page.getByRole('button', { name: `Usuario: ${BETO.name}` }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Cambiar usuario', 'Cambiar contraseña']);
   await page.getByRole('menuitem', { name: 'Cambiar contraseña' }).click();
   await page.getByLabel('Contraseña actual').fill(BETO.password);
   await page.getByLabel('Contraseña nueva', { exact: true }).fill('otra-clave-beto');

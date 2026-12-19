@@ -11,7 +11,11 @@ export type SettingKey =
   /** Sucursal de esta caja: id de una fila de `branches`. Sin ella, main solo atiende la configuración inicial. */
   | 'branch_id'
   /** La impresora de esta caja, con el nombre que le da Windows. */
-  | 'printer_name';
+  | 'printer_name'
+  /** Carpeta de respaldos elegida. Sin ella se usa la de por omisión. */
+  | 'backup_secondary_dir'
+  /** El último respaldo hecho, en JSON (backup.ts). */
+  | 'backup_last';
 
 export const getSetting = (db: Db | Tx, key: SettingKey): string | null =>
   db.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).get()?.value ?? null;
@@ -20,4 +24,8 @@ export function setSetting(db: Db | Tx, key: SettingKey, value: string, updatedA
   db.insert(settings).values({ key, value, updatedAt })
     .onConflictDoUpdate({ target: settings.key, set: { value, updatedAt } })
     .run();
+}
+
+export function deleteSetting(db: Db | Tx, key: SettingKey): void {
+  db.delete(settings).where(eq(settings.key, key)).run();
 }

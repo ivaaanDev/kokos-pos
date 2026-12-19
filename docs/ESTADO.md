@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): impresora real con vigilancia de la cola y cancelar impresión (C2) (#13).
+**Último commit en develop:** feat(desktop): respaldos diarios y a mano con carpeta externa (E5) (#14).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** ninguna. La E1a está hecha (rama `feat/e1-venta`), sin mezclar hasta el OK de Ivan. La E5 (`feat/e5-respaldos`) se mezcla antes.
+**Tarea en curso:** ninguna. La E1a está hecha (rama `feat/e1-venta`, PR a `develop`), sin mezclar hasta el OK de Ivan.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -97,20 +97,31 @@
   - **Para probar en Fedora:** `POS_FAKE_PRINTER=Simulada POS_DATA_DIR=/tmp/kokos npm run dev`; con `atorada` en `/tmp/kokos/impresora-simulada.txt`, el trabajo se queda, como con la impresora apagada.
   - **Pruebas:** unitarias de cada parte y e2e `impresion.spec.ts`. La cola real de Windows (atorar, cancelar sin tocar lo ajeno, salir) solo corre en el CI.
 
+- **E5 · Respaldos**. Desde Mostrador F2, adaptado:
+  - **`BackupService`** (`services/backup.ts`): `.backup()` a un `.tmp`, `integrity_check`, renombrado y copia externa. Un solo archivo, 30 por carpeta, sin tocar otros. Si OneDrive o el antivirus tienen el archivo, reintenta 3 veces.
+  - **Cuándo:** uno por día de negocio (al abrir y cada 30 minutos revisa si falta) y a mano. Uno a mano cuenta como el del día: si ya hay uno de hoy, al reabrir no sale el automático, aunque haya ventas después. Sin sucursal no hay automático.
+  - **Dónde:** `<datos>\respaldos` y, afuera, la carpeta elegida o `Documentos\KokosPOS\Respaldos`. Si la elegida no está, usa la de por omisión con aviso y no la recrea.
+  - **Permiso `config.admin`:** canales `backup.status`, `backup.now`, `backup.pickFolder` y `backup.useDefaultFolder`, pantalla Respaldos y evento `backup.changed` (no se manda a otra sesión: trae rutas).
+  - **Bitácora:** `respaldo.manual` y `respaldo.carpeta`, sin rutas. El log tampoco las lleva en lo de respaldos.
+  - **Linux:** `datos/`, `respaldos/` y la carpeta de por omisión en 0700; la base y los respaldos en 0600 (`private-files.ts`).
+  - **Tema oscuro:** la caja ya carga `@pos/ui/styles.css` con `data-theme="dark"`.
+  - **Medido en Fedora:** `integrity_check` detiene main ~0.1 s con 5,000 pedidos (24 MB) y ~0.5 s con 20,000 (96 MB).
+  - **Restaurar, a mano** (probado en Fedora, 19 dic 2026; falta en Windows)**:** cerrar la app; en `%APPDATA%\KokosPOS\datos`, apartar `caja.db`, `caja.db-wal` y `caja.db-shm`; copiar ahí el respaldo con el nombre `caja.db`; abrir. La hora en el nombre del archivo es UTC: 6 horas más que la de la pizzería. Lo hecho después de ese respaldo se pierde, también en la bitácora.
+  - **Pruebas:** unitarias de la regla, el servicio, los canales, los permisos de Linux y las variables de prueba; e2e `respaldos.spec.ts`.
+
 - **E1a · Venta y guardar** (rama `feat/e1-venta`). Sin migración. «Cobrar» sale deshabilitado hasta la E1b:
-  - **Marco** (`Marco.tsx`): barra lateral (Venta, Menú y Ajustes, según permisos), menú de usuario, barra de estado y avisos. Reemplaza a Inicio y a `EstadoImpresora`. Usuarios y Diagnóstico se abren desde Ajustes.
+  - **Marco** (`Marco.tsx`): barra lateral (Venta, Menú y Ajustes, según permisos), menú de usuario, barra de estado y avisos. Reemplaza a Inicio y a `EstadoImpresora`. Usuarios, Diagnóstico y Respaldos se abren desde Ajustes, cada uno con su permiso.
   - **Venta** (`venta/`): `draft.ts` (el pedido en curso, funciones puras), `useSale`, `Venta`, `ProductoDialog` y `DatosDialog`.
   - **Canales:** `orders.save` (`comanda.crear`), `sale.get` y `sale.keep` (con sesión). Topes en `ORDER_LIMITS` (`@pos/core`), los mismos en el contrato y en la pantalla.
   - **`SaleService`** (`services/sale.ts`): guarda e imprime, y tiene el pedido en curso en memoria. Un reintento no vuelve a imprimir.
   - **`OrderService.create`** devuelve `{ order, isNew, missingDepositCents }`. El mismo UUID con otro contenido da `CONFLICTO`. Un encargo bajo el mínimo escribe `anticipo.menosDelMinimo`.
   - **`@pos/ui`:** `SearchField`, `OrderInfo`, `OptionGroup`, `Sidebar`, `UserMenu`, los íconos de las pantallas y el logo (SVG de Figma).
-  - **Pantallas viejas:** siguen en HTML simple, ahora en oscuro.
+  - **Pantallas viejas:** siguen en HTML simple, con los botones y la pestaña elegida en los colores de `@pos/ui`. Su texto queda en 16 px, el tamaño de cuerpo aprobado en DISENO.
   - **Licencia de Inter** en `resources/licencias/Inter.txt`; el CI revisa que esté.
   - **Pruebas:** unitarias de cada parte y e2e `venta.spec.ts`. `ventana-caida.spec.ts` revisa también que el pedido a medias vuelva.
 
 ## Siguiente
 
-- Mezclar la E5 a `develop`, traerla a esta rama y pasar Respaldos a Ajustes (solo `config.admin`), con su e2e por Ajustes.
 - E1b (cobro y papeles), en `feat/e1b-cobro`. Decidido con Ivan:
   - El cajón espera 14 s, no 12: quien cobró sigue enfrente y así se cierra el hueco del ADR-015. Se actualizan el ADR, REGLAS y TRAMPAS.
   - Un reinicio con un trabajo atorado no convierte la cocina en «nunca salió»: ver la fila E1b de PLAN.
@@ -126,13 +137,15 @@
 
 **Técnicos:**
 - **Caja, próxima visita:** lo que faltó de la C2: cerrar y abrir la app con un trabajo atorado, escribir mientras sale el aviso y dejar la app abierta 5 minutos.
+- **Caja, próxima visita (E5):** revisar si Documentos está en OneDrive (existe `C:\Users\Ivan\OneDrive`). Elegir una USB, escribir de inmediato al cerrar el diálogo, respaldar, desconectarla y respaldar otra vez. Medir `integrity_check` ahí: el log dice «revisado en N ms».
+- **E3:** llamar `backup.afterCorte()` justo después de confirmar la transacción del corte, sin esperarla. Mientras tanto, lo vendido hoy se respalda hasta mañana, salvo que se haga uno a mano. Cambiar también el texto de la pantalla Respaldos.
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
 - **E1b:** «Mandar a cocina» (nunca salió) y «Reimprimir cocina» (ya salió, con «REIMPRESIÓN»). Los botones van en la E2 y la E4.
 - **E1b:** el mínimo de anticipo como ajuste; hoy es fijo, $100 (`MIN_DEPOSIT_CENTS`).
 - **E2:** «Mandar a cocina» en un encargo a domicilio saca la orden y el ticket «POR COBRAR» juntos.
 - **E2:** editar, cobrar el saldo después, entregar, cancelar y reembolsar (la base ya lo admite, nadie lo escribe); columna de «Mandar a cocina»; papeles «AGREGADO» y «QUITADO» en `buildReceipt`.
 - **E3:** ligar cada pago a su corte.
-- **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código.
+- **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código. En la caja, quitar «Cerrar sesión» del menú de usuario.
 - **Caja, próxima visita:** revisar los 24 emoji con Segoe UI Emoji.
 - **Pantallas viejas** (Sucursal, Configuración, Entrar, Menú, Usuarios y Diagnóstico): rediseñarlas con `@pos/ui`.
 - **E1b en adelante:** los demás componentes de Figma (mensaje en línea, pago agregado, comanda del monitor, conexión y opción de emoji) llegan con su pantalla.

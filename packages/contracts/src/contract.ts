@@ -147,6 +147,20 @@ export interface PrinterStatus {
   readonly notices: readonly PrinterNotice[];
 }
 
+/** `corte`: al cerrar el corte (E3). */
+export type BackupReason = 'manual' | 'auto' | 'corte';
+
+export interface BackupStatus {
+  /** Último respaldo hecho, o null si nunca hubo. */
+  readonly last: { readonly createdAt: string; readonly bytes: number; readonly reason: BackupReason } | null;
+  /** Donde caería un respaldo ahora: la carpeta elegida si está disponible; si no, la de por omisión. */
+  readonly folder: string;
+  /** La carpeta elegida, aunque no esté disponible. null: se usa la de por omisión. */
+  readonly customFolder: string | null;
+  /** Lo que hay que saber ahora (la carpeta elegida no está, el último intento falló), o null. */
+  readonly warning: string | null;
+}
+
 export interface CategoryView {
   readonly id: string;
   readonly name: string;
@@ -302,6 +316,13 @@ export const contract = {
   /** La impresora de esta caja. main revisa que esté instalada. */
   'printer.select': channel<PrinterStatus>()(z.object({ printer: z.string().min(1).max(260) })),
 
+  // Respaldos: todo pide `config.admin`.
+  'backup.status': channel<BackupStatus>()(Empty),
+  'backup.now': channel<BackupStatus>()(Empty),
+  /** La carpeta la elige la persona en un diálogo nativo de main: la ventana nunca manda una ruta. Si cancela, nada cambia. */
+  'backup.pickFolder': channel<BackupStatus>()(Empty),
+  'backup.useDefaultFolder': channel<BackupStatus>()(Empty),
+
   /** Diagnóstico: diálogo nativo para probar que el foco vuelve a la ventana. También en la app instalada. */
   'diag.nativeDialog': channel<{ response: number }>()(Empty),
   /** Diagnóstico: tira el proceso de la ventana. Solo en desarrollo. */
@@ -325,6 +346,8 @@ export interface EventPayloads {
   'session.changed': CurrentOperator | null;
   /** Cambió el estado de la impresora o sus avisos. */
   'printer.changed': PrinterStatus;
+  /** Cambió el último respaldo o su carpeta. Trae rutas: main solo lo manda si la sesión tiene `config.admin`. */
+  'backup.changed': BackupStatus;
 }
 
 export type EventPayload<E extends EventName> = EventPayloads[E];

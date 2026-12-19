@@ -4,8 +4,9 @@
 
 import { app, type BrowserWindow } from 'electron';
 import type { HandlerMap } from './ipc';
-import { showMessage } from './dialogs';
+import { showMessage, showOpenFolder } from './dialogs';
 import type { AppServices } from './services';
+import type { BackupService } from './services/backup';
 import type { PrintingService } from './services/printing';
 import type { SaleService } from './services/sale';
 
@@ -15,7 +16,7 @@ export interface AppFlags {
 }
 
 export function buildHandlers(
-  flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printing: PrintingService, sale: SaleService,
+  flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printing: PrintingService, sale: SaleService, backup: BackupService,
 ): HandlerMap {
   return {
     'app.info': {
@@ -64,6 +65,17 @@ export function buildHandlers(
     'printer.dismissNotice': { run: () => printing.dismissNotice() },
     'printer.list': { permission: 'config.admin', run: () => printing.list() },
     'printer.select': { permission: 'config.admin', run: ({ printer }) => printing.select(printer) },
+
+    'backup.status': { permission: 'config.admin', run: () => backup.status() },
+    'backup.now': { permission: 'config.admin', run: () => backup.manual() },
+    'backup.pickFolder': {
+      permission: 'config.admin',
+      run: async () => {
+        const folder = await showOpenFolder(getWindow(), 'Elegir la carpeta de respaldos');
+        return folder === null ? backup.status() : backup.setFolder(folder);
+      },
+    },
+    'backup.useDefaultFolder': { permission: 'config.admin', run: () => backup.useDefaultFolder() },
 
     // También en la app instalada: la prueba del foco solo tiene sentido en Windows, con el .exe.
     'diag.nativeDialog': {

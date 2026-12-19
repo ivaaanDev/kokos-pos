@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME, can, formatDate, formatTime } from '@pos/core';
 import type { AppInfo, CurrentOperator, PrinterStatus } from '@pos/contracts';
 import {
-  BookOpen, KeyRound, LogOut, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
+  BookOpen, KeyRound, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
 } from '@pos/ui';
 import logoUrl from '@pos/ui/logo.svg';
 import { call, errorMessage, onEvent } from './lib/ipc';
@@ -13,11 +13,12 @@ import { Ajustes } from './screens/Ajustes';
 import { CambiarContrasena } from './screens/CambiarContrasena';
 import { Diagnostico } from './screens/Diagnostico';
 import { Menu } from './screens/Menu';
+import { Respaldos } from './screens/Respaldos';
 import { Usuarios } from './screens/Usuarios';
 import { useSale } from './venta/useSale';
 import { Venta } from './venta/Venta';
 
-type View = 'venta' | 'menu' | 'ajustes' | 'usuarios' | 'diagnostico' | 'contrasena';
+type View = 'venta' | 'menu' | 'ajustes' | 'usuarios' | 'diagnostico' | 'respaldos' | 'contrasena';
 
 /** Ids de los avisos que no son de `useNotices`, que cuenta desde 1. */
 const STUCK = -1;
@@ -100,6 +101,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   if (view === 'menu' && canMenu) screen = <Menu onBack={() => setView('venta')} />;
   else if (view === 'usuarios' && canUsers) screen = <Usuarios operator={operator} onBack={() => setView('ajustes')} />;
   else if (view === 'diagnostico' && canConfig) screen = <Diagnostico canCrash={info !== null && !info.isPackaged} />;
+  else if (view === 'respaldos' && canConfig) screen = <Respaldos onBack={() => setView('ajustes')} show={show} />;
   else if (view === 'contrasena') {
     screen = <CambiarContrasena operator={operator} onBack={() => setView('venta')} onDone={() => { setView('venta'); show({ kind: 'success', text: 'Contraseña cambiada.' }); }} />;
   } else if (view === 'ajustes' && (canUsers || canConfig)) {
@@ -114,13 +116,12 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
         footer={<UserMenu name={operator.name} items={[
           { id: 'usuario', label: 'Cambiar usuario', icon: Users, onPress: logout },
           { id: 'contrasena', label: 'Cambiar contraseña', icon: KeyRound, onPress: () => setView('contrasena') },
-          { id: 'salir', label: 'Cerrar sesión', icon: LogOut, onPress: logout },
         ]} />}
       >
         <NavTab icon={ShoppingBag} isActive={screen === null} onPress={() => setView('venta')}>Venta</NavTab>
         {canMenu ? <NavTab icon={BookOpen} isActive={view === 'menu'} onPress={() => setView('menu')}>Menú</NavTab> : null}
         {canUsers || canConfig
-          ? <NavTab icon={Settings} isActive={view === 'ajustes' || view === 'usuarios' || view === 'diagnostico'} onPress={() => setView('ajustes')}>Ajustes</NavTab>
+          ? <NavTab icon={Settings} isActive={view === 'ajustes' || view === 'usuarios' || view === 'diagnostico' || view === 'respaldos'} onPress={() => setView('ajustes')}>Ajustes</NavTab>
           : null}
       </Sidebar>
       <main className={screen ? 'marco__screen' : 'marco__sale'}>{screen ?? <Venta operator={operator} sale={sale} />}</main>
