@@ -1,0 +1,200 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Utensils } from 'lucide-react';
+import { useState } from 'react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import {
+  Button, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, ModifierTile, NavTab, OrderLine, OrderRow, PaymentMethod, ProductTile,
+  Quantity, StatusBar, StatusLabel, TextField,
+} from '../index';
+
+afterEach(cleanup);
+
+describe('Button', () => {
+  test('al cobrar, el segundo toque no hace nada', () => {
+    const onCharge = vi.fn();
+    function Charge() {
+      const [isCharging, setCharging] = useState(false);
+      return (
+        <Button variant="primary" pendingLabel={isCharging ? 'Cobrando…' : undefined} onPress={() => { setCharging(true); onCharge(); }}>
+          Cobrar $410.00
+        </Button>
+      );
+    }
+    render(<Charge />);
+    const button = screen.getByRole('button', { name: 'Cobrar $410.00' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(onCharge).toHaveBeenCalledTimes(1);
+    expect(button.textContent).toBe('Cobrando…');
+  });
+
+  test('deshabilitado no responde', () => {
+    const onPress = vi.fn();
+    render(<Button isDisabled onPress={onPress}>Guardar</Button>);
+    fireEvent.click(screen.getByRole('button'));
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('TextField', () => {
+  test('la etiqueta nombra el campo y la pista lo describe', () => {
+    render(<TextField label="Nombre de la sucursal" hint="Como la conoce la gente." />);
+    const input = screen.getByRole('textbox', { name: 'Nombre de la sucursal' });
+    expect(document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Como la conoce la gente.');
+  });
+
+  test('el error ocupa el lugar de la pista y marca el campo', () => {
+    render(<TextField label="Nombre" hint="Como la conoce la gente." error="Usa de 2 a 40 caracteres." />);
+    const input = screen.getByRole('textbox');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.queryByText('Como la conoce la gente.')).toBeNull();
+    const described = (input.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+    expect(described).toContain('Usa de 2 a 40 caracteres.');
+  });
+});
+
+test('Checkbox: tocar la etiqueta la marca', () => {
+  const onChange = vi.fn();
+  render(<Checkbox onChange={onChange}>Imprimir ticket</Checkbox>);
+  const label = screen.getByText('Imprimir ticket');
+  // React Aria distingue un toque real de un clic sin puntero: hay que mandar el puntero completo.
+  const pointer = { pointerType: 'touch', pointerId: 1, button: 0, detail: 1, width: 20, height: 20, pressure: 0.5 };
+  fireEvent.pointerDown(label, pointer);
+  fireEvent.pointerUp(label, pointer);
+  fireEvent.click(label, pointer);
+  expect(onChange).toHaveBeenCalledWith(true);
+});
+
+test('ProductTile: foto propia o emoji, y todo el mosaico se toca', () => {
+  const onPress = vi.fn();
+  const { container, rerender } = render(<ProductTile name="Pizza Grande" price="$220.00" emoji="🍕" onPress={onPress} />);
+  expect(container.querySelector('img')).toBeNull();
+  fireEvent.click(screen.getByText('$220.00'));
+  expect(onPress).toHaveBeenCalledTimes(1);
+  rerender(<ProductTile name="Pizza Grande" price="$220.00" emoji="🍕" photoUrl="foto.webp" />);
+  expect(container.querySelector('img')?.getAttribute('src')).toBe('foto.webp');
+  expect(screen.queryByText('🍕')).toBeNull();
+});
+
+test('ModifierTile: avisa si está elegido y deshabilitado no cambia', () => {
+  const onChange = vi.fn();
+  const { rerender } = render(<ModifierTile name="Hawaiana" detail="Gratis" isSelected onChange={onChange} />);
+  const tile = screen.getByRole('button');
+  expect(tile.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(tile);
+  expect(onChange).toHaveBeenCalledWith(false);
+  rerender(<ModifierTile name="Champiñones" detail="No disponible" isSelected={false} isDisabled onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button'));
+  expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+test('PaymentMethod: uno a la vez', () => {
+  const onChange = vi.fn();
+  render(<PaymentMethod value="cash" onChange={onChange} />);
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Efectivo' }).checked).toBe(true);
+  fireEvent.click(screen.getByRole('radio', { name: 'Transferencia' }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('transfer');
+});
+
+test('ChipGroup: siempre hay uno elegido', () => {
+  const onChange = vi.fn();
+  render(<ChipGroup label="Categorías" value="todas" onChange={onChange}><Chip id="todas">Todas</Chip><Chip id="pizzas" emoji="🍕">Pizzas</Chip></ChipGroup>);
+  expect(screen.getByRole('radio', { name: 'Todas' }).getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(screen.getByRole('radio', { name: 'Pizzas' }));
+  expect(onChange).toHaveBeenLastCalledWith('pizzas');
+  onChange.mockClear();
+  fireEvent.click(screen.getByRole('radio', { name: 'Todas' }));
+  expect(onChange).not.toHaveBeenCalledWith('pizzas');
+});
+
+test('Quantity: suma, resta y respeta el mínimo', () => {
+  const onChange = vi.fn();
+  const { rerender } = render(<Quantity value={2} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar uno' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar uno' }));
+  expect(onChange.mock.calls).toEqual([[3], [1]]);
+  rerender(<Quantity value={1} onChange={onChange} />);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Quitar uno' }).disabled).toBe(true);
+  rerender(<Quantity value={1} min={0} onChange={onChange} />);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Quitar uno' }).disabled).toBe(false);
+});
+
+describe('Dialog', () => {
+  function Host() {
+    const [isOpen, setOpen] = useState(false);
+    return (
+      <>
+        <Button onPress={() => setOpen(true)}>Abrir</Button>
+        <Dialog title="Cambiar cliente" isOpen={isOpen} onClose={() => setOpen(false)}><TextField label="Nombre" /></Dialog>
+      </>
+    );
+  }
+  const open = (): HTMLElement => {
+    render(<Host />);
+    const trigger = screen.getByRole('button', { name: 'Abrir' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    return trigger;
+  };
+
+  test('toma el foco al abrirse; Escape lo cierra y el foco regresa al botón', async () => {
+    const trigger = open();
+    const dialog = screen.getByRole('dialog', { name: 'Cambiar cliente' });
+    await vi.waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(document.activeElement ?? dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  test('la «×» lo cierra y tocar afuera no', () => {
+    open();
+    const scrim = document.querySelector('.k-scrim');
+    if (!scrim) throw new Error('No hay velo');
+    fireEvent.pointerDown(scrim);
+    fireEvent.pointerUp(scrim);
+    fireEvent.click(scrim);
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+test('StatusLabel: cada estado lleva texto e ícono, no solo color', () => {
+  const { container } = render(<><StatusLabel status="unpaid" /><StatusLabel status="partial" /><StatusLabel status="paid" /><StatusLabel status="delivered" /><StatusLabel status="cancelled" /></>);
+  expect([...container.children].map((el) => el.textContent)).toEqual(['Por cobrar', 'Con anticipo', 'Pagado', 'Entregado', 'Cancelado']);
+  expect(container.querySelectorAll('svg')).toHaveLength(5);
+});
+
+test('OrderLine: el renglón se toca completo; el envío va sin cantidad y sin lápiz', () => {
+  const onPress = vi.fn();
+  const { container } = render(<><OrderLine quantity={2} name="Pizza Grande" details={['Hawaiana']} amount="$500.00" onPress={onPress} /><OrderLine name="Envío" amount="$25.00" /></>);
+  fireEvent.click(screen.getByText('Hawaiana'));
+  expect(onPress).toHaveBeenCalledTimes(1);
+  const shipping = container.lastElementChild;
+  expect(shipping?.tagName).toBe('DIV');
+  expect(shipping?.textContent).toBe('Envío$25.00');
+  expect(shipping?.querySelector('svg')).toBeNull();
+});
+
+test('OrderRow y CatalogRow: elegido, «Mandar a cocina» y desactivado que sí se abre', () => {
+  const onPress = vi.fn();
+  render(
+    <>
+      <OrderRow icon={Utensils} name="Mesa 3" detail="Pedido 21" status="unpaid" amount="$385.00" amountLabel="Resta" isSelected needsKitchen />
+      <CatalogRow name="Pizza Grande" detail="Pizzas" isInactive onPress={onPress} />
+    </>,
+  );
+  const order = screen.getByRole('button', { name: /Mesa 3/ });
+  expect(order.getAttribute('aria-current')).toBe('true');
+  expect(order.textContent).toContain('Mandar a cocina');
+  fireEvent.click(screen.getByText('Desactivado'));
+  expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test('NavTab y StatusBar dicen en texto lo que muestran con color', () => {
+  const { rerender } = render(<NavTab icon={Utensils} isActive>Venta</NavTab>);
+  expect(screen.getByRole('button', { name: 'Venta' }).getAttribute('aria-current')).toBe('page');
+  rerender(<StatusBar branch="Centro" printer="disconnected" clock="2:35 p. m." />);
+  expect(screen.getByText('Impresora desconectada')).toBeTruthy();
+});

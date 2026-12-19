@@ -1,0 +1,8 @@
+/* Inter 4.1, archivo oficial sin cambios (github.com/rsms/inter, licencia OFL en LICENSE.txt). Nada se pide a internet. */
+@font-face {
+  font-family: 'Inter';
+  src: url('./InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}

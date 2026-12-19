@@ -5,10 +5,34 @@
   "description": "Design system de Koko's: tokens y componentes compartidos por la caja y el monitor.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
   },
+  "sideEffects": [
+    "**/*.css"
+  ],
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "tokens": "node scripts/build-tokens.mjs",
+    "gallery": "vite --config vite.gallery.config.ts"
+  },
+  "dependencies": {
+    "lucide-react": "1.94.0",
+    "react-aria-components": "1.23.0"
+  },
+  "peerDependencies": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "jsdom": "31.3.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "vite": "7.3.8"
   }
 }

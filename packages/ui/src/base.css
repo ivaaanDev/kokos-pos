@@ -1,0 +1,110 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/*
+  Inter cambia de forma según el tamaño; Figma usa siempre la de texto y sin esto las palabras salen hasta 9 % más
+  angostas. Va con !important porque `font` lo reinicia en cada regla.
+*/
+*,
+*::before,
+*::after {
+  font-optical-sizing: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--text-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- Texto ---- */
+
+.k-title,
+.k-section,
+.k-total {
+  margin: 0;
+}
+
+.k-title {
+  font: var(--text-title);
+  letter-spacing: var(--tracking-title);
+}
+
+.k-section {
+  font: var(--text-section);
+}
+
+.k-detail {
+  color: var(--color-text-muted);
+  font: var(--text-detail);
+}
+
+/* Total, resta y cambio: 40 px en la caja y 32 en el monitor. */
+.k-total {
+  font: var(--text-total-register);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-total-register);
+}
+
+.k-total--monitor {
+  font: var(--text-total-monitor);
+  letter-spacing: var(--tracking-total-monitor);
+}
+
+/* `font` reinicia las variantes: estas reglas van siempre después. */
+.k-num,
+.k-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.k-amount {
+  flex: none;
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* «2:35 p. m.» no se parte. */
+.k-nowrap {
+  white-space: nowrap;
+}
+
+.k-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.k-icon {
+  flex: none;
+}
+
+.k-emoji {
+  display: grid;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  font-family: var(--font-emoji);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.k-emoji--small {
+  width: var(--size-icon);
+  height: var(--size-icon);
+  font-size: 20px;
+}
