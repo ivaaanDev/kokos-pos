@@ -19,6 +19,8 @@ Requieren Node 24 y npm 11.
 | `npm run dev` | Abre la caja en desarrollo (datos en `~/.config/KokosPOS (desarrollo)`) |
 | `npm run build` | Construye la caja en `apps/desktop/out/` |
 | `npm run test:e2e` | Construye la caja y corre las e2e (Playwright). Siempre con este script: `npx playwright test` solo no reconstruye |
+| `npm run gallery -w @pos/ui` | Abre la galería de componentes en el navegador, para compararla con Figma |
+| `npm run tokens -w @pos/ui` | Regenera `tokens.css` después de cambiar `tokens.ts` |
 | `npm run db:generate -w @pos/desktop` | Genera una migración nueva a partir de `src/main/db/schema.ts` |
 | `npm run dist:win` | Instalador de Windows. Solo corre en Windows (lo arma el CI) |
 

@@ -27,7 +27,7 @@ Cada tarea termina cuando `npm run check` y las e2e pasan, el CI está en verde,
 | # | Tarea | Carril | Contrato |
 |---|---|---|---|
 | B1 | Dirección visual | Ivan | Parte de `docs/DISENO.md` (auditoría de la v2, reglas de interfaz y paleta propuesta). En Figma: pantalla de venta, comandas y encargos, cobro (pago mixto y anticipo), corte y monitor. Paleta, tipografía y tamaños táctiles |
-| B2 | Tokens y componentes | **Aislado** | `@pos/ui` con los tokens de Koko's (no los de Mostrador) y los componentes base sobre React Aria: botón, campo, diálogo, tabla, tarjeta de producto, avisos sin robar el foco |
+| B2 | Tokens y componentes | **Aislado** | `@pos/ui` con los tokens de Koko's (no los de Mostrador) y los componentes base sobre React Aria: botón, campo, diálogo, tarjeta de producto, avisos sin robar el foco. En lugar de una tabla, los renglones de comanda y de catálogo de Figma |
 
 ## C · Impresora (fase 4, riesgo #1)
 

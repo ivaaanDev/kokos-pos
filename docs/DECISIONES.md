@@ -229,3 +229,24 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - Que Windows acepte el trabajo no asegura que salga el papel: el código de salida 0 solo dice que entró a la cola. La C2 tiene que vigilar el trabajo en la cola (PLAN, fila C2).
 - Lo de la caja solo funciona en Windows. En Fedora, el método C se prueba con unitarias y en el CI de Windows con una impresora pausada.
 - Depende de que la PC deje correr PowerShell y `Add-Type`. En esta caja, Defender lo permitió.
+
+## ADR-016 · Dependencias de `@pos/ui`
+
+**Contexto.** La B2 crea los componentes. React Aria Components ya estaba en el stack (ADR-003); faltaban los íconos que pide `DISENO.md` y cómo probar componentes.
+
+**Decisión.** Versiones exactas. **Ninguna es nativa** ni corre código al instalarse.
+
+| Paquete | Versión | Para qué | ¿Llega a la caja? |
+|---|---|---|---|
+| `react-aria-components` | 1.23.0 | Componentes accesibles. Primera vez que se instala | Sí |
+| `lucide-react` | 1.94.0 | Íconos de interfaz (licencia ISC). Solo se empaqueta el que se usa | Sí |
+| `jsdom` | 31.3.0 | Página simulada para las pruebas de componentes en Vitest | No |
+| `@testing-library/react` | 16.3.3 | Montar componentes y buscarlos por su papel y su texto | No |
+
+**Inter no es dependencia:** va el archivo oficial 4.1 con su licencia OFL en `packages/ui/src/fonts/`.
+
+**Alternativas descartadas.**
+- Copiar los SVG de Figma: unos 46 archivos a mantener a mano.
+- Probar solo con Playwright: más lento, y hoy las e2e abren la caja, no la galería.
+
+**Consecuencias.** El ADR-011 aplica a las dos primeras: un aviso de seguridad en ellas se atiende de inmediato.
