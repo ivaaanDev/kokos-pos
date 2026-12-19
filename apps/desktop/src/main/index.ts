@@ -6,11 +6,11 @@ import { initLog, log } from './log';
 import { applyDataDir, resolvePaths } from './paths';
 import { createMainWindow } from './window';
 import { showMessage } from './dialogs';
-import { printHtml } from './devices/html-print';
-import { createPrintTest, fakePrinter } from './devices/print-test';
-import { printRaw } from './devices/raw-print';
+import { createFakePrinter } from './devices/fake-printer';
+import { createWindowsDriver } from './devices/raw-print';
 import { createAudit } from './services/audit';
 import { createServices, type Emit } from './services';
+import { PrintingService } from './services/printing';
 import { ensureDeviceId } from './services/station';
 
 const APP_TITLE = "Koko's POS";
@@ -48,6 +48,7 @@ if (!app.requestSingleInstanceLock()) {
   const flags: AppFlags = { recoveredFromCrash: false };
   // Referencia viva a la base mientras la app corre. Los servicios la reciben de aquí.
   let database: OpenedDatabase | null = null;
+  let printing: PrintingService | null = null;
 
   app.on('second-instance', () => {
     if (!mainWindow) return;
@@ -58,6 +59,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit());
 
   app.on('will-quit', () => {
+    printing?.stop();
     database?.sqlite.close();
     database = null;
   });
@@ -94,23 +96,26 @@ if (!app.requestSingleInstanceLock()) {
     const audit = createAudit(database.db, log);
     const services = createServices({ db: database.db, audit, emit });
 
-    const fake = fakePrinter(app.isPackaged, process.env);
-    const printTest = createPrintTest({
+    const fake = createFakePrinter(app.isPackaged, process.env);
+    printing = new PrintingService({
+      db: database.db,
+      session: services.auth,
+      audit,
       log,
-      listPrinters: async () => {
-        if (fake) return [fake];
-        const printers = await mainWindow?.webContents.getPrintersAsync() ?? [];
-        return printers.map(({ name, description }) => ({ name, description }));
-      },
-      printHtml: (printer, html) => printHtml(printer, html, mainWindow),
-      printRaw: (printer, bytes) => printRaw(printer, bytes, {
+      emit: (status) => emit('printer.changed', status),
+      driver: fake?.driver ?? createWindowsDriver({
         script: paths.rawPrintScript,
         tempDir: paths.printTemp,
         onCleanupError: (err) => log.warn('[impresión] no se pudo borrar el temporal', err),
       }),
+      listPrinters: async () => {
+        if (fake) return [fake.summary];
+        const printers = await mainWindow?.webContents.getPrintersAsync() ?? [];
+        return printers.map(({ name, description }) => ({ name, description }));
+      },
     });
 
-    registerIpc(buildHandlers(flags, services, () => mainWindow, printTest), {
+    registerIpc(buildHandlers(flags, services, () => mainWindow, printing), {
       log,
       isPackaged: app.isPackaged,
       isTrustedSender: (event) =>
@@ -141,6 +146,7 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     mainWindow.on('closed', () => { mainWindow = null; });
+    printing.start();
   }).catch((err: unknown) => {
     log.error('[app] no se pudo iniciar', err);
     dialog.showErrorBox(

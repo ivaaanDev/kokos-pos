@@ -1,8 +1,9 @@
-// Prueba de impresora de Diagnóstico (C1), con una impresora que no existe: aquí solo se revisa que un fallo avise con
-// showMessage, no cierre la app y deje el teclado en su lugar. Lo que sale en papel se mide a mano (docs/C1-VISITA.md).
+// La impresora de la caja (C2), con una que no existe: elegirla, imprimir, que se atore, cancelar y que se componga sola.
+// Se maneja con un archivo de la carpeta de datos (devices/fake-printer.ts). La cola de Windows real se prueba en
+// raw-print.test.ts (CI) y el papel, a mano (docs/C2-VISITA.md).
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crearPrimerAdmin, entrar, invoke, launch } from './helpers';
@@ -16,24 +17,20 @@ let page: Page;
 
 test.describe.configure({ mode: 'serial' });
 
+const impresora = (estado: 'lista' | 'atorada') => writeFileSync(join(dataDir, 'impresora-simulada.txt'), estado);
+const abrirDiagnostico = async () => {
+  await page.keyboard.press('Control+Shift+D');
+  await expect(page.getByRole('heading', { name: 'Impresora de esta caja' })).toBeVisible();
+};
+const ejemplo = () => page.getByRole('button', { name: 'Imprimir pedido de ejemplo' }).click();
+const atorada = () => page.getByText('La impresora no respondió', { exact: true });
+
 test.beforeAll(async () => {
   dataDir = mkdtempSync(join(tmpdir(), 'pos-e2e-'));
   process.env['POS_FAKE_PRINTER'] = FAKE;
   ({ app, page } = await launch(dataDir));
-  // El diálogo nativo no se maneja con Playwright: se guarda lo que iba a decir.
-  await app.evaluate(({ dialog }) => {
-    const avisos: string[] = [];
-    (globalThis as unknown as { avisos: string[] }).avisos = avisos;
-    // eslint-disable-next-line no-restricted-properties -- se suplanta para la prueba, no se llama
-    dialog.showMessageBox = ((...args: unknown[]) => {
-      avisos.push((args.at(-1) as { detail: string }).detail);
-      return Promise.resolve({ response: 0, checkboxChecked: false });
-    }) as typeof dialog.showMessageBox;
-  });
   await crearPrimerAdmin(page, ADMIN.name, ADMIN.password);
   await entrar(page, ADMIN.name, ADMIN.password);
-  await page.keyboard.press('Control+Shift+D');
-  await expect(page.getByRole('heading', { name: 'Prueba de impresora' })).toBeVisible();
 });
 
 test.afterAll(async () => {
@@ -42,33 +39,61 @@ test.afterAll(async () => {
   rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-const avisos = () => app.evaluate(() => (globalThis as unknown as { avisos: string[] }).avisos);
+test('se elige en Diagnóstico y el estado cambia en Inicio', async () => {
+  await expect(page.getByText('Impresora sin elegir')).toBeVisible();
+  await abrirDiagnostico();
+  await expect(page.getByRole('radio', { name: FAKE })).toBeChecked(); // la única: ya viene marcada
+  await expect(page.getByRole('button', { name: 'Imprimir pedido de ejemplo' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Guardar impresora' }).click();
+  await expect(page.getByText('Impresora conectada')).toBeVisible();
+  expect(await invoke(page, 'printer.select', { printer: 'Otra' })).toMatchObject({ ok: false, error: { code: 'NO_ENCONTRADO' } });
+});
 
-for (const [index, method] of ['A (driver)', 'C (RAW)'].entries()) {
-  test(`método ${method}: el fallo avisa, la app sigue y el campo acepta texto`, async () => {
-    await expect(page.getByRole('radio', { name: FAKE })).toBeChecked(); // la única: ya viene elegida
-    await page.getByRole('button', { name: `Probar método ${method}` }).click();
-    await expect(page.getByText(new RegExp(`^Método ${method[0]}: falló en`))).toBeVisible({ timeout: 45_000 });
+test('el pedido de ejemplo se imprime y no se guarda', async () => {
+  await ejemplo();
+  await expect(page.getByText(/^Windows lo entregó a la impresora\./)).toBeVisible();
+  await expect(atorada()).toHaveCount(0);
+});
 
-    const shown = await avisos();
-    expect(shown).toHaveLength(index + 1);
-    expect(shown.at(-1)).toBeTruthy();
+test('atorada: avisa sin quitar el foco, y cancelar dice qué no salió', async () => {
+  impresora('atorada');
+  const field = page.getByLabel('Escribe aquí al cerrar el diálogo');
+  await field.focus();
+  // Desde main, como lo hará una venta: nadie toca un botón.
+  const sent = invoke(page, 'diag.printSample');
+  await page.keyboard.type('sigo ');
+  await expect(atorada()).toBeVisible();
+  await page.keyboard.type('escribiendo');
+  await expect(field).toHaveValue('sigo escribiendo');
+  await expect(field).toBeFocused();
+  expect(await sent).toMatchObject({ ok: true, data: { result: 'stuck' } });
+  await expect(page.getByText('Impresora desconectada · Apagada o desconectada')).toBeVisible();
 
-    const field = page.getByLabel('Escribe aquí al cerrar el diálogo');
-    await field.click();
-    await page.keyboard.type('sigue viva');
-    await expect(field).toHaveValue('sigue viva');
-    await field.fill('');
-    // No queda la ventana oculta ni el archivo temporal.
-    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
-    expect(existsSync(join(dataDir, 'impresion'))).toBe(false);
-  });
-}
+  await ejemplo(); // este espera en la caja
+  await expect(page.getByText(/En espera: Prueba 3 \(ticket y cocina\)\./)).toBeVisible();
 
-test('main rechaza una impresora que no está instalada, y cada intento quedó en el log', async () => {
-  expect(await invoke(page, 'diag.printTest', { method: 'raw', printer: 'Otra' })).toMatchObject({ ok: false, error: { code: 'NO_ENCONTRADO' } });
+  await page.getByRole('button', { name: 'Cancelar impresión' }).click();
+  await expect(page.getByText('Se canceló. No salió: Prueba 2 (ticket y cocina), Prueba 3 (ticket y cocina).')).toBeVisible();
+  await expect(atorada()).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cerrar aviso' }).click();
+  await expect(page.getByText(/^Se canceló\. No salió/)).toHaveCount(0);
+});
+
+test('si se compone sola, el aviso se quita sin tocar nada', async () => {
+  await ejemplo();
+  await expect(atorada()).toBeVisible();
+  impresora('lista');
+  await expect(atorada()).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.getByText('Impresora conectada')).toBeVisible();
+});
+
+test('la elección sigue al reabrir, y cada intento quedó en el log', async () => {
+  await app.close();
+  ({ app, page } = await launch(dataDir));
+  await entrar(page, ADMIN.name, ADMIN.password);
+  await expect(page.getByText('Impresora conectada')).toBeVisible();
   const log = readFileSync(join(dataDir, 'logs', 'main.log'), 'utf8');
-  expect(log).toMatch(/\[impresión\] método=driver impresora=.+ ms=\d+ resultado=falló/);
-  expect(log).toMatch(/\[impresión\] método=raw impresora=.+ ms=\d+ resultado=falló/);
-  expect(log).toContain('impresora="Otra"');
+  expect(log).toMatch(/\[impresión\] Prueba 1 \(ticket y cocina\) resultado=printed/);
+  expect(log).toMatch(/\[impresión\] Prueba 2 \(ticket y cocina\) resultado=stuck/);
+  expect(log).toMatch(/\[impresión\] cancelar: Prueba 2 .+ resultado=borrados 1/);
 });

@@ -24,9 +24,6 @@ export const LoginPassword = z.string().min(1, 'Escribe tu contraseña.').max(12
 export const UserName = z.string().trim().min(2, 'El nombre es de 2 a 40 letras.').max(40, 'El nombre es de 2 a 40 letras.');
 export const BranchName = z.string().trim().min(2, 'El nombre de la sucursal es de 2 a 40 caracteres.').max(40, 'El nombre de la sucursal es de 2 a 40 caracteres.');
 const RoleSchema = z.enum(ROLES);
-/** Prueba de impresión (C1). `driver`: HTML por el driver de Windows. `raw`: bytes ESC/POS directos a la cola. */
-export const PRINT_METHODS = ['driver', 'raw'] as const;
-export type PrintMethod = (typeof PRINT_METHODS)[number];
 /** Main revisa cada clave contra el catálogo de @pos/core y rechaza las que no se le pueden dar a un personal. */
 export const PermissionList = z.array(z.string().max(64)).max(64);
 
@@ -88,17 +85,36 @@ export interface UserSummary extends OperatorSummary {
 }
 
 export interface PrinterSummary {
-  /** El nombre con el que Windows la conoce: es el que se manda a `diag.printTest`. */
+  /** El nombre con el que Windows la conoce: es el que se manda a `printer.select`. */
   readonly name: string;
   readonly description: string;
 }
 
-export interface PrintTestResult {
-  /** Windows aceptó el trabajo. No asegura que el papel haya salido. */
-  readonly ok: boolean;
-  /** Lo que tardó el envío. */
-  readonly ms: number;
+/** `printed` significa que salió de la cola de Windows: no asegura que el papel haya salido. */
+export type PrintResult = 'printed' | 'stuck' | 'failed' | 'cancelled' | 'unconfigured';
+
+export interface PrintOutcome {
+  readonly result: PrintResult;
   readonly message: string;
+}
+
+/** `checking`: todavía no se le pregunta a Windows. `ready`: prendida y conectada; no se sabe si tiene papel (ADR-015). */
+export type PrinterState = 'unconfigured' | 'checking' | 'ready' | 'disconnected';
+
+/** `stuck`: hay algo pendiente y se puede cancelar. `failed`: algo ya no va a salir solo; se cierra a mano. */
+export interface PrinterNotice {
+  readonly kind: 'stuck' | 'failed';
+  readonly title: string;
+  readonly detail: string;
+}
+
+export interface PrinterStatus {
+  /** La impresora elegida en esta caja. */
+  readonly printer: string | null;
+  readonly state: PrinterState;
+  /** El motivo, si Windows lo dice: «Apagada o desconectada». */
+  readonly detail: string | null;
+  readonly notices: readonly PrinterNotice[];
 }
 
 export interface CategoryView {
@@ -219,14 +235,24 @@ export const contract = {
   'catalog.saveZone': channel<DeliveryZoneView>()(z.object({ id: Id.optional(), name: CatalogName, costCents: Cents, chargeMode: ChargeMode })),
   'catalog.setActive': channel<null>()(z.object({ entity: z.enum(CATALOG_ENTITIES), id: Id, active: z.boolean() })),
 
+  /** Con sesión: cualquiera ve el estado de la impresora y puede cancelar lo que no salió. */
+  'printer.status': channel<PrinterStatus>()(Empty),
+  /** Borra de la cola de Windows lo atorado y descarta lo que espera. No toca trabajos de otros programas. */
+  'printer.cancelPending': channel<PrinterStatus>()(Empty),
+  'printer.dismissNotice': channel<PrinterStatus>()(Empty),
+  /** Impresoras instaladas en esta PC. */
+  'printer.list': channel<PrinterSummary[]>()(Empty),
+  /** La impresora de esta caja. main revisa que esté instalada. */
+  'printer.select': channel<PrinterStatus>()(z.object({ printer: z.string().min(1).max(260) })),
+
   /** Diagnóstico: diálogo nativo para probar que el foco vuelve a la ventana. También en la app instalada. */
   'diag.nativeDialog': channel<{ response: number }>()(Empty),
   /** Diagnóstico: tira el proceso de la ventana. Solo en desarrollo. */
   'diag.crashRenderer': channel<null>()(Empty),
-  /** Diagnóstico: impresoras instaladas en esta PC. */
-  'diag.printers': channel<PrinterSummary[]>()(Empty),
-  /** Diagnóstico: manda el ticket de prueba (lo arma main). Si falla, main ya lo avisó con un diálogo. */
-  'diag.printTest': channel<PrintTestResult>()(z.object({ method: z.enum(PRINT_METHODS), printer: z.string().min(1).max(260) })),
+  /** Diagnóstico: imprime un pedido inventado, sin guardarlo. Responde cuando le toca su turno y termina. */
+  'diag.printSample': channel<PrintOutcome>()(Empty),
+  /** Diagnóstico: lo que Windows dice de la impresora, sin traducir. */
+  'diag.printerFlags': channel<{ text: string }>()(Empty),
 } satisfies Record<Channel, { input: z.ZodType; output: unknown }>;
 
 export type Contract = typeof contract;
@@ -240,6 +266,8 @@ export interface EventPayloads {
   'shortcut': { key: 'F5' | 'F10' };
   /** Entró, salió o cambió el usuario con sesión (permisos, rol, contraseña pendiente o baja). */
   'session.changed': CurrentOperator | null;
+  /** Cambió el estado de la impresora o sus avisos. */
+  'printer.changed': PrinterStatus;
 }
 
 export type EventPayload<E extends EventName> = EventPayloads[E];

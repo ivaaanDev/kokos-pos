@@ -197,4 +197,6 @@ test('NavTab y StatusBar dicen en texto lo que muestran con color', () => {
   expect(screen.getByRole('button', { name: 'Venta' }).getAttribute('aria-current')).toBe('page');
   rerender(<StatusBar branch="Centro" printer="disconnected" clock="2:35 p. m." />);
   expect(screen.getByText('Impresora desconectada')).toBeTruthy();
+  rerender(<StatusBar branch="Centro" printer="ready" clock="2:35 p. m." />);
+  expect(screen.getByText('Impresora conectada')).toBeTruthy();
 });

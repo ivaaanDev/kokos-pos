@@ -230,6 +230,47 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - Lo de la caja solo funciona en Windows. En Fedora, el método C se prueba con unitarias y en el CI de Windows con una impresora pausada.
 - Depende de que la PC deje correr PowerShell y `Add-Type`. En esta caja, Defender lo permitió.
 
+---
+
+## ADR-015 · Cola de impresión y vigilancia
+
+> Aceptado. Medido en la caja en la segunda visita; el registro está en `docs/C2-VISITA.md`.
+
+**Contexto.** Con el método C (ADR-014), Windows acepta el trabajo aunque la impresora esté apagada o sin papel: el ticket sale después, solo, y abre el cajón. `getPrintersAsync` de Electron 44 ya no da el estado de la impresora.
+
+**Decisión.**
+- **Un envío por pedido:** ticket, cajón, corte, cocina y corte. Sin ticket, el cajón va primero. Sin papeles, solo el pulso.
+- **`print` nunca lanza.** La venta se guarda antes y no espera a la impresora; el aviso llega por el evento `printer.changed`.
+- **Vigilancia:** el mismo `raw-print.ps1` que manda el trabajo mira la cola hasta 12 s. Si sigue ahí o marca error: «La impresora no respondió». Después se revisa cada 5 s, y el aviso se quita solo si sale.
+- **Nombre propio:** cada trabajo se llama `Koko's POS <uuid>`. Se busca y se cancela por ese nombre, nunca por número, porque Windows los reutiliza. Los trabajos de la v2 no se tocan.
+- **Sin reintento automático** (cambia lo que decía el ADR-004, «estado y reintento»): repetir duplica papeles y abre el cajón otra vez.
+- **Lo que sigue espera en la caja,** en memoria, y no en la cola de Windows. Un trabajo que esperó más de 10 s sale sin abrir el cajón.
+- **«Cancelar impresión»** borra lo atorado, descarta lo que espera y dice qué no salió. Lo puede usar cualquiera con sesión; queda en la bitácora.
+- **Estado:** banderas de `GetPrinter`, leídas al abrir, con cada impresión y cada 60 s. La pantalla dice «Impresora conectada», no «lista»: no se sabe si tiene papel.
+
+**Lo que se midió** con la POS80 y su driver:
+
+| | Resultado |
+|---|---|
+| Pedido normal | 0.9 s en total; 0.26 s en la cola |
+| Primer pedido tras prender la impresora | 8.1 s en total; 6.8 s en la cola |
+| Apagada o sin el cable USB | Windows marca `WORK_OFFLINE` (0x400) en los atributos; las dos se ven igual. Avisó en 8.6–8.9 s (con 8 s de vigilancia) |
+| Al arreglarla sin cancelar | El ticket sale una vez y abre el cajón; el aviso se quita solo en 1–4 s |
+| Al cancelar y después arreglarla | No sale nada ni abre el cajón. El trabajo de la v2 siguió en la cola y salió |
+| Sin papel o con la tapa abierta | **Windows no se entera:** estado 0x0 y trabajo dado por impreso |
+
+**Por qué 12 s.** Con 8 s, el primer pedido del día quedaba a 1.2 s de dar un aviso falso. 12 s deja 5 s de margen; a cambio, el aviso de una impresora apagada tarda unos 13 s. Los 5, 10 y 60 s se quedan.
+
+**Consecuencias.**
+- «Salió de la cola» no asegura que el papel salió.
+- **Sin papel o con la tapa abierta no se detecta ni se puede cancelar.** La impresora guarda el trabajo en su memoria y, al arreglarla, sale completo, abre el cajón y agrega un ticket con símbolos. Detectarlo pide preguntarle a la impresora (`DLE EOT` con `ReadPrinter`): experimento opcional, en ESTADO.
+- **El trabajo atorado lleva el cajón:** ya está en Windows, así que lo abre al arreglar la impresora, salvo que se cancele. Los que esperaban en la caja más de 10 s salen sin abrirlo.
+- Como se vigila 12 s y el cajón vence a los 10 s, un cobro que espere detrás de un trabajo muy lento puede salir sin abrir el cajón, aunque no haya habido aviso.
+- El cajón depende de la impresora: apagada no abre, y sin papel abre hasta que se le pone. La llave la tiene el dueño.
+- Si la app se cierra, lo que esperaba se pierde (queda en el log); el pedido sigue en la base.
+
+---
+
 ## ADR-016 · Dependencias de `@pos/ui`
 
 **Contexto.** La B2 crea los componentes. React Aria Components ya estaba en el stack (ADR-003); faltaban los íconos que pide `DISENO.md` y cómo probar componentes.

@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): pedido, pagos y recibo único (D2) (#11).
+**Último commit en develop:** feat(ui): tokens y componentes base de Koko's (B2) (#12).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** B2 · Tokens y componentes (rama `feat/b2-ui`), con PR a `develop` y lista para la revisión de Ivan; sin merge. En paralelo, la C2 (rama `feat/c2-impresora`).
+**Tarea en curso:** ninguna. La C2 está hecha (rama `feat/c2-impresora`, PR #13 a `develop`), sin mezclar hasta el OK de Ivan.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -20,7 +20,7 @@
   - **Empaquetado (ADR-009):** `appId mx.kokos.pos`, `executableName KokosPOS`, NSIS por usuario.
   - **Carpeta de datos:** `%APPDATA%\KokosPOS` en Windows; `~/.config/KokosPOS (desarrollo)` en Fedora. La base vive en `datos/caja.db`.
   - **Pruebas:** e2e de humo (abre, sin Node, Ctrl+R/F5 no recargan, segunda instancia, ventana caída). El CI de Windows corre `check`, las e2e y `dist:win`, y sube el `.exe`.
-- **A4 (parcial) · Prueba en Windows:** pasaron a mano la instalación sin administrador, los datos en `%APPDATA%\KokosPOS`, el foco tras el diálogo nativo, Alt sola y F10 sin menú, Ctrl+R, F5 y el zoom bloqueados, y la instancia única. En la visita de la C1, en la PC de la caja: «Forzar caída» no aparece en Diagnóstico; al terminar la app desde el Administrador de tareas reabre y siguen usuarios y sucursal; la v2 sigue imprimiendo. Falta la revisión de las carpetas de la v2 (ver «Pendientes técnicos»).
+- **A4 · Prueba en Windows:** pasaron a mano la instalación sin administrador, los datos en `%APPDATA%\KokosPOS`, el foco tras el diálogo nativo, Alt sola y F10 sin menú, Ctrl+R, F5 y el zoom bloqueados, y la instancia única. En la visita de la C1, en la PC de la caja: «Forzar caída» no aparece en Diagnóstico; al terminar la app desde el Administrador de tareas reabre y siguen usuarios y sucursal; la v2 sigue imprimiendo. En la visita de la C2: las carpetas de la v2 no cambiaron (ADR-009). La app escribe en `AppData\Roaming\KokosPOS`, `AppData\Local\Programs` y `AppData\Local\@posdesktop-updater`.
 - **PC de la caja:** Windows 11 Home 26H2, pantalla de 1920×1080 al 100 %, no táctil, Windows Defender. Impresora POS80 por USB con el «POS80 Driver».
 - **Docs · Sucursales, datos maestros y permisos:**
   - ADR-012: un negocio con varias sucursales, una caja por sucursal.
@@ -50,10 +50,7 @@
   - **Método A:** no imprime (hoja en blanco con una tira a la derecha) y el log dice «ok».
   - **Apagada o sin papel:** la app dice «se envió»; ver TRAMPAS. La C2 vigila la cola.
   - El registro de la visita está en `docs/C1-VISITA.md`.
-  - **Diagnóstico › Prueba de impresora**, también en el `.exe`, solo con `config.admin`. Manda el mismo ticket por dos métodos: A (HTML con el driver) y C (RAW ESC/POS con `resources/raw-print.ps1`). Canales `diag.printers` y `diag.printTest`.
-  - **Código** en `src/main/devices/`. Solo mide: no es `Printer`, que es de la C2.
-  - **Log:** una línea por intento, con método, impresora, tiempo y resultado.
-  - **Pruebas:** bytes, argumentos, código de salida y e2e con una impresora simulada (`POS_FAKE_PRINTER`, solo en desarrollo y con `POS_DATA_DIR`). El script real solo corre en el CI de Windows.
+  - El código que solo medía (método A y ticket de prueba) se borró en la C2.
 
 - **B1 · Diseño:** aprobado en Figma (versión «B1 · R4 corregida», la más reciente con ese nombre; liga en `docs/DISENO.md`).
   - **Tokens:** oscuro (caja) y claro (monitor) con contraste medido, Inter, espaciado de 8, radio de 8 px, controles de 48 px y mosaicos de 56 px.
@@ -88,10 +85,21 @@
   - **Galería:** `npm run gallery -w @pos/ui`, con `?tema=oscuro` o `?tema=claro`. No sale en la caja.
   - **Pruebas:** contraste WCAG de cada par en los dos temas, colores sueltos, `tokens.css` al día y comportamiento de los componentes.
 
+- **C2 · Impresora** (rama `feat/c2-impresora`; ADR-015):
+  - **Medido en la caja** (`docs/C2-VISITA.md`): 0.9 s por pedido y 8.1 s el primero tras prender la impresora; por eso se vigila 12 s. Apagada o sin cable: avisa y se puede cancelar, sin tocar lo de la v2. **Sin papel o con la tapa abierta no se detecta** (TRAMPAS).
+  - **Para la E1:** `printing.print(newOrderJob(pedido, { printTicket }))`, sin esperarlo. Nunca lanza.
+  - **`newOrderJob`** (`services/order-job.ts`): cocina siempre, salvo encargo; ticket según la casilla; cajón si entró efectivo. `jobBytes` (`devices/print-job.ts`) arma el envío único.
+  - **`PrintingService`** (`services/printing.ts`): un trabajo a la vez, sin reintento, avisos, cancelar y estado. Evento `printer.changed`.
+  - **`raw-print.ps1`:** `send`, `status` y `cancel`, con código de salida y archivo de resultado.
+  - **Canales:** `printer.status`, `printer.cancelPending` y `printer.dismissNotice` con sesión; `printer.list`, `printer.select`, `diag.printSample` y `diag.printerFlags` con `config.admin`.
+  - **Pantallas:** estado y avisos en Inicio (`EstadoImpresora`); elegir impresora, pedido de ejemplo y «Leer estado» en Diagnóstico. La elección vive en `settings` (`printer_name`).
+  - **`toPrintable`** (`escpos.ts`): emoji, comillas y rayas salen legibles.
+  - **Para probar en Fedora:** `POS_FAKE_PRINTER=Simulada POS_DATA_DIR=/tmp/kokos npm run dev`; con `atorada` en `/tmp/kokos/impresora-simulada.txt`, el trabajo se queda, como con la impresora apagada.
+  - **Pruebas:** unitarias de cada parte y e2e `impresion.spec.ts`. La cola real de Windows (atorar, cancelar sin tocar lo ajeno, salir) solo corre en el CI.
+
 ## Siguiente
 
-- La C2 (`Printer` con el método C; su alcance está en `docs/PLAN.md`).
-- La E1 (venta y cobro), que usa `OrderService` y `buildReceipt`, cuando la D2 esté en `develop`. B y C en paralelo (ver `docs/PLAN.md`).
+- La E1 (venta y cobro), que usa `OrderService`, `newOrderJob`, `PrintingService` y los componentes de `@pos/ui`.
 
 ## Pendientes
 
@@ -100,13 +108,13 @@
 - Orden de categorías y productos en Venta: hoy alfabético; si la familia quiere un orden propio, se agrega en la E1.
 - Pantalla de cocina o solo la orden impresa.
 - Mesas con número fijo.
-- El cajón abre con cada cobro en efectivo (propuesta; se confirma en la C2).
+- **«Abrir cajón» sin venta (etapa E):** tras cancelar una impresión no hay cómo abrirlo más que con la llave, que tiene el dueño. Falta decidir quién puede.
 - Fecha de la segunda sucursal (decide si entra antes o después del lanzamiento; el modelo va preparado en los dos casos).
 
 **Técnicos:**
-- **A4:** revisar en la PC de la caja que las carpetas de la v2 no cambiaron (próxima visita; ADR-009).
-- **C2:** medir si el driver POS80 reporta el estado (sin papel, apagada).
-- **C2:** comillas curvas («’»), rayas y emoji en nombres o notas salen como «?» en el papel (`escpos.ts`).
+- **Caja, próxima visita:** lo que faltó de la C2: cerrar y abrir la app con un trabajo atorado, escribir mientras sale el aviso y dejar la app abierta 5 minutos.
+- **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
+- **E1:** decidir cómo se vuelve a mandar una orden de cocina que se canceló o falló. «Reimprimir cocina» diría «REIMPRESIÓN» en algo que cocina nunca recibió, y podrían ignorarlo.
 - **E1:** canales del pedido con sus permisos y límites de texto y cantidad en el contrato; ajuste del anticipo mínimo ($100) con su aviso y bitácora (`isBelowMinDeposit` ya está).
 - **E2:** editar, cobrar el saldo después, entregar, cancelar y reembolsar (la base ya lo admite, nadie lo escribe); columna de «Mandar a cocina»; papeles «AGREGADO» y «QUITADO» en `buildReceipt`.
 - **E3:** ligar cada pago a su corte.

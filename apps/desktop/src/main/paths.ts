@@ -16,7 +16,7 @@ export interface AppPaths {
   readonly backups: string;
   /** Migraciones de drizzle. Dentro del .asar en la app instalada (fs puede leerlo). */
   readonly migrations: string;
-  /** Datos temporales de la prueba de impresión (C1). Se borra al terminar cada una. */
+  /** Datos temporales de cada impresión. Se borran al terminar. */
   readonly printTemp: string;
   /** Script de winspool. En la app instalada va en `resources/`, fuera del .asar: PowerShell no puede leerlo dentro. */
   readonly rawPrintScript: string;
