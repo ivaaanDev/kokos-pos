@@ -305,7 +305,7 @@ export class PrintingService implements Printer {
     const problem = printerProblem(reading);
     this.#link = { state: problem === null ? 'ready' : 'disconnected', detail: problem };
     const flags = `${reading.printerStatus}/${reading.attributes}/${reading.jobs}/${reading.jobStatus}`;
-    if (flags !== this.#lastFlags) this.deps.log.info(`[impresión] estado: ${problem ?? 'lista'} ${formatReading(reading)}`);
+    if (flags !== this.#lastFlags) this.deps.log.info(`[impresión] estado: ${problem ?? 'conectada'} ${formatReading(reading)}`);
     this.#lastFlags = flags;
   }
 
@@ -315,7 +315,7 @@ export class PrintingService implements Printer {
     return [
       `No ha salido: ${papers.join(', ')}.`,
       ...(waiting.length > 0 ? [`En espera: ${waiting.join(', ')}.`] : []),
-      'Revisa el papel y que esté prendida. Al arreglarla, sale sola.',
+      'Revisa que esté prendida y conectada. Al arreglarla, sale sola.',
     ].join(' ');
   }
 

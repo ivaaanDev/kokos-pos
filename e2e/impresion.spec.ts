@@ -45,7 +45,7 @@ test('se elige en Diagnóstico y el estado cambia en Inicio', async () => {
   await expect(page.getByRole('radio', { name: FAKE })).toBeChecked(); // la única: ya viene marcada
   await expect(page.getByRole('button', { name: 'Imprimir pedido de ejemplo' })).toBeDisabled();
   await page.getByRole('button', { name: 'Guardar impresora' }).click();
-  await expect(page.getByText('Impresora lista')).toBeVisible();
+  await expect(page.getByText('Impresora conectada')).toBeVisible();
   expect(await invoke(page, 'printer.select', { printer: 'Otra' })).toMatchObject({ ok: false, error: { code: 'NO_ENCONTRADO' } });
 });
 
@@ -67,7 +67,7 @@ test('atorada: avisa sin quitar el foco, y cancelar dice qué no salió', async 
   await expect(field).toHaveValue('sigo escribiendo');
   await expect(field).toBeFocused();
   expect(await sent).toMatchObject({ ok: true, data: { result: 'stuck' } });
-  await expect(page.getByText('Impresora desconectada · Sin papel')).toBeVisible();
+  await expect(page.getByText('Impresora desconectada · Apagada o desconectada')).toBeVisible();
 
   await ejemplo(); // este espera en la caja
   await expect(page.getByText(/En espera: Prueba 3 \(ticket y cocina\)\./)).toBeVisible();
@@ -84,14 +84,14 @@ test('si se compone sola, el aviso se quita sin tocar nada', async () => {
   await expect(atorada()).toBeVisible();
   impresora('lista');
   await expect(atorada()).toHaveCount(0, { timeout: 15_000 });
-  await expect(page.getByText('Impresora lista')).toBeVisible();
+  await expect(page.getByText('Impresora conectada')).toBeVisible();
 });
 
 test('la elección sigue al reabrir, y cada intento quedó en el log', async () => {
   await app.close();
   ({ app, page } = await launch(dataDir));
   await entrar(page, ADMIN.name, ADMIN.password);
-  await expect(page.getByText('Impresora lista')).toBeVisible();
+  await expect(page.getByText('Impresora conectada')).toBeVisible();
   const log = readFileSync(join(dataDir, 'logs', 'main.log'), 'utf8');
   expect(log).toMatch(/\[impresión\] Prueba 1 \(ticket y cocina\) resultado=printed/);
   expect(log).toMatch(/\[impresión\] Prueba 2 \(ticket y cocina\) resultado=stuck/);

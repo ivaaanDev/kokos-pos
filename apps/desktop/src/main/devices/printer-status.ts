@@ -1,5 +1,6 @@
 // Traduce lo que Windows dice de la impresora (GetPrinter) a algo que se entienda en la caja.
-// Que el driver de la POS80 llene estas banderas es justo lo que se mide en la visita de la C2 (docs/C2-VISITA.md).
+// La POS80 solo avisa que está apagada o sin cable, con el atributo WORK_OFFLINE; su estado siempre es 0x0, también sin
+// papel o con la tapa abierta (ADR-015). Las demás banderas quedan para un driver que sí las llene.
 
 import type { QueueReading } from './printer';
 

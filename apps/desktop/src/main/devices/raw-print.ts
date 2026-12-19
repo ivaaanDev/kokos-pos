@@ -11,8 +11,11 @@ import type { PrintDriver, QueueReading } from './printer';
 
 /** Para todo el proceso, con la vigilancia incluida. */
 export const RAW_TIMEOUT_MS = 30_000;
-/** Cuánto se vigila un trabajo antes de decir «La impresora no respondió». Se ajusta con la visita de la C2. */
-export const WATCH_MS = 8_000;
+/**
+ * Cuánto se vigila un trabajo antes de decir «La impresora no respondió». En la caja, el primer pedido tras prender la
+ * impresora tarda 6.8 s en salir de la cola; los demás, 0.26 s (docs/C2-VISITA.md, ADR-015).
+ */
+export const WATCH_MS = 12_000;
 export const CANCEL_WAIT_MS = 5_000;
 
 /** Así empiezan los trabajos de esta caja en la cola de Windows. Es lo único que revisa y cancela: los de la v2 no se tocan. */

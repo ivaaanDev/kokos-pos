@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newOrderJob, sampleOrder } from '../services/order-job';
 import { jobBytes } from './print-job';
-import { CANCEL_WAIT_MS, DOC_PREFIX, WATCH_MS, createWindowsDriver, describeExit, parseReading, powershellPath, scriptArgs, type Spawn, type WindowsDriverDeps } from './raw-print';
+import { CANCEL_WAIT_MS, DOC_PREFIX, RAW_TIMEOUT_MS, WATCH_MS, createWindowsDriver, describeExit, parseReading, powershellPath, scriptArgs, type Spawn, type WindowsDriverDeps } from './raw-print';
 
 const SCRIPT = resolve(__dirname, '../../../resources/raw-print.ps1');
 const ODD_NAMES = [`Koko's "80 mm"`, 'POS 80; calc', '$(calc)', '`calc`', '\\\\PC-CAJA\\POS 80', 'Ticket & Cocina | 1'];
@@ -127,6 +127,12 @@ describe('cola de Windows', () => {
     for (const name of names) expect(name).toMatch(/^Koko's POS [0-9a-f-]{36}$/);
     expect(new Set(names).size).toBe(2);
     expect(value(spawned[0]!.args, '-WaitMs')).toBe(String(WATCH_MS));
+  });
+
+  it('la vigilancia aguanta el primer pedido tras prender la impresora, y cabe en el tiempo del proceso', () => {
+    const slowestMeasuredMs = 6_800; // en la caja (docs/C2-VISITA.md)
+    expect(WATCH_MS).toBeGreaterThanOrEqual(slowestMeasuredMs * 1.5);
+    expect(RAW_TIMEOUT_MS - WATCH_MS).toBeGreaterThanOrEqual(10_000); // lo que puede tardar PowerShell en abrir
   });
 
   it.each([[10, 'stuck'], [11, 'stuck'], [12, 'cancelled']] as const)('código %i: %s, sin lanzar', async (code, result) => {

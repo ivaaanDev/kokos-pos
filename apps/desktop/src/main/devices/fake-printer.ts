@@ -1,6 +1,7 @@
 // Impresora que no existe, para las e2e y para probar a mano en Fedora. Solo en desarrollo y con su propia carpeta de
 // datos (POS_DATA_DIR): en la app instalada se ignora siempre.
-// Se maneja con el archivo `impresora-simulada.txt` de esa carpeta: «atorada» (sin papel, el trabajo se queda) o nada.
+// Se maneja con el archivo `impresora-simulada.txt` de esa carpeta: «atorada» (apagada: el trabajo se queda) o nada.
+// Se porta como la POS80: apagada marca WORK_OFFLINE y nada más. Sin papel no se simula, porque Windows no lo distingue.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,7 +31,7 @@ export function createFakePrinter(isPackaged: boolean, env: NodeJS.ProcessEnv): 
   const reading = (): QueueReading => {
     const stuck = isStuck();
     if (!stuck) jobs = 0; // al componerse, lo que estaba en la cola sale solo, como en Windows
-    return { jobs, jobStatus: jobs > 0 ? 0x40 : 0, printerStatus: stuck ? 0x10 : 0, attributes: 0, ms: 0 };
+    return { jobs, jobStatus: 0, printerStatus: 0, attributes: stuck ? 0x440 : 0x40, ms: 0 };
   };
   return {
     summary: { name, description: 'Simulada para pruebas' },

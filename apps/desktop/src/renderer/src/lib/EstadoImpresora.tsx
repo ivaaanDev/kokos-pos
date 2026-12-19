@@ -8,7 +8,7 @@ import { call, errorMessage, onEvent } from './ipc';
 const LABEL: Readonly<Record<PrinterState, string>> = {
   unconfigured: 'Impresora sin elegir',
   checking: 'Revisando la impresora…',
-  ready: 'Impresora lista',
+  ready: 'Impresora conectada', // no «lista»: Windows no dice si hay papel (ADR-015)
   disconnected: 'Impresora desconectada',
 };
 

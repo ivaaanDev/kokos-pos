@@ -98,7 +98,7 @@ export interface PrintOutcome {
   readonly message: string;
 }
 
-/** `checking`: todavía no se le pregunta a Windows. */
+/** `checking`: todavía no se le pregunta a Windows. `ready`: prendida y conectada; no se sabe si tiene papel (ADR-015). */
 export type PrinterState = 'unconfigured' | 'checking' | 'ready' | 'disconnected';
 
 /** `stuck`: hay algo pendiente y se puede cancelar. `failed`: algo ya no va a salir solo; se cierra a mano. */
@@ -112,7 +112,7 @@ export interface PrinterStatus {
   /** La impresora elegida en esta caja. */
   readonly printer: string | null;
   readonly state: PrinterState;
-  /** «Sin papel», «Tapa abierta»… si Windows lo dice. */
+  /** El motivo, si Windows lo dice: «Apagada o desconectada». */
   readonly detail: string | null;
   readonly notices: readonly PrinterNotice[];
 }

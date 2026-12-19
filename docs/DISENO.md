@@ -89,7 +89,7 @@ Los datos sucios del catálogo («gd promo», «PIzza Personal», «jamon», «P
 
 ### Marco de la caja
 
-- **Barra de estado**, siempre visible abajo: sucursal, impresora («Impresora lista» o «Impresora desconectada», con punto de color y texto), el lugar reservado para la nube y la hora con la fecha.
+- **Barra de estado**, siempre visible abajo: sucursal, impresora («Impresora conectada» o «Impresora desconectada», con punto de color y texto; no dice «lista» porque la caja no sabe si hay papel, ADR-015), el lugar reservado para la nube y la hora con la fecha.
 - **Menú de usuario:** al tocar el nombre en la barra lateral salen «Cambiar usuario», «Cambiar contraseña» y «Cerrar sesión». Las salidas regresan a Entrar: nada cierra la app.
 
 ### Menú (catálogo)
@@ -138,7 +138,7 @@ La caja usa el tema oscuro y el monitor, el claro. Los dos tienen los mismos tok
 | `on-accent` | `#1A0F08` | `#1A0F08` | Texto sobre `accent` |
 | `accent-text` | `#E8743B` | `#B83C0A` | Borde, ícono y palomita de lo elegido |
 | `accent-subtle` | `#3D2418` | `#FDEBDF` | Fondo de lo elegido y de la navegación activa |
-| `success` | `#4CB782` | `#1B7046` | Pagado, recibida, impresora lista, cuadra |
+| `success` | `#4CB782` | `#1B7046` | Pagado, recibida, impresora conectada, cuadra |
 | `danger` | `#F26A5F` | `#B91C1C` | Error, cancelar, desactivar, faltante |
 | `warning` | `#E5B53A` | `#855600` | Aviso, por cobrar, con anticipo, en espera |
 | `scrim` | `#000000` al 65 % | `#1A1411` al 60 % | Velo detrás de un diálogo |
