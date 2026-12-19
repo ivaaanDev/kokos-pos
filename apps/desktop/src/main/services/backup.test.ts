@@ -226,6 +226,26 @@ describe('cuándo respalda', () => {
     expect(t.audited).toEqual([]);
   });
 
+  it('uno a mano cuenta como el del día: al reabrir no sale el automático, y al día siguiente sí', async () => {
+    seedBranch(t.db);
+    const before = make();
+    await before.manual();
+    before.stop();
+
+    const reopened = make();
+    reopened.scheduleDaily();
+    await new Promise((done) => setTimeout(done, 100));
+    expect(backups(internal)).toHaveLength(1);
+    reopened.stop();
+
+    clock = Date.parse('2026-12-02T15:00:00Z');
+    const nextDay = make();
+    nextDay.scheduleDaily();
+    await vi.waitFor(() => expect(events).toHaveLength(2));
+    expect(events[1]!.last?.reason).toBe('auto');
+    nextDay.stop();
+  });
+
   it('sin sucursal todavía no hay nada que respaldar', async () => {
     const svc = make();
     svc.scheduleDaily();

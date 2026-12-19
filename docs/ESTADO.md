@@ -99,14 +99,14 @@
 
 - **E5 · Respaldos** (rama `feat/e5-respaldos`). Desde Mostrador F2, adaptado:
   - **`BackupService`** (`services/backup.ts`): `.backup()` a un `.tmp`, `integrity_check`, renombrado y copia externa. Un solo archivo, 30 por carpeta, sin tocar otros. Si OneDrive o el antivirus tienen el archivo, reintenta 3 veces.
-  - **Cuándo:** uno por día de negocio (al abrir y cada 30 minutos revisa si falta) y a mano. Sin sucursal no hay automático.
+  - **Cuándo:** uno por día de negocio (al abrir y cada 30 minutos revisa si falta) y a mano. Uno a mano cuenta como el del día: si ya hay uno de hoy, al reabrir no sale el automático, aunque haya ventas después. Sin sucursal no hay automático.
   - **Dónde:** `<datos>\respaldos` y, afuera, la carpeta elegida o `Documentos\KokosPOS\Respaldos`. Si la elegida no está, usa la de por omisión con aviso y no la recrea.
   - **Permiso `config.admin`:** canales `backup.status`, `backup.now`, `backup.pickFolder` y `backup.useDefaultFolder`, pantalla Respaldos y evento `backup.changed` (no se manda a otra sesión: trae rutas).
   - **Bitácora:** `respaldo.manual` y `respaldo.carpeta`, sin rutas. El log tampoco las lleva en lo de respaldos.
   - **Linux:** `datos/`, `respaldos/` y la carpeta de por omisión en 0700; la base y los respaldos en 0600 (`private-files.ts`).
   - **Tema oscuro:** la caja ya carga `@pos/ui/styles.css` con `data-theme="dark"`. Las demás pantallas siguen en HTML simple.
   - **Medido en Fedora:** `integrity_check` detiene main ~0.1 s con 5,000 pedidos (24 MB) y ~0.5 s con 20,000 (96 MB).
-  - **Restaurar, a mano:** cerrar la app; en `%APPDATA%\KokosPOS\datos`, apartar `caja.db`, `caja.db-wal` y `caja.db-shm`; copiar ahí el respaldo con el nombre `caja.db`; abrir.
+  - **Restaurar, a mano** (probado en Fedora, 19 dic 2026; falta en Windows)**:** cerrar la app; en `%APPDATA%\KokosPOS\datos`, apartar `caja.db`, `caja.db-wal` y `caja.db-shm`; copiar ahí el respaldo con el nombre `caja.db`; abrir. La hora en el nombre del archivo es UTC: 6 horas más que la de la pizzería. Lo hecho después de ese respaldo se pierde, también en la bitácora.
   - **Pruebas:** unitarias de la regla, el servicio, los canales, los permisos de Linux y las variables de prueba; e2e `respaldos.spec.ts`.
 
 ## Siguiente
@@ -133,6 +133,10 @@
 - **E2:** editar, cobrar el saldo después, entregar, cancelar y reembolsar (la base ya lo admite, nadie lo escribe); columna de «Mandar a cocina»; papeles «AGREGADO» y «QUITADO» en `buildReceipt`.
 - **E3:** ligar cada pago a su corte.
 - **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código.
+- **E1, tema oscuro en las pantallas en HTML simple** (salió en la E5):
+  - Los botones deshabilitados se ven muy tenues, por ejemplo «Entrar» sin contraseña.
+  - En Menú no se distingue la pestaña elegida.
+  - El texto bajó de 18 a 16 px, que es el tamaño de los tokens.
 - **E1:** incluir la licencia de Inter (`packages/ui/src/fonts/LICENSE.txt`) en el instalador.
 - **E1:** revisar en la PC de la caja los 24 emoji con Segoe UI Emoji.
 - **E1 en adelante:** los demás componentes de Figma (buscador, mensaje en línea, pago agregado, datos del pedido, barra lateral, menús, comanda del monitor, conexión y opción de emoji) llegan con su pantalla.
