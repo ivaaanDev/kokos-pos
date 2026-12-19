@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { BackupReason, BackupStatus } from '@pos/contracts';
 import { formatDate, formatTime } from '@pos/core';
-import { Button, Card, NoticeRegion, useNotices } from '@pos/ui';
+import { Button, Card, type NoticeInput } from '@pos/ui';
 import { call, errorMessage, onEvent } from '../lib/ipc';
 
 const REASON: Readonly<Record<BackupReason, string>> = { manual: 'A mano', auto: 'Automático', corte: 'Al cerrar el corte' };
@@ -14,10 +14,10 @@ const size = (bytes: number): string =>
 
 type Action = 'backup.now' | 'backup.pickFolder' | 'backup.useDefaultFolder';
 
-export function Respaldos({ onBack }: { onBack: () => void }) {
+/** `show`: los avisos salen en la región del marco, la única de la caja. */
+export function Respaldos({ onBack, show }: { onBack: () => void; show: (notice: NoticeInput) => void }) {
   const [status, setStatus] = useState<BackupStatus | null>(null);
   const [busy, setBusy] = useState<Action | null>(null);
-  const { notices, show, dismiss } = useNotices();
 
   useEffect(() => {
     const off = onEvent('backup.changed', setStatus);
@@ -87,8 +87,6 @@ export function Respaldos({ onBack }: { onBack: () => void }) {
           </Card>
         </>
       ) : <p>Cargando…</p>}
-
-      <NoticeRegion notices={notices} onDismiss={dismiss} />
     </section>
   );
 }

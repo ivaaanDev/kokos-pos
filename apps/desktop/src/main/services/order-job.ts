@@ -19,6 +19,14 @@ export function newOrderJob(order: Order, { printTicket }: { readonly printTicke
   };
 }
 
+/**
+ * Un pedido guardado sin cobrar: cocina y, si es a domicilio, el ticket «POR COBRAR» para el repartidor. Nunca abre el
+ * cajón. null en un encargo: sus papeles salen con «Mandar a cocina» (E2).
+ */
+export function savedOrderJob(order: Order): PrintJob | null {
+  return order.scheduledFor === null ? newOrderJob(order, { printTicket: order.serviceType === 'delivery' }) : null;
+}
+
 // ---------------------------------------------------------------- pedido de ejemplo
 
 const specialty = (name: string): OrderModifier => ({ modifierId: name, name, isSpecialty: true, priceCents: 0 });

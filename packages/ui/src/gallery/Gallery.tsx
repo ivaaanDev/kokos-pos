@@ -1,10 +1,11 @@
-import { Banknote, Bike, BookOpen, Calculator, ClipboardList, Pencil, Settings, ShoppingBag, Store, Utensils } from 'lucide-react';
+import { Banknote, Bike, BookOpen, Calculator, ClipboardList, KeyRound, Pencil, Settings, ShoppingBag, Store, Users, Utensils } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Button, Card, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, ModifierTile, NavTab, NoticeRegion, OrderLine, OrderRow,
-  PaymentMethod, ProductTile, Quantity, StatusBar, StatusLabel, TextField, tokens, useNotices,
+  Button, Card, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo,
+  OrderLine, OrderRow, PaymentMethod, ProductTile, Quantity, SearchField, Sidebar, StatusBar, StatusLabel, TextField, tokens, useNotices, UserMenu,
   type ColorToken, type NoticeItem, type PaymentMethodId, type Theme,
 } from '../index';
+import logoUrl from '../assets/logo.svg';
 
 const THEMES: Readonly<Record<string, Theme>> = { oscuro: 'dark', claro: 'light' };
 const initialTheme = (): Theme => THEMES[new URLSearchParams(location.search).get('tema') ?? ''] ?? 'dark';
@@ -27,6 +28,7 @@ const STATIC_NOTICES: readonly NoticeItem[] = [
   { id: 1, kind: 'success', text: 'Encargo 12 entregado', action: { label: 'Deshacer', onPress: noop } },
   { id: 2, kind: 'warning', text: 'Impresora desconectada. La venta sí se guardó.' },
   { id: 3, kind: 'error', text: 'No se guardó el cambio. Intenta de nuevo.' },
+  { id: 4, kind: 'error', title: 'La impresora no respondió', text: 'No ha salido: Pedido 24 (cocina). Al arreglarla, sale sola.', isPinned: true, action: { label: 'Cancelar impresión', onPress: noop } },
 ];
 
 /** Una foto de ejemplo con los colores del tema, sin archivos ni internet. */
@@ -39,6 +41,8 @@ export function Gallery() {
   const [method, setMethod] = useState<PaymentMethodId>('cash');
   const [category, setCategory] = useState('todas');
   const [ticket, setTicket] = useState(true);
+  const [service, setService] = useState('pickup');
+  const [search, setSearch] = useState('');
   const [quantity, setQuantity] = useState(2);
   const [hawaiana, setHawaiana] = useState(true);
   const [queso, setQueso] = useState(false);
@@ -92,6 +96,28 @@ export function Gallery() {
         <Force state="focused" className="g-w320"><TextField label="Con error y foco" defaultValue="K" error="Usa de 2 a 40 caracteres." /></Force>
         <div className="g-w320"><TextField label="Dirección o referencia (opcional)" placeholder="Casa azul, frente al parque" hint="Para encontrar la casa más rápido." /></div>
         <div className="g-w320"><TextField label="Nombre del cliente" defaultValue="Mostrador" isDisabled /></div>
+      </Group>
+
+      <Group title="Buscador">
+        <div className="g-w528"><SearchField label="Buscar producto" value={search} onChange={setSearch} /></div>
+        <div className="g-w528"><SearchField label="Con texto" value="pizza" onChange={noop} /></div>
+        <Force state="focused" className="g-w528"><SearchField label="Con el foco" value="" onChange={noop} /></Force>
+      </Group>
+
+      <Group title="Uno entre varios">
+        <div className="g-w822">
+          <OptionGroup
+            label="Entrega" value={service} onChange={setService}
+            options={[{ id: 'dine_in', name: 'Comer aquí' }, { id: 'pickup', name: 'Pasa a recoger' }, { id: 'delivery', name: 'Domicilio' }]}
+          />
+        </div>
+        <div className="g-w528"><OptionGroup label="Zona" value={null} error="Elige la zona." options={[{ id: 'centro', name: 'Centro', detail: '$25.00 por viaje' }]} /></div>
+      </Group>
+
+      <Group title="Datos del pedido">
+        <div className="g-w368"><OrderInfo name="Mostrador" detail="Pasa a recoger" /></div>
+        <div className="g-w368"><OrderInfo name="Laura" detail="Domicilio, Centro · sáb 19 dic 2026, 2:00 p. m." /></div>
+        <Force state="hovered" className="g-w368"><OrderInfo name="Con el puntero" detail="Comer aquí" /></Force>
       </Group>
 
       <Group title="Mosaico de producto">
@@ -185,7 +211,23 @@ export function Gallery() {
         <Force state="hovered"><NavTab icon={Banknote}>Puntero</NavTab></Force>
       </Group>
 
+      <Group title="Barra lateral y menú del usuario">
+        <div className="g-sidebar">
+          <Sidebar
+            logoUrl={logoUrl} logoLabel="Koko's Pizza"
+            footer={<UserMenu name="Ana" items={[
+              { id: 'usuario', label: 'Cambiar usuario', icon: Users, onPress: noop },
+              { id: 'contrasena', label: 'Cambiar contraseña', icon: KeyRound, onPress: noop },
+            ]} />}
+          >
+            <NavTab icon={ShoppingBag} isActive>Venta</NavTab>
+            <NavTab icon={BookOpen}>Menú</NavTab>
+          </Sidebar>
+        </div>
+      </Group>
+
       <Group title="Barra de estado">
+        <div className="g-full"><StatusBar branch="Sucursal Centro" printer="unconfigured" clock="2:35 p. m. · dom 13 dic 2026" /></div>
         <div className="g-full"><StatusBar branch="Sucursal Centro" printer="ready" clock="2:35 p. m. · dom 13 dic 2026" /></div>
         <div className="g-full"><StatusBar branch="Sucursal Centro" printer="disconnected" clock="2:35 p. m. · dom 13 dic 2026" /></div>
       </Group>

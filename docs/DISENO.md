@@ -90,7 +90,7 @@ Los datos sucios del catálogo («gd promo», «PIzza Personal», «jamon», «P
 ### Marco de la caja
 
 - **Barra de estado**, siempre visible abajo: sucursal, impresora («Impresora conectada» o «Impresora desconectada», con punto de color y texto; no dice «lista» porque la caja no sabe si hay papel, ADR-015), el lugar reservado para la nube y la hora con la fecha.
-- **Menú de usuario:** al tocar el nombre en la barra lateral salen «Cambiar usuario», «Cambiar contraseña» y «Cerrar sesión». Las salidas regresan a Entrar: nada cierra la app.
+- **Menú de usuario:** al tocar el nombre en la barra lateral salen «Cambiar usuario» y «Cambiar contraseña». «Cambiar usuario» cierra la sesión y regresa a Entrar; nada cierra la app. No hay «Cerrar sesión» aparte: hacía lo mismo (E1a).
 
 ### Menú (catálogo)
 
@@ -215,4 +215,4 @@ Hecho en `@pos/ui`, salvo la revisión de los emoji en Windows. La fuente de los
 ## Pendiente
 
 - Probar la paleta con la luz real de la pizzería y en un celular al sol.
-- Validar las pantallas con la familia antes de la etapa E, con el prototipo de Figma.
+- Validación de las pantallas con la familia, con el prototipo de Figma: hecha y aprobada (antes de la E1).

@@ -21,7 +21,7 @@ describe('contrato IPC', () => {
     // Si un canal nuevo no recibe entrada, debe aparecer aquí: así ninguno queda fuera de la prueba sin querer.
     expect(empty.sort()).toEqual([
       'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'backup.now', 'backup.pickFolder', 'backup.status', 'backup.useDefaultFolder', 'catalog.get', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printSample', 'diag.printerFlags',
-      'printer.cancelPending', 'printer.dismissNotice', 'printer.list', 'printer.status', 'setup.status', 'users.list',
+      'printer.cancelPending', 'printer.dismissNotice', 'printer.list', 'printer.status', 'sale.get', 'setup.status', 'users.list',
     ]);
     for (const c of empty) {
       expect(contract[c].input.safeParse({}).success, c).toBe(false);
@@ -113,5 +113,39 @@ describe('catálogo', () => {
     const id = '6f9619ff-8b86-4d01-b42d-00cf4fc964ff';
     for (const entity of ['category', 'product', 'group', 'modifier', 'zone']) expect(input.safeParse({ entity, id, active: false }).success).toBe(true);
     expect(input.safeParse({ entity: 'operators', id, active: false }).success).toBe(false);
+  });
+});
+
+describe('pedido', () => {
+  const id = '6f9619ff-8b86-4d01-b42d-00cf4fc964ff';
+  const item = { productId: id, quantity: 1, modifierIds: [] as string[] };
+  const order = { id, serviceType: 'pickup' as const, items: [item] };
+  const save = (patch: Record<string, unknown>) => contract['orders.save'].input.safeParse({ ...order, ...patch });
+
+  it('guarda con al menos un renglón; el pedido en curso puede ir vacío', () => {
+    expect(save({}).success).toBe(true);
+    expect(save({ items: [] }).error?.issues[0]?.message).toBe('El pedido está vacío.');
+    expect(contract['sale.keep'].input.safeParse({ ...order, items: [] }).success).toBe(true);
+  });
+
+  it.each([
+    ['cantidad 0', { items: [{ ...item, quantity: 0 }] }, { items: [{ ...item, quantity: 1 }] }],
+    ['cantidad 100', { items: [{ ...item, quantity: 100 }] }, { items: [{ ...item, quantity: 99 }] }],
+    ['media pizza', { items: [{ ...item, quantity: 1.5 }] }, { items: [{ ...item, quantity: 2 }] }],
+    ['61 renglones', { items: Array.from({ length: 61 }, () => item) }, { items: Array.from({ length: 60 }, () => item) }],
+    ['31 opciones', { items: [{ ...item, modifierIds: Array.from({ length: 31 }, () => id) }] }, { items: [{ ...item, modifierIds: Array.from({ length: 30 }, () => id) }] }],
+    ['nota de cocina', { items: [{ ...item, note: 'x'.repeat(121) }] }, { items: [{ ...item, note: 'x'.repeat(120) }] }],
+    ['nombre', { customerName: 'x'.repeat(61) }, { customerName: 'x'.repeat(60) }],
+    ['dirección', { deliveryAddress: 'x'.repeat(201) }, { deliveryAddress: 'x'.repeat(200) }],
+    ['nota', { note: 'x'.repeat(201) }, { note: 'x'.repeat(200) }],
+    ['fecha', { scheduledFor: '2026-12-19 14:30' }, { scheduledFor: '2026-12-19T20:30:00.000Z' }],
+    ['entrega', { serviceType: 'drone' }, { serviceType: 'delivery' }],
+  ])('tiene tope: %s', (_name, bad, ok) => {
+    expect(save(bad).success).toBe(false);
+    expect(save(ok).success).toBe(true);
+  });
+
+  it('no acepta importes ni ningún otro campo de más', () => {
+    for (const extra of [{ totalCents: 100 }, { payments: [] }, { items: [{ ...item, unitPriceCents: 1 }] }]) expect(save(extra).success).toBe(false);
   });
 });

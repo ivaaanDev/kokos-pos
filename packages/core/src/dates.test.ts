@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { businessDate, formatDate, formatTime } from './index';
+import { businessDate, businessTime, businessToIso, formatDate, formatTime } from './index';
 
 describe('fechas en la hora de la pizzería', () => {
   it('el día de negocio cambia a medianoche en México, no en UTC', () => {
@@ -19,6 +19,21 @@ describe('fechas en la hora de la pizzería', () => {
     expect(formatTime('2026-12-19T06:05:00.000Z')).toBe('12:05 a. m.');
     expect(formatTime('2026-12-19T18:00:00.000Z')).toBe('12:00 p. m.');
     expect(formatTime('2026-12-19T17:59:00.000Z')).toBe('11:59 a. m.');
+  });
+
+  it('un día y una hora de la pizzería van a UTC y regresan iguales', () => {
+    expect(businessToIso('2026-12-19', '14:30')).toBe('2026-12-19T20:30:00.000Z');
+    expect(businessToIso('2026-12-19', '19:00')).toBe('2026-12-20T01:00:00.000Z'); // en UTC ya es otro día
+    expect(businessToIso('2026-12-31', '23:59')).toBe('2027-01-01T05:59:00.000Z');
+    expect(businessToIso('2020-07-01', '12:00')).toBe('2020-07-01T17:00:00.000Z'); // cuando había horario de verano
+    const iso = '2026-12-20T01:05:00.000Z';
+    expect(businessToIso(businessDate(iso), businessTime(iso))).toBe(iso);
+  });
+
+  it('lo que no es una fecha y hora da null', () => {
+    for (const [date, time] of [['', '14:30'], ['2026-12-19', ''], ['2026-02-30', '10:00'], ['2026-12-19', '25:00'], ['19/12/2026', '10:00']]) {
+      expect(businessToIso(date!, time!), `${date} ${time}`).toBeNull();
+    }
   });
 
   it('una fecha que no es fecha lanza; no se imprime «NaN»', () => {

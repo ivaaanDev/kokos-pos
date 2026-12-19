@@ -12,6 +12,7 @@ import { createAudit } from './services/audit';
 import { BackupService } from './services/backup';
 import { createServices, type Emit } from './services';
 import { PrintingService } from './services/printing';
+import { SaleService } from './services/sale';
 import { ensureDeviceId } from './services/station';
 
 const APP_TITLE = "Koko's POS";
@@ -118,6 +119,8 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
 
+    const sale = new SaleService({ orders: services.orders, printer: printing, log });
+
     backup = new BackupService({
       sqlite: database.sqlite,
       db: database.db,
@@ -130,7 +133,7 @@ if (!app.requestSingleInstanceLock()) {
       dataDir: paths.data,
     });
 
-    registerIpc(buildHandlers(flags, services, () => mainWindow, printing, backup), {
+    registerIpc(buildHandlers(flags, services, () => mainWindow, printing, sale, backup), {
       log,
       isPackaged: app.isPackaged,
       isTrustedSender: (event) =>

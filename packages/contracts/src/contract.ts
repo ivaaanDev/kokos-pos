@@ -3,7 +3,7 @@
 // siempre los decide main con la base de datos.
 
 import { z } from 'zod';
-import { DELIVERY_MODES, FOOD_EMOJI, ROLES, type DeliveryMode, type Role } from '@pos/core';
+import { DELIVERY_MODES, FOOD_EMOJI, ORDER_LIMITS, ROLES, SERVICE_TYPES, type DeliveryMode, type Role } from '@pos/core';
 import type { Channel, EventName } from './channels';
 
 const channel = <Output>() => <Input extends z.ZodType>(input: Input) => ({ input, output: null as unknown as Output });
@@ -40,6 +40,36 @@ export const ChargeMode = z.enum(DELIVERY_MODES);
 /** Lo que se activa o desactiva desde el Menú. */
 export const CATALOG_ENTITIES = ['category', 'product', 'group', 'modifier', 'zone'] as const;
 export type CatalogEntity = (typeof CATALOG_ENTITIES)[number];
+
+// ---------------------------------------------------------------- pedido
+
+const text = (max: number, what: string) => z.string().trim().max(max, `${what}: máximo ${max} caracteres.`);
+const DraftItem = z.strictObject({
+  productId: Id,
+  quantity: z.number().int().min(1, 'La cantidad es de 1 a 99.').max(ORDER_LIMITS.quantity, 'La cantidad es de 1 a 99.'),
+  /** En el orden en que se eligieron: las primeras especialidades son las gratis. */
+  modifierIds: z.array(Id).max(ORDER_LIMITS.modifiers, `Máximo ${ORDER_LIMITS.modifiers} opciones por producto.`),
+  note: text(ORDER_LIMITS.itemNote, 'La nota para cocina').optional(),
+});
+const Items = z.array(DraftItem).max(ORDER_LIMITS.items, `Máximo ${ORDER_LIMITS.items} renglones por pedido.`);
+/**
+ * El pedido en curso, como lo arma la ventana: ids, cantidades y textos. Sin nombres, precios ni total, que salen del
+ * catálogo. Un campo de más se rechaza: así ningún importe entra por aquí.
+ */
+export const OrderDraft = z.strictObject({
+  /** Nace con el pedido y se conserva en los reintentos. */
+  id: Id,
+  serviceType: z.enum(SERVICE_TYPES),
+  /** Cliente o «Mesa o nombre». */
+  customerName: text(ORDER_LIMITS.customerName, 'El nombre').optional(),
+  zoneId: Id.optional(),
+  deliveryAddress: text(ORDER_LIMITS.deliveryAddress, 'La dirección').optional(),
+  note: text(ORDER_LIMITS.note, 'La nota').optional(),
+  /** Con fecha y hora de entrega, es un encargo. */
+  scheduledFor: z.iso.datetime('La fecha de entrega no es válida.').optional(),
+  items: Items,
+});
+export type OrderDraftInput = z.input<typeof OrderDraft>;
 
 // ---------------------------------------------------------------- tipos de salida
 
@@ -183,6 +213,24 @@ export interface Catalog {
   readonly zones: readonly DeliveryZoneView[];
 }
 
+/** Qué pasó con los papeles al guardar. `queued` no dice que salieron: eso llega por `printer.changed`. */
+export type PaperStatus = 'queued' | 'none' | 'unconfigured' | 'failed';
+
+export interface SavedOrder {
+  readonly folio: number;
+  /** Los encargos no sacan nada al guardarse: `none`. */
+  readonly papers: PaperStatus;
+  /** Un encargo con menos del anticipo mínimo: cuánto era. Si no, null. */
+  readonly missingDepositCents: number | null;
+}
+
+export interface SaleState {
+  /** El pedido en curso, o null si no hay. */
+  readonly draft: OrderDraftInput | null;
+  /** El folio del último pedido guardado desde que se abrió la app. */
+  readonly lastFolio: number | null;
+}
+
 export interface ProductSaveResult {
   readonly product: ProductView;
   /** Avisos que no impiden guardar (precio 0). */
@@ -248,6 +296,15 @@ export const contract = {
   /** La sucursal la pone main: siempre la de esta caja. */
   'catalog.saveZone': channel<DeliveryZoneView>()(z.object({ id: Id.optional(), name: CatalogName, costCents: Cents, chargeMode: ChargeMode })),
   'catalog.setActive': channel<null>()(z.object({ entity: z.enum(CATALOG_ENTITIES), id: Id, active: z.boolean() })),
+
+  /**
+   * Guarda un pedido sin cobrar: mesa, comanda o encargo. Pide `comanda.crear`. Repetir la misma petición devuelve el
+   * mismo folio sin imprimir otra vez; el mismo `id` con otro contenido es CONFLICTO.
+   */
+  'orders.save': channel<SavedOrder>()(OrderDraft.extend({ items: Items.min(1, 'El pedido está vacío.') })),
+  /** El pedido en curso vive en main (ADR-004): si la ventana se cae o cambia el usuario, sigue. */
+  'sale.get': channel<SaleState>()(Empty),
+  'sale.keep': channel<null>()(OrderDraft),
 
   /** Con sesión: cualquiera ve el estado de la impresora y puede cancelar lo que no salió. */
   'printer.status': channel<PrinterStatus>()(Empty),

@@ -20,6 +20,20 @@ export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 /** Nombre de un pedido sin cliente ni mesa. */
 export const DEFAULT_CUSTOMER = 'Mostrador';
 
+/** Topes de un pedido. Los revisa el contrato; la ventana los usa para no dejar pasarse. */
+export const ORDER_LIMITS = {
+  quantity: 99,
+  items: 60,
+  modifiers: 30,
+  customerName: 60,
+  deliveryAddress: 200,
+  note: 200,
+  itemNote: 120,
+} as const;
+
+/** Anticipo mínimo de un encargo: $100. En la E1b se vuelve un ajuste. */
+export const MIN_DEPOSIT_CENTS = 10_000;
+
 /** Un modificador congelado. `priceCents` es lo que se cobró por él en una pieza: 0 en una especialidad gratis. */
 export interface OrderModifier {
   readonly modifierId: string;

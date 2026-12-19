@@ -1,5 +1,6 @@
 export const UI_PACKAGE = '@pos/ui';
 
+export * from './icons';
 export * from './tokens/tokens';
 export * from './components/Button';
 export * from './components/Card';
@@ -12,10 +13,15 @@ export * from './components/ListRow';
 export * from './components/ModifierTile';
 export * from './components/NavTab';
 export * from './components/Notice';
+export * from './components/OptionGroup';
+export * from './components/OrderInfo';
 export * from './components/OrderLine';
 export * from './components/PaymentMethod';
 export * from './components/ProductTile';
 export * from './components/Quantity';
+export * from './components/SearchField';
+export * from './components/Sidebar';
 export * from './components/StatusBar';
 export * from './components/StatusLabel';
 export * from './components/TextField';
+export * from './components/UserMenu';

@@ -5,7 +5,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crearPrimerAdmin, entrar, intentarEntrar, invoke, launch, salir } from './helpers';
+import { abrirAjustes, crearPrimerAdmin, entrar, esperarVenta, intentarEntrar, invoke, launch, salir } from './helpers';
 
 const ADMIN = { name: 'Ivan', password: 'clave-de-ivan' };
 const ANA = { name: 'Ana', temporal: 'temporal-ana', password: 'clave-de-ana' };
@@ -39,7 +39,7 @@ test.afterAll(async () => {
 });
 
 test('la admin respalda a mano: queda una copia en los datos y otra afuera', async () => {
-  await page.getByRole('button', { name: 'Respaldos' }).click();
+  await abrirAjustes(page, 'Respaldos');
   await expect(page.getByText('Todavía no hay ninguno.')).toBeVisible();
   await expect(page.getByText(backupDir, { exact: true })).toBeVisible();
   await respaldar();
@@ -82,7 +82,8 @@ test('el personal no ve la pantalla ni puede llamar los canales', async () => {
   await intentarEntrar(page, ANA.name, ANA.temporal);
   await expect(page.getByLabel('Contraseña actual')).toBeVisible(); // ya hay sesión
   expect(await invoke(page, 'auth.changePassword', { current: ANA.temporal, next: ANA.password })).toMatchObject({ ok: true });
-  await expect(page.getByRole('heading', { name: `Hola, ${ANA.name}` })).toBeVisible();
+  await esperarVenta(page, ANA.name);
+  await expect(page.getByRole('button', { name: 'Ajustes' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Respaldos' })).toHaveCount(0);
   for (const canal of CANALES) expect(await invoke(page, canal), canal).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
   expect(copias(backupDir)).toHaveLength(2);
@@ -92,7 +93,7 @@ test('al reabrir el mismo día no hace otro automático', async () => {
   await app.close();
   ({ app, page } = await launch(dataDir, backupDir));
   await entrar(page, ADMIN.name, ADMIN.password);
-  await page.getByRole('button', { name: 'Respaldos' }).click();
+  await abrirAjustes(page, 'Respaldos');
   await expect(page.getByText(/^A mano · /)).toBeVisible();
   expect(copias(backupDir)).toHaveLength(2);
 });

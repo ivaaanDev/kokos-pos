@@ -34,6 +34,25 @@ export function businessDate(iso: string): string {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
+/** La hora de la pizzería en una hora UTC, como la pide un campo de hora: «14:30». */
+export function businessTime(iso: string): string {
+  const { hour, minute } = localParts(iso);
+  return `${pad(hour)}:${pad(minute)}`;
+}
+
+/**
+ * Al revés: un día («2026-12-19») y una hora («14:30») de la pizzería, en ISO UTC. Usa siempre TIME_ZONE, así que el
+ * reloj de la PC puede estar en otra zona. null si no es una fecha y hora que existan.
+ */
+export function businessToIso(date: string, time: string): string | null {
+  const wanted = Date.parse(`${date}T${time}:00.000Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || Number.isNaN(wanted)) return null;
+  const { year, month, day, hour, minute } = localParts(new Date(wanted).toISOString());
+  const offset = Date.UTC(year, month - 1, day, hour, minute) - wanted;
+  const iso = new Date(wanted - offset).toISOString();
+  return businessDate(iso) === date && businessTime(iso) === time ? iso : null;
+}
+
 /** «sáb 19 dic 2026». */
 export function formatDate(iso: string): string {
   const { year, month, day } = localParts(iso);

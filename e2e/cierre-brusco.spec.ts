@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crearPrimerAdmin, entrar, intentarEntrar, invoke, launch, matarArbol, salir, SUCURSAL } from './helpers';
+import { abrirAjustes, crearPrimerAdmin, entrar, intentarEntrar, invoke, launch, matarArbol, salir, SUCURSAL } from './helpers';
 
 const ADMIN = { name: 'Ivan', password: 'clave-de-ivan' };
 const ANA = { name: 'Ana', password: 'temporal-ana' };
@@ -66,6 +66,6 @@ test('tras matar el proceso de golpe, el admin sigue y el personal sigue bloquea
 
   // El admin entra y ve el bloqueo.
   await entrar(page, ADMIN.name, ADMIN.password);
-  await page.getByRole('button', { name: 'Usuarios' }).click();
+  await abrirAjustes(page, 'Usuarios');
   await expect(page.getByRole('listitem', { name: ANA.name })).toContainText('Bloqueado hasta las');
 });

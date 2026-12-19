@@ -1,0 +1,137 @@
+// El marco de la caja: barra lateral, pantalla, barra de estado y avisos (DISENO, «Marco de la caja»).
+// Los avisos salen abajo, sobre el catálogo: nunca sobre el pedido, y nunca quitan el foco.
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { APP_NAME, can, formatDate, formatTime } from '@pos/core';
+import type { AppInfo, CurrentOperator, PrinterStatus } from '@pos/contracts';
+import {
+  BookOpen, KeyRound, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
+} from '@pos/ui';
+import logoUrl from '@pos/ui/logo.svg';
+import { call, errorMessage, onEvent } from './lib/ipc';
+import { Ajustes } from './screens/Ajustes';
+import { CambiarContrasena } from './screens/CambiarContrasena';
+import { Diagnostico } from './screens/Diagnostico';
+import { Menu } from './screens/Menu';
+import { Respaldos } from './screens/Respaldos';
+import { Usuarios } from './screens/Usuarios';
+import { useSale } from './venta/useSale';
+import { Venta } from './venta/Venta';
+
+type View = 'venta' | 'menu' | 'ajustes' | 'usuarios' | 'diagnostico' | 'respaldos' | 'contrasena';
+
+/** Ids de los avisos que no son de `useNotices`, que cuenta desde 1. */
+const STUCK = -1;
+const FAILED = -2;
+const RECOVERED = -3;
+
+const nowLabel = (): string => {
+  const iso = new Date().toISOString();
+  return `${formatTime(iso)} · ${formatDate(iso)}`;
+};
+
+function Reloj() {
+  const [clock, setClock] = useState(nowLabel);
+  useEffect(() => {
+    const timer = setInterval(() => setClock(nowLabel()), 5_000);
+    return () => clearInterval(timer);
+  }, []);
+  return clock;
+}
+
+export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }: {
+  readonly operator: CurrentOperator;
+  readonly branchName: string;
+  readonly info: AppInfo | null;
+  /** La ventana se cayó y volvió: el aviso, o null. */
+  readonly recovered: string | null;
+  readonly onRecoveredSeen: () => void;
+}) {
+  const [view, setView] = useState<View>('venta');
+  const [printer, setPrinter] = useState<PrinterStatus | null>(null);
+  const { notices, show, dismiss } = useNotices();
+  const sale = useSale(show, dismiss);
+  const fail = (err: unknown): void => { show({ kind: 'error', text: errorMessage(err) }); };
+
+  useEffect(() => {
+    const off = onEvent('printer.changed', setPrinter);
+    // Si el evento llega antes que la respuesta, gana el evento.
+    call('printer.status').then((first) => setPrinter((prev) => prev ?? first), (err: unknown) => show({ kind: 'error', text: errorMessage(err) }));
+    return off;
+  }, [show]);
+
+  // Qué pestañas salen es solo una pista: quien decide es main, en cada canal.
+  const canMenu = can(operator, 'catalogo.editar');
+  const canUsers = can(operator, 'usuarios.admin');
+  const canConfig = can(operator, 'config.admin');
+
+  // Ctrl+Shift+D abre Diagnóstico o regresa a Venta.
+  useEffect(() => {
+    if (!canConfig) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyD') {
+        e.preventDefault();
+        if (!e.repeat) setView((current) => (current === 'diagnostico' ? 'venta' : 'diagnostico'));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canConfig]);
+
+  const actOnPrinter = (channel: 'printer.cancelPending' | 'printer.dismissNotice'): void => { call(channel).then(setPrinter, fail); };
+  const logout = (): void => { call('auth.logout').catch(fail); };
+
+  const shown: NoticeItem[] = [
+    ...(recovered === null ? [] : [{ id: RECOVERED, kind: 'warning' as const, text: sale.folioBefore === null ? recovered : `${recovered} Último pedido guardado: ${sale.folioBefore}.` }]),
+    ...(printer?.notices ?? []).map((notice): NoticeItem => (notice.kind === 'stuck'
+      ? {
+          id: STUCK, kind: 'error', title: notice.title, text: notice.detail, isPinned: true,
+          action: { label: 'Cancelar impresión', onPress: () => actOnPrinter('printer.cancelPending') },
+        }
+      : { id: FAILED, kind: 'error', title: notice.title, text: notice.detail })),
+    ...notices,
+  ];
+  const onDismiss = (id: number): void => {
+    if (id === FAILED) actOnPrinter('printer.dismissNotice');
+    else if (id === RECOVERED) onRecoveredSeen();
+    else if (id > 0) dismiss(id);
+  };
+
+  let screen: ReactNode;
+  if (view === 'menu' && canMenu) screen = <Menu onBack={() => setView('venta')} />;
+  else if (view === 'usuarios' && canUsers) screen = <Usuarios operator={operator} onBack={() => setView('ajustes')} />;
+  else if (view === 'diagnostico' && canConfig) screen = <Diagnostico canCrash={info !== null && !info.isPackaged} />;
+  else if (view === 'respaldos' && canConfig) screen = <Respaldos onBack={() => setView('ajustes')} show={show} />;
+  else if (view === 'contrasena') {
+    screen = <CambiarContrasena operator={operator} onBack={() => setView('venta')} onDone={() => { setView('venta'); show({ kind: 'success', text: 'Contraseña cambiada.' }); }} />;
+  } else if (view === 'ajustes' && (canUsers || canConfig)) {
+    screen = <Ajustes operator={operator} version={info?.version ?? null} onOpen={setView} />;
+  } else screen = null;
+
+  return (
+    <div className={screen ? 'marco' : 'marco marco--venta'}>
+      <h1 className="marco__name">{APP_NAME}</h1>
+      <Sidebar
+        logoUrl={logoUrl} logoLabel="Koko's Pizza"
+        footer={<UserMenu name={operator.name} items={[
+          { id: 'usuario', label: 'Cambiar usuario', icon: Users, onPress: logout },
+          { id: 'contrasena', label: 'Cambiar contraseña', icon: KeyRound, onPress: () => setView('contrasena') },
+        ]} />}
+      >
+        <NavTab icon={ShoppingBag} isActive={screen === null} onPress={() => setView('venta')}>Venta</NavTab>
+        {canMenu ? <NavTab icon={BookOpen} isActive={view === 'menu'} onPress={() => setView('menu')}>Menú</NavTab> : null}
+        {canUsers || canConfig
+          ? <NavTab icon={Settings} isActive={view === 'ajustes' || view === 'usuarios' || view === 'diagnostico' || view === 'respaldos'} onPress={() => setView('ajustes')}>Ajustes</NavTab>
+          : null}
+      </Sidebar>
+      <main className={screen ? 'marco__screen' : 'marco__sale'}>{screen ?? <Venta operator={operator} sale={sale} />}</main>
+      <div className="marco__notices"><NoticeRegion notices={shown} onDismiss={onDismiss} /></div>
+      <div className="marco__status">
+        <StatusBar
+          branch={/^sucursal\b/i.test(branchName) ? branchName : `Sucursal ${branchName}`}
+          printer={printer?.state ?? 'checking'} printerDetail={printer?.detail ?? null} clock={<Reloj />}
+        />
+      </div>
+    </div>
+  );
+}

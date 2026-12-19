@@ -10,7 +10,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crearPrimerAdmin, entrar, launch } from './helpers';
+import { crearPrimerAdmin, entrar, launch, invoke } from './helpers';
 
 // La traza captura la ventana en segundo plano, o sea, órdenes pendientes justo cuando se cae.
 test.use({ trace: 'off' });
@@ -40,6 +40,22 @@ test('si la ventana se cae, se recarga sola, lo avisa y la sesión sigue', async
   // Diagnóstico pide `config.admin` (A3): se crea el admin y se entra.
   await crearPrimerAdmin(page, 'Ivan', 'clave-de-ivan');
   await entrar(page, 'Ivan', 'clave-de-ivan');
+
+  // Un pedido guardado y otro a medias (E1a): el de a medias vive en main y vuelve con la ventana nueva.
+  const category = (await invoke(page, 'catalog.saveCategory', { name: 'Bebidas', emoji: '🥤' })) as { data: { id: string } };
+  expect(await invoke(page, 'catalog.saveProduct', {
+    categoryId: category.data.id, name: 'Refresco 2 L', priceCents: 5000, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0,
+  })).toMatchObject({ ok: true });
+  await page.getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByRole('button', { name: 'Venta' }).click();
+  const refresco = page.getByRole('region', { name: 'Productos' }).getByRole('button', { name: /Refresco/ });
+  await refresco.click();
+  await page.getByRole('button', { name: 'Guardar comanda' }).click();
+  await expect(page.getByText(/Pedido 1 guardado\./)).toBeVisible();
+  await refresco.click();
+  await refresco.click();
+  await expect(page.getByRole('button', { name: 'Cobrar $100.00' })).toBeVisible();
+
   await page.keyboard.press('Control+Shift+D');
   await expect(page.getByRole('button', { name: 'Forzar caída de la ventana' })).toBeVisible();
 
@@ -69,7 +85,9 @@ test('si la ventana se cae, se recarga sola, lo avisa y la sesión sigue', async
   await expect.poll(screenText, { timeout: 20_000 }).toContain('La pantalla se cerró y se recuperó sola.');
   expect(await screenText()).toContain("Koko's POS");
   // La sesión vive en main: la ventana nueva sigue con el mismo usuario, sin pedir la contraseña.
-  await expect.poll(screenText, { timeout: 20_000 }).toContain('Hola, Ivan');
+  await expect.poll(screenText, { timeout: 20_000 }).toMatch(/Ivan[\s\S]*Pedido/);
+  await expect.poll(screenText).toContain('Cobrar $100.00');
+  await expect.poll(screenText).toContain('Último pedido guardado: 1.');
   const newPid = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getOSProcessId());
   expect(newPid).not.toBe(oldPid); // es otro proceso de ventana, no la pantalla de antes
   expect(app.windows()).toHaveLength(1);
