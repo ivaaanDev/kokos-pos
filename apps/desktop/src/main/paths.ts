@@ -12,8 +12,10 @@ export interface AppPaths {
   /** Carpeta de datos del usuario (%APPDATA%\KokosPOS en Windows). Nunca junto al .exe. */
   readonly data: string;
   readonly database: string;
-  /** Respaldos automáticos (por ahora, solo el previo a migrar). */
+  /** Respaldos dentro de los datos: los de antes de migrar y la copia interna de cada respaldo. */
   readonly backups: string;
+  /** Carpeta externa de respaldos por omisión, fuera de los datos: Documentos\KokosPOS\Respaldos. */
+  readonly externalBackups: string;
   /** Migraciones de drizzle. Dentro del .asar en la app instalada (fs puede leerlo). */
   readonly migrations: string;
   /** Datos temporales de cada impresión. Se borran al terminar. */
@@ -44,8 +46,18 @@ export function resolvePaths(): AppPaths {
     data,
     database: join(data, 'datos', 'caja.db'),
     backups: join(data, 'respaldos'),
+    externalBackups: externalBackupsDir(app.isPackaged, process.env, data, () => app.getPath('documents')),
     migrations: join(app.getAppPath(), 'drizzle'),
     printTemp: join(data, 'impresion'),
     rawPrintScript: join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'), 'raw-print.ps1'),
   };
+}
+
+/**
+ * En desarrollo y en las pruebas no se ensucia Documentos: POS_BACKUP_DIR, o una carpeta hermana de los datos.
+ * En la app instalada POS_BACKUP_DIR se ignora siempre.
+ */
+export function externalBackupsDir(isPackaged: boolean, env: NodeJS.ProcessEnv, data: string, documents: () => string): string {
+  if (isPackaged) return join(documents(), DATA_DIR_NAME, 'Respaldos');
+  return env['POS_BACKUP_DIR'] || `${data} (respaldos externos)`;
 }

@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -282,5 +282,27 @@ describe('retryBusy', () => {
       }, 0),
     ).toThrow('no existe');
     expect(calls).toBe(1);
+  });
+});
+
+describe.runIf(process.platform !== 'win32')('permisos en Linux', () => {
+  const mode = (...path: string[]) => statSync(join(root, ...path)).mode & 0o777;
+
+  it('datos/ y respaldos/ quedan en 0700, y la base y sus archivos en 0600', () => {
+    const o = open(makeMigrations([{ tag: '0000_inicial', sql: V0 }]));
+    expect(mode('datos')).toBe(0o700);
+    for (const f of ['caja.db', 'caja.db-wal', 'caja.db-shm']) expect(mode('datos', f), f).toBe(0o600);
+    o.sqlite.close();
+  });
+
+  it('una caja que ya existía con permisos abiertos se corrige al abrir', () => {
+    const v0 = makeMigrations([{ tag: '0000_inicial', sql: V0 }]);
+    seed(v0);
+    chmodSync(join(root, 'datos'), 0o755);
+    chmodSync(dbFile(), 0o644);
+    const o = open(makeMigrations([{ tag: '0000_inicial', sql: V0 }, { tag: '0001_padre', sql: REBUILD_PARENT_OK }]));
+    expect([mode('datos'), mode('datos', 'caja.db'), mode('respaldos')]).toEqual([0o700, 0o600, 0o700]);
+    expect(statSync(o.preMigrationBackup!).mode & 0o777).toBe(0o600);
+    o.sqlite.close();
   });
 });

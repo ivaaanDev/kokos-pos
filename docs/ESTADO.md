@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(ui): tokens y componentes base de Koko's (B2) (#12).
+**Último commit en develop:** feat(desktop): impresora real con vigilancia de la cola y cancelar impresión (C2) (#13).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** ninguna. La C2 está hecha (rama `feat/c2-impresora`, PR #13 a `develop`), sin mezclar hasta el OK de Ivan.
+**Tarea en curso:** la E1 (rama `feat/e1-venta`). La E5 está hecha (rama `feat/e5-respaldos`), sin mezclar hasta el OK de Ivan; se mezcla antes que la E1.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -97,6 +97,18 @@
   - **Para probar en Fedora:** `POS_FAKE_PRINTER=Simulada POS_DATA_DIR=/tmp/kokos npm run dev`; con `atorada` en `/tmp/kokos/impresora-simulada.txt`, el trabajo se queda, como con la impresora apagada.
   - **Pruebas:** unitarias de cada parte y e2e `impresion.spec.ts`. La cola real de Windows (atorar, cancelar sin tocar lo ajeno, salir) solo corre en el CI.
 
+- **E5 · Respaldos** (rama `feat/e5-respaldos`). Desde Mostrador F2, adaptado:
+  - **`BackupService`** (`services/backup.ts`): `.backup()` a un `.tmp`, `integrity_check`, renombrado y copia externa. Un solo archivo, 30 por carpeta, sin tocar otros. Si OneDrive o el antivirus tienen el archivo, reintenta 3 veces.
+  - **Cuándo:** uno por día de negocio (al abrir y cada 30 minutos revisa si falta) y a mano. Sin sucursal no hay automático.
+  - **Dónde:** `<datos>\respaldos` y, afuera, la carpeta elegida o `Documentos\KokosPOS\Respaldos`. Si la elegida no está, usa la de por omisión con aviso y no la recrea.
+  - **Permiso `config.admin`:** canales `backup.status`, `backup.now`, `backup.pickFolder` y `backup.useDefaultFolder`, pantalla Respaldos y evento `backup.changed` (no se manda a otra sesión: trae rutas).
+  - **Bitácora:** `respaldo.manual` y `respaldo.carpeta`, sin rutas. El log tampoco las lleva en lo de respaldos.
+  - **Linux:** `datos/`, `respaldos/` y la carpeta de por omisión en 0700; la base y los respaldos en 0600 (`private-files.ts`).
+  - **Tema oscuro:** la caja ya carga `@pos/ui/styles.css` con `data-theme="dark"`. Las demás pantallas siguen en HTML simple.
+  - **Medido en Fedora:** `integrity_check` detiene main ~0.1 s con 5,000 pedidos (24 MB) y ~0.5 s con 20,000 (96 MB).
+  - **Restaurar, a mano:** cerrar la app; en `%APPDATA%\KokosPOS\datos`, apartar `caja.db`, `caja.db-wal` y `caja.db-shm`; copiar ahí el respaldo con el nombre `caja.db`; abrir.
+  - **Pruebas:** unitarias de la regla, el servicio, los canales, los permisos de Linux y las variables de prueba; e2e `respaldos.spec.ts`.
+
 ## Siguiente
 
 - La E1 (venta y cobro), que usa `OrderService`, `newOrderJob`, `PrintingService` y los componentes de `@pos/ui`.
@@ -113,6 +125,8 @@
 
 **Técnicos:**
 - **Caja, próxima visita:** lo que faltó de la C2: cerrar y abrir la app con un trabajo atorado, escribir mientras sale el aviso y dejar la app abierta 5 minutos.
+- **Caja, próxima visita (E5):** revisar si Documentos está en OneDrive (existe `C:\Users\Ivan\OneDrive`). Elegir una USB, escribir de inmediato al cerrar el diálogo, respaldar, desconectarla y respaldar otra vez. Medir `integrity_check` ahí: el log dice «revisado en N ms».
+- **E3:** llamar `backup.afterCorte()` justo después de confirmar la transacción del corte, sin esperarla. Mientras tanto, lo vendido hoy se respalda hasta mañana, salvo que se haga uno a mano. Cambiar también el texto de la pantalla Respaldos.
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
 - **E1:** decidir cómo se vuelve a mandar una orden de cocina que se canceló o falló. «Reimprimir cocina» diría «REIMPRESIÓN» en algo que cocina nunca recibió, y podrían ignorarlo.
 - **E1:** canales del pedido con sus permisos y límites de texto y cantidad en el contrato; ajuste del anticipo mínimo ($100) con su aviso y bitácora (`isBelowMinDeposit` ya está).

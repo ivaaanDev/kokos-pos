@@ -3,7 +3,7 @@
 
 import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 export const APP_DIR = resolve(__dirname, '../apps/desktop');
 // En contenedores Linux que corren como root, Chromium exige --no-sandbox. En Windows no aplica.
@@ -14,10 +14,11 @@ export interface Launched {
   readonly page: Page;
 }
 
-export async function launch(dataDir: string): Promise<Launched> {
+/** Los respaldos externos van dentro de `dataDir` si no se dice otra cosa: así se borran con ella y no quedan sueltos. */
+export async function launch(dataDir: string, backupDir = join(dataDir, 'respaldos-externos')): Promise<Launched> {
   const app = await electron.launch({
     args: [...EXTRA_ARGS, APP_DIR],
-    env: { ...process.env, POS_DATA_DIR: dataDir, POS_NO_MAXIMIZE: '1', ELECTRON_RENDERER_URL: '' },
+    env: { ...process.env, POS_DATA_DIR: dataDir, POS_BACKUP_DIR: backupDir, POS_NO_MAXIMIZE: '1', ELECTRON_RENDERER_URL: '' },
   });
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
