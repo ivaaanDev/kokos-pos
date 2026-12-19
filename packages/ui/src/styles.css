@@ -1,0 +1,5 @@
+/* La única hoja que importan la caja y el monitor: `import '@pos/ui/styles.css'`. */
+@import './fonts/inter.css';
+@import './tokens/tokens.css';
+@import './base.css';
+@import './components/components.css';

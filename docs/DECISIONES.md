@@ -252,3 +252,26 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - El cajón depende de la impresora: apagada, no abre. Hace falta la llave.
 - Si la app se cierra, lo que esperaba se pierde (queda en el log); el pedido sigue en la base.
 - **Por medir** en `docs/C2-VISITA.md`: si el driver reporta el estado, si 8 s y 60 s son buenos tiempos y qué sale después de cancelar.
+
+---
+
+## ADR-016 · Dependencias de `@pos/ui`
+
+**Contexto.** La B2 crea los componentes. React Aria Components ya estaba en el stack (ADR-003); faltaban los íconos que pide `DISENO.md` y cómo probar componentes.
+
+**Decisión.** Versiones exactas. **Ninguna es nativa** ni corre código al instalarse.
+
+| Paquete | Versión | Para qué | ¿Llega a la caja? |
+|---|---|---|---|
+| `react-aria-components` | 1.23.0 | Componentes accesibles. Primera vez que se instala | Sí |
+| `lucide-react` | 1.94.0 | Íconos de interfaz (licencia ISC). Solo se empaqueta el que se usa | Sí |
+| `jsdom` | 31.3.0 | Página simulada para las pruebas de componentes en Vitest | No |
+| `@testing-library/react` | 16.3.3 | Montar componentes y buscarlos por su papel y su texto | No |
+
+**Inter no es dependencia:** va el archivo oficial 4.1 con su licencia OFL en `packages/ui/src/fonts/`.
+
+**Alternativas descartadas.**
+- Copiar los SVG de Figma: unos 46 archivos a mantener a mano.
+- Probar solo con Playwright: más lento, y hoy las e2e abren la caja, no la galería.
+
+**Consecuencias.** El ADR-011 aplica a las dos primeras: un aviso de seguridad en ellas se atiende de inmediato.

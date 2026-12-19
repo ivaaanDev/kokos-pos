@@ -1,0 +1,80 @@
+/* Generado desde tokens.ts con `npm run tokens -w @pos/ui`. No se edita a mano. */
+
+:root {
+  --space-8: 8px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --radius-control: 8px;
+  --radius-checkbox: 4px;
+  --size-control: 48px;
+  --size-tile-min: 56px;
+  --size-tile-product: 88px;
+  --size-icon: 24px;
+  --size-icon-small: 16px;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --text-title: 600 28px/36px var(--font-family);
+  --tracking-title: -0.01em;
+  --text-section: 600 20px/28px var(--font-family);
+  --tracking-section: 0em;
+  --text-body: 400 16px/24px var(--font-family);
+  --tracking-body: 0em;
+  --text-detail: 400 13px/16px var(--font-family);
+  --tracking-detail: 0em;
+  --text-total-register: 700 40px/48px var(--font-family);
+  --tracking-total-register: -0.01em;
+  --text-total-monitor: 700 32px/40px var(--font-family);
+  --tracking-total-monitor: -0.01em;
+  --font-emoji: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji';
+  --font-family: 'Inter', 'Segoe UI', system-ui, sans-serif, var(--font-emoji);
+}
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #14100D;
+  --color-surface: #1F1915;
+  --color-surface-raised: #2A221D;
+  --color-control: #2A221D;
+  --color-control-hover: #342A24;
+  --color-border: #3A302A;
+  --color-border-strong: #857669;
+  --color-text: #F5EFE9;
+  --color-text-muted: #B8ADA3;
+  --color-text-subtle: #A0948A;
+  --color-accent: #E8743B;
+  --color-accent-hover: #F08954;
+  --color-on-accent: #1A0F08;
+  --color-accent-text: #E8743B;
+  --color-accent-subtle: #3D2418;
+  --color-success: #4CB782;
+  --color-danger: #F26A5F;
+  --color-warning: #E5B53A;
+  --color-scrim: rgb(0 0 0 / 65%);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --color-bg: #FAF7F4;
+  --color-surface: #FFFFFF;
+  --color-surface-raised: #F1EBE5;
+  --color-control: #FFFFFF;
+  --color-control-hover: #F1EBE5;
+  --color-border: #E2D9D1;
+  --color-border-strong: #877A70;
+  --color-text: #1A1411;
+  --color-text-muted: #6B6058;
+  --color-text-subtle: #70655C;
+  --color-accent: #E8743B;
+  --color-accent-hover: #F08954;
+  --color-on-accent: #1A0F08;
+  --color-accent-text: #B83C0A;
+  --color-accent-subtle: #FDEBDF;
+  --color-success: #1B7046;
+  --color-danger: #B91C1C;
+  --color-warning: #855600;
+  --color-scrim: rgb(26 20 17 / 60%);
+}

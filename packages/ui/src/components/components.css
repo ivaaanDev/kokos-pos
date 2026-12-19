@@ -1,0 +1,801 @@
+/*
+  Los estados salen de los atributos de React Aria (data-hovered, data-focus-visible, data-selected…).
+  El borde es una sombra interior: pasa de 1 a 2 px sin mover nada.
+*/
+
+.k-button,
+.k-icon-button,
+.k-choice,
+.k-product,
+.k-line,
+.k-row,
+.k-tab {
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  background: transparent;
+  color: var(--color-text);
+  font: var(--text-body);
+  text-align: start;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.k-button[data-focus-visible],
+.k-icon-button[data-focus-visible],
+.k-choice[data-focus-visible],
+.k-product[data-focus-visible],
+.k-line[data-focus-visible],
+.k-row[data-focus-visible],
+.k-tab[data-focus-visible],
+.k-checkbox[data-focus-visible] {
+  outline-color: var(--color-text);
+}
+
+[class^='k-'][data-disabled] {
+  cursor: default;
+}
+
+/* ---- Botón ---- */
+
+.k-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  height: var(--size-control);
+  padding: 0 var(--space-24);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.k-button--primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.k-button--primary:is([data-hovered], [data-pressed]) {
+  background: var(--color-accent-hover);
+}
+
+.k-button--secondary {
+  background: var(--color-control);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.k-button--secondary:is([data-hovered], [data-pressed]) {
+  background: var(--color-control-hover);
+}
+
+.k-button--danger {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-danger);
+  color: var(--color-danger);
+}
+
+.k-button--danger:is([data-hovered], [data-pressed]),
+.k-button--ghost:is([data-hovered], [data-pressed]) {
+  background: var(--color-surface-raised);
+}
+
+.k-button:is([data-disabled], [data-pending]) {
+  background: var(--color-surface-raised);
+  box-shadow: none;
+}
+
+.k-button[data-disabled] {
+  color: var(--color-text-subtle);
+}
+
+.k-button--ghost[data-disabled] {
+  background: transparent;
+}
+
+.k-button[data-pending] {
+  color: var(--color-text);
+  cursor: default;
+}
+
+.k-spin {
+  animation: k-spin 1s linear infinite;
+}
+
+@keyframes k-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .k-spin {
+    animation: none;
+  }
+}
+
+.k-icon-button {
+  display: inline-grid;
+  flex: none;
+  width: var(--size-control);
+  height: var(--size-control);
+  padding: 0;
+  place-items: center;
+}
+
+.k-icon-button--outlined {
+  background: var(--color-control);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.k-icon-button:is([data-hovered], [data-pressed]) {
+  background: var(--color-control-hover);
+}
+
+.k-icon-button[data-disabled] {
+  background: transparent;
+  color: var(--color-text-subtle);
+}
+
+.k-icon-button--outlined[data-disabled] {
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+/* ---- Campo ---- */
+
+.k-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  width: 100%;
+}
+
+.k-field__label {
+  color: var(--color-text-muted);
+  font: var(--text-detail);
+  font-weight: var(--weight-semibold);
+}
+
+.k-field__input {
+  width: 100%;
+  height: var(--size-control);
+  padding: 0 var(--space-16);
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  background: var(--color-bg);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  color: var(--color-text);
+  font: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+
+.k-field__input::placeholder {
+  color: var(--color-text-subtle);
+  opacity: 1;
+}
+
+/* En un campo, el foco es su propio borde. */
+.k-field__input[data-focused] {
+  box-shadow: inset 0 0 0 2px var(--color-text);
+}
+
+.k-field__input[data-invalid] {
+  box-shadow: inset 0 0 0 2px var(--color-danger);
+}
+
+/* Con error, el borde rojo se queda y el foco va por fuera. */
+.k-field__input[data-invalid][data-focused] {
+  outline-color: var(--color-text);
+}
+
+.k-field__input[data-disabled] {
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-text-subtle);
+  opacity: 1;
+}
+
+.k-field__hint {
+  color: var(--color-text-subtle);
+  font: var(--text-detail);
+}
+
+.k-field__error {
+  display: flex;
+  gap: var(--space-8);
+  color: var(--color-danger);
+  font: var(--text-detail);
+}
+
+.k-field[data-disabled] .k-field__label {
+  color: var(--color-text-subtle);
+}
+
+/* ---- Casilla ---- */
+
+.k-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: var(--size-control);
+  border-radius: var(--radius-control);
+  outline: 2px solid transparent;
+  outline-offset: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.k-checkbox__box {
+  display: grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-checkbox);
+  background: var(--color-bg);
+  box-shadow: inset 0 0 0 2px var(--color-border-strong);
+  color: var(--color-accent-text);
+  place-items: center;
+}
+
+.k-checkbox[data-hovered] .k-checkbox__box {
+  background: var(--color-control-hover);
+}
+
+.k-checkbox[data-selected] .k-checkbox__box {
+  background: var(--color-accent-subtle);
+  box-shadow: inset 0 0 0 2px var(--color-accent-text);
+}
+
+.k-checkbox[data-disabled] {
+  color: var(--color-text-subtle);
+}
+
+.k-checkbox[data-disabled] .k-checkbox__box {
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 2px var(--color-border);
+  color: var(--color-text-subtle);
+}
+
+/* ---- Mosaico de producto: contorno suave, como en Figma (DISENO.md, «border») ---- */
+
+.k-product {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  width: 100%;
+  min-height: var(--size-tile-product);
+  padding: var(--space-8) var(--space-16);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.k-product:is([data-hovered], [data-pressed]) {
+  background: var(--color-control-hover);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.k-product__image {
+  display: grid;
+  flex: none;
+  overflow: hidden;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  place-items: center;
+}
+
+.k-product:is([data-hovered], [data-pressed]) .k-product__image {
+  background: var(--color-border);
+}
+
+.k-product__image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.k-product__name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.k-product__price {
+  color: var(--color-text-muted);
+}
+
+/* ---- Lo que se elige: modificador, método de pago y chip ---- */
+
+.k-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: var(--size-control);
+  background: var(--color-control);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.k-choice:is([data-hovered], [data-pressed]) {
+  background: var(--color-control-hover);
+}
+
+.k-choice[data-selected] {
+  background: var(--color-accent-subtle);
+  box-shadow: inset 0 0 0 2px var(--color-accent-text);
+  font-weight: var(--weight-semibold);
+}
+
+.k-choice[data-disabled] {
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-text-subtle);
+}
+
+.k-modifier {
+  width: 100%;
+  min-height: var(--size-tile-min);
+  padding: var(--space-8) var(--space-16);
+}
+
+.k-modifier__detail {
+  color: var(--color-text-muted);
+  font: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+}
+
+.k-modifier[data-disabled] .k-modifier__detail {
+  color: inherit;
+}
+
+.k-modifier__check {
+  color: var(--color-accent-text);
+  visibility: hidden;
+}
+
+.k-modifier[data-selected] .k-modifier__check {
+  visibility: visible;
+}
+
+.k-modifier[data-disabled] .k-modifier__check {
+  color: inherit;
+}
+
+.k-payment {
+  display: flex;
+  gap: var(--space-8);
+}
+
+.k-payment__field {
+  flex: 1;
+  min-width: 0;
+}
+
+.k-payment__option {
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.k-payment__option .k-icon {
+  color: var(--color-text-muted);
+}
+
+.k-payment__option[data-selected] .k-icon {
+  color: var(--color-accent-text);
+}
+
+.k-payment__option[data-disabled] .k-icon {
+  color: inherit;
+}
+
+/* En un celular no caben tres en fila con su texto. */
+@media (width < 480px) {
+  .k-payment {
+    flex-direction: column;
+  }
+}
+
+.k-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-16);
+}
+
+.k-chip {
+  padding: 0 var(--space-16);
+  white-space: nowrap;
+}
+
+/* ---- Cantidad ---- */
+
+.k-quantity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.k-quantity__value {
+  min-width: var(--size-control);
+  font: var(--text-section);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* ---- Tarjeta y diálogo ---- */
+
+.k-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-24);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.k-scrim {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  padding: var(--space-16);
+  background: var(--color-scrim);
+  place-items: center;
+}
+
+.k-modal {
+  display: flex;
+  width: 100%;
+  max-width: 560px;
+  max-height: 100%;
+  min-height: 0;
+}
+
+.k-dialog {
+  display: flex;
+  overflow: hidden;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-surface);
+}
+
+.k-dialog__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-16) var(--space-16) var(--space-16) var(--space-24);
+}
+
+.k-dialog__header .k-section {
+  flex: 1;
+  min-width: 0;
+}
+
+/* El relleno de arriba deja ver el contorno de foco del primer control. */
+.k-dialog__content {
+  display: flex;
+  overflow-y: auto;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin-top: -8px;
+  padding: 8px var(--space-24) var(--space-24);
+}
+
+.k-dialog__footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-16);
+  padding: var(--space-16) var(--space-24);
+  border-top: 1px solid var(--color-border);
+}
+
+.k-dialog__start {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- Aviso. Dónde va en la pantalla lo decide cada pantalla: nunca sobre el pedido ni sobre Cobrar ---- */
+
+.k-notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  width: 100%;
+  max-width: 480px;
+}
+
+.k-notice {
+  --k-notice-color: var(--color-success);
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  min-height: var(--size-tile-min);
+  padding: var(--space-8) var(--space-8) var(--space-8) var(--space-16);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--k-notice-color);
+}
+
+.k-notice--warning {
+  --k-notice-color: var(--color-warning);
+}
+
+.k-notice--error {
+  --k-notice-color: var(--color-danger);
+}
+
+.k-notice__icon {
+  color: var(--k-notice-color);
+}
+
+.k-notice__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.k-notice .k-button {
+  padding: 0 var(--space-16);
+  background: transparent;
+}
+
+.k-notice .k-button:is([data-hovered], [data-pressed]) {
+  background: var(--color-control-hover);
+}
+
+.k-notice .k-icon-button {
+  color: var(--color-text-muted);
+}
+
+/* ---- Etiqueta de estado ---- */
+
+.k-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  font: var(--text-detail);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+}
+
+.k-status--unpaid,
+.k-status--partial {
+  color: var(--color-warning);
+}
+
+.k-status--paid {
+  color: var(--color-success);
+}
+
+.k-status--delivered {
+  color: var(--color-text-muted);
+}
+
+.k-status--cancelled {
+  color: var(--color-danger);
+}
+
+/* ---- Renglón del pedido ---- */
+
+.k-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: var(--size-tile-min);
+  padding: var(--space-16);
+}
+
+div.k-line {
+  cursor: default;
+}
+
+.k-line:is([data-hovered], [data-pressed]) {
+  background: var(--color-control-hover);
+}
+
+.k-line__quantity {
+  flex: none;
+  min-width: 24px;
+  color: var(--color-text-muted);
+  font-weight: var(--weight-semibold);
+}
+
+.k-line__pencil {
+  color: var(--color-text-muted);
+  visibility: hidden;
+}
+
+.k-line:is([data-hovered], [data-pressed], [data-focus-visible]) .k-line__pencil,
+.k-line__pencil--always {
+  visibility: visible;
+}
+
+/* ---- Renglones de lista: comandas y catálogo, también con contorno suave ---- */
+
+.k-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-8) var(--space-16);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+
+.k-row:is([data-hovered], [data-pressed]) {
+  background: var(--color-control-hover);
+}
+
+.k-row[aria-current] {
+  background: var(--color-accent-subtle);
+  box-shadow: inset 0 0 0 2px var(--color-accent-text);
+}
+
+.k-row__icon {
+  color: var(--color-text-muted);
+}
+
+.k-row[aria-current] .k-row__icon {
+  color: var(--color-accent-text);
+}
+
+.k-row__name {
+  overflow: hidden;
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-row__kitchen {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+  height: 32px;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--color-warning);
+  color: var(--color-warning);
+  font: var(--text-detail);
+  font-weight: var(--weight-semibold);
+}
+
+.k-row__status {
+  display: flex;
+  flex: none;
+  width: 120px;
+}
+
+.k-row__balance {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  width: 96px;
+}
+
+.k-row--inactive :is(.k-row__name, .k-detail, .k-amount),
+.k-row__inactive {
+  color: var(--color-text-subtle);
+}
+
+.k-row--inactive .k-emoji {
+  opacity: 0.5;
+}
+
+.k-row__inactive {
+  flex: none;
+  font: var(--text-detail);
+  font-weight: var(--weight-semibold);
+}
+
+/* ---- Navegación y barra de estado ---- */
+
+.k-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  width: 80px;
+  height: 64px;
+  padding: 0;
+  color: var(--color-text-muted);
+  font: var(--text-detail);
+}
+
+.k-tab:is([data-hovered], [data-pressed]) {
+  background: var(--color-control-hover);
+}
+
+.k-tab[aria-current] {
+  background: var(--color-accent-subtle);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.k-tab[aria-current] .k-icon {
+  color: var(--color-accent-text);
+}
+
+.k-statusbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8) var(--space-24);
+  min-height: 32px;
+  padding: 0 var(--space-16);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font: var(--text-detail);
+}
+
+.k-statusbar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  white-space: nowrap;
+}
+
+.k-statusbar__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.k-statusbar__printer--ready .k-statusbar__dot {
+  background: var(--color-success);
+}
+
+.k-statusbar__printer--disconnected {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.k-statusbar__printer--disconnected .k-statusbar__dot {
+  background: var(--color-danger);
+}
+
+.k-statusbar__cloud {
+  flex: 1;
+}
+
+@media (width < 768px) {
+  .k-statusbar {
+    flex-wrap: wrap;
+    padding-block: var(--space-8);
+  }
+
+  .k-row--order {
+    flex-wrap: wrap;
+  }
+
+  .k-row--order .k-stack {
+    flex-basis: 50%;
+  }
+
+  .k-row--order .k-row__balance {
+    margin-inline-start: auto;
+  }
+}

@@ -132,7 +132,7 @@ La caja usa el tema oscuro y el monitor, el claro. Los dos tienen los mismos tok
 | `border-strong` | `#857669` | `#877A70` | Contorno de todo lo que se toca |
 | `text` | `#F5EFE9` | `#1A1411` | Texto principal y contorno de foco |
 | `text-muted` | `#B8ADA3` | `#6B6058` | Texto secundario |
-| `text-subtle` | `#9C9087` | `#70655C` | Ejemplos dentro de un campo y lo deshabilitado |
+| `text-subtle` | `#A0948A` | `#70655C` | Ejemplos dentro de un campo y lo deshabilitado |
 | `accent` | `#E8743B` | `#E8743B` | Relleno de la acción primaria |
 | `accent-hover` | `#F08954` | `#F08954` | Primaria con el puntero encima |
 | `on-accent` | `#1A0F08` | `#1A0F08` | Texto sobre `accent` |
@@ -149,7 +149,7 @@ La caja usa el tema oscuro y el monitor, el claro. Los dos tienen los mismos tok
 |---|---|---|
 | `text` | 12.2:1 | 15.4:1 |
 | `text-muted` | 6.3:1 | 5.1:1 |
-| `text-subtle` | 4.49:1 | 4.7:1 |
+| `text-subtle` | 4.7:1 | 4.7:1 |
 | `accent-text` | 4.6:1 | 4.8:1 |
 | `success` | 5.5:1 | 5.1:1 |
 | `danger` | 4.6:1 | 5.4:1 |
@@ -157,8 +157,8 @@ La caja usa el tema oscuro y el monitor, el claro. Los dos tienen los mismos tok
 | `border-strong` | 3.1:1 | 3.5:1 |
 | `on-accent` sobre `accent` | 6.2:1 | 6.2:1 |
 
-- **`text-subtle` no va sobre `control-hover` en el tema oscuro:** queda en 4.49:1. Ahí se usa `text-muted`. En las demás superficies da 4.6:1 o más.
-- **`border` no marca controles:** da menos de 1.5:1. Es solo para separar.
+- **`border` no marca controles:** da menos de 1.5:1. Es solo para separar. Única excepción: el mosaico de producto y los renglones de lista (comandas y catálogo), como en Figma. Ahí el nombre y el importe ya dicen que se toca.
+- **Lo cuida una prueba:** `packages/ui/src/tokens/` calcula estos contrastes y falla si aparece un color fuera de los tokens.
 - **Proporción:** 90 % neutros, 10 % acento.
 - **Rojo, verde y naranja del logo** (`#FF2525`, `#55996F`, `#F7941D`) quedan para la marca (logo y ticket), no para estados.
 - **Logo:** siempre sobre una placa clara de 64 px o más. Sus líneas negras se pierden en el tema oscuro.
@@ -167,7 +167,7 @@ La caja usa el tema oscuro y el monitor, el claro. Los dos tienen los mismos tok
 
 ## Tipografía y medidas (final)
 
-Familia: Inter. Números tabulares en todas las cifras.
+Familia: Inter, con su forma de texto en todos los tamaños (`font-optical-sizing: none`), como en Figma. Números tabulares en todas las cifras. Los tamaños de 28, 32 y 40 llevan −1 % entre letras.
 
 | Estilo | Tamaño / renglón | Peso | Uso |
 |---|---|---|---|
@@ -179,7 +179,7 @@ Familia: Inter. Números tabulares en todas las cifras.
 | Total del monitor | 32 / 40 | Bold | Total de la orden |
 
 - **Espaciado:** 8 dentro de un grupo, 16 entre elementos, 24 o 32 entre grupos, 48 para separar bloques.
-- **Radio:** 8 px en todo.
+- **Radio:** 8 px en todo; 4 px en el cuadro de la casilla.
 - **Controles:** 48 px de alto en la caja y el monitor. Mosaicos, 56 px o más. Íconos de 24 px, o de 16 px junto a un texto de detalle.
 - **El borde no ocupa lugar:** lo elegido pasa de 1 a 2 px sin mover lo de alrededor.
 - **Tamaños de referencia:** caja en 1366×768 y 1920×1080; monitor en 390×844, 360×800 y iPad vertical y horizontal. En 1366×768 quedan unos 656 px útiles: «Cobrar» siempre cabe ahí.
@@ -202,6 +202,8 @@ Familia: Inter. Números tabulares en todas las cifras.
 | Especialidades siempre en el formulario | Solo si la categoría tiene ese grupo | Un refresco no lleva especialidades |
 
 ## Para la B2
+
+Hecho en `@pos/ui`, salvo la revisión de los emoji en Windows. La fuente de los tokens es `packages/ui/src/tokens/tokens.ts`; la galería (`npm run gallery -w @pos/ui`) muestra los componentes.
 
 - **Números tabulares:** Figma no los muestra (su API no deja activarlos). En `@pos/ui`, `font-variant-numeric: tabular-nums` en importes, cantidades y horas.
 - **Emoji:** Figma muestra los de Noto; en la caja se verán los de Windows (Segoe UI Emoji). Hay que revisar ahí los 24 de la rejilla.

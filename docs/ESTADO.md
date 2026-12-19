@@ -2,7 +2,7 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): pedido, pagos y recibo único (D2) (#11).
+**Último commit en develop:** feat(ui): tokens y componentes base de Koko's (B2) (#12).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
 **Tarea en curso:** C2 · Impresora (rama `feat/c2-impresora`), programada y lista para la revisión de Ivan; sin push ni merge. Falta el CI de Windows y la segunda visita a la caja (`docs/C2-VISITA.md`).
 **Lanzamiento:** sin fecha; al terminar la etapa G.
@@ -76,6 +76,15 @@
   - **`escpos.ts`:** «·» agregado a la tabla CP850.
   - **Pruebas:** unitarias de las reglas, del servicio sobre una base real, de cada papel renglón por renglón y de la migración sobre una base de la D1b. Sin e2e nuevas.
 
+- **B2 · Tokens y componentes** (rama `feat/b2-ui`; ADR-016). Solo `packages/ui`; ninguna pantalla cambia:
+  - **Para la E1:** `import '@pos/ui/styles.css'` una vez y `data-theme="dark"` en `<html>` (el monitor, `light`). Los componentes salen de `@pos/ui`; los importes, la hora y la fecha les llegan ya con formato.
+  - **Tokens:** `src/tokens/tokens.ts` es la fuente y `tokens.css` se genera con `npm run tokens -w @pos/ui`.
+  - **Componentes:** `Button`, `IconButton`, `TextField`, `Checkbox`, `ProductTile`, `ModifierTile`, `PaymentMethod`, `ChipGroup` y `Chip`, `Quantity`, `Card`, `Dialog`, `NoticeRegion` con `useNotices`, `StatusLabel`, `OrderLine`, `OrderRow`, `CatalogRow`, `NavTab` y `StatusBar`.
+  - **Avisos:** región propia con `role=status`, porque el Toast de React Aria se anuncia como diálogo. Éxito dura 5 s, u 8 s si trae una acción («Deshacer»); aviso y error se quedan. `NoticeRegion` se monta vacía desde el principio.
+  - **Inter 4.1** en el paquete, sin internet.
+  - **Galería:** `npm run gallery -w @pos/ui`, con `?tema=oscuro` o `?tema=claro`. No sale en la caja.
+  - **Pruebas:** contraste WCAG de cada par en los dos temas, colores sueltos, `tokens.css` al día y comportamiento de los componentes.
+
 - **C2 · Impresora** (rama `feat/c2-impresora`; ADR-015, provisional hasta la visita):
   - **Para la E1:** `printing.print(newOrderJob(pedido, { printTicket }))`, sin esperarlo. Nunca lanza.
   - **`newOrderJob`** (`services/order-job.ts`): cocina siempre, salvo encargo; ticket según la casilla; cajón si entró efectivo. `jobBytes` (`devices/print-job.ts`) arma el envío único.
@@ -109,7 +118,10 @@
 - **E1:** canales del pedido con sus permisos y límites de texto y cantidad en el contrato; ajuste del anticipo mínimo ($100) con su aviso y bitácora (`isBelowMinDeposit` ya está).
 - **E2:** editar, cobrar el saldo después, entregar, cancelar y reembolsar (la base ya lo admite, nadie lo escribe); columna de «Mandar a cocina»; papeles «AGREGADO» y «QUITADO» en `buildReceipt`.
 - **E3:** ligar cada pago a su corte.
-- **B2:** `text-subtle` oscuro pasa a `#A0948A` (4.7:1 en el peor caso) y se quita de `DISENO.md` la regla «no va sobre control-hover».
+- **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código.
+- **E1:** incluir la licencia de Inter (`packages/ui/src/fonts/LICENSE.txt`) en el instalador.
+- **E1:** revisar en la PC de la caja los 24 emoji con Segoe UI Emoji.
+- **E1 en adelante:** los demás componentes de Figma (buscador, mensaje en línea, pago agregado, datos del pedido, barra lateral, menús, comanda del monitor, conexión y opción de emoji) llegan con su pantalla.
 - **E:** lo que mueve dinero escribe la bitácora con `writeAudit(tx)`; la A3 todavía la escribe después del cambio y un apagón justo en medio pierde ese registro.
 - **F:** cambiar la contraseña pide internet (ADR-013). Hoy se cambia solo en la caja.
 - **F3:** adoptar o descartar lo creado en la caja; renombrar sucursales; fotos de productos.
