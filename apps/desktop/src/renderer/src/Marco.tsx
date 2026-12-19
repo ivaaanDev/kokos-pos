@@ -105,7 +105,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   else if (view === 'contrasena') {
     screen = <CambiarContrasena operator={operator} onBack={() => setView('venta')} onDone={() => { setView('venta'); show({ kind: 'success', text: 'Contraseña cambiada.' }); }} />;
   } else if (view === 'ajustes' && (canUsers || canConfig)) {
-    screen = <Ajustes operator={operator} version={info?.version ?? null} onOpen={setView} />;
+    screen = <Ajustes operator={operator} version={info?.version ?? null} onOpen={setView} show={show} />;
   } else screen = null;
 
   return (

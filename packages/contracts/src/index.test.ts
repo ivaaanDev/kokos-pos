@@ -21,7 +21,7 @@ describe('contrato IPC', () => {
     // Si un canal nuevo no recibe entrada, debe aparecer aquí: así ninguno queda fuera de la prueba sin querer.
     expect(empty.sort()).toEqual([
       'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'backup.now', 'backup.pickFolder', 'backup.status', 'backup.useDefaultFolder', 'catalog.get', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printSample', 'diag.printerFlags',
-      'printer.cancelPending', 'printer.dismissNotice', 'printer.list', 'printer.status', 'sale.get', 'setup.status', 'users.list',
+      'printer.cancelPending', 'printer.dismissNotice', 'printer.list', 'printer.status', 'sale.get', 'sale.minDeposit', 'setup.status', 'users.list',
     ]);
     for (const c of empty) {
       expect(contract[c].input.safeParse({}).success, c).toBe(false);
@@ -147,5 +147,37 @@ describe('pedido', () => {
 
   it('no acepta importes ni ningún otro campo de más', () => {
     for (const extra of [{ totalCents: 100 }, { payments: [] }, { items: [{ ...item, unitPriceCents: 1 }] }]) expect(save(extra).success).toBe(false);
+  });
+});
+
+describe('cobro', () => {
+  const id = '6f9619ff-8b86-4d01-b42d-00cf4fc964ff';
+  const order = { id, serviceType: 'pickup', items: [{ productId: id, quantity: 1, modifierIds: [] }] };
+  const payment = { id, method: 'cash', amountCents: 41000, receivedCents: 50000 };
+  const request = { order, payments: [payment], paysInFull: true, printTicket: true };
+  const charge = (patch: Record<string, unknown> = {}) => contract['orders.charge'].input.safeParse({ ...request, ...patch });
+
+  it('lleva lo que capturó el cajero, y nada que calcule main', () => {
+    expect(charge().success).toBe(true);
+    for (const extra of [{ totalCents: 1 }, { changeCents: 1 }, { payments: [{ ...payment, changeCents: 9000 }] }, { order: { ...order, totalCents: 1 } }]) {
+      expect(charge(extra).success, JSON.stringify(extra)).toBe(false);
+    }
+  });
+
+  it.each([
+    ['sin pagos', { payments: [] }],
+    ['11 pagos', { payments: Array.from({ length: 11 }, () => payment) }],
+    ['pago de $0.00', { payments: [{ ...payment, amountCents: 0 }] }],
+    ['medio centavo', { payments: [{ ...payment, amountCents: 1.5 }] }],
+    ['más del tope', { payments: [{ ...payment, receivedCents: 100_000_000 }] }],
+    ['otro método', { payments: [{ ...payment, method: 'vales' }] }],
+    ['sin decir si es completo', { paysInFull: undefined }],
+    ['pedido vacío', { order: { ...order, items: [] } }],
+  ])('rechaza %s', (_name, bad) => {
+    expect(charge(bad).success).toBe(false);
+  });
+
+  it('acepta 10 pagos', () => {
+    expect(charge({ payments: Array.from({ length: 10 }, () => payment) }).success).toBe(true);
   });
 });

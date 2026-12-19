@@ -5,7 +5,7 @@ import type { PrintJob } from './printer';
 
 const TICKET: TicketLine[] = [{ text: 'TICKET' }];
 const KITCHEN: TicketLine[] = [{ text: 'COCINA' }];
-const job = (patch: Partial<PrintJob> = {}): PrintJob => ({ label: 'Pedido 27', ticket: TICKET, kitchen: KITCHEN, drawer: true, ...patch });
+const job = (patch: Partial<PrintJob> = {}): PrintJob => ({ label: 'Pedido 27', ticket: TICKET, kitchen: KITCHEN, drawer: true, order: null, ...patch });
 
 const head = Buffer.concat([INIT, codePage(2)]);
 const ticket = encodeRows(layout(TICKET));

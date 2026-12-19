@@ -60,7 +60,7 @@ beforeEach(async () => {
     sqlite: opened.sqlite, db: opened.db, session: services.auth, audit: createAudit(opened.db, log), log: { info: () => undefined, warn: () => undefined, error: log.error },
     emit: () => undefined, dir: join(root, 'internos'), defaultFolder: join(root, 'externos'), dataDir: join(root, 'datos'),
   });
-  handlers = buildHandlers(flags, services, () => null, printing, new SaleService({ orders: services.orders, printer: printing, log }), backup);
+  handlers = buildHandlers(flags, services, () => null, printing, new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit: createAudit(opened.db, log), log }), backup);
   registerIpc(handlers, {
     log,
     isPackaged: false,
@@ -112,7 +112,7 @@ describe('candado de la sucursal en todos los canales', () => {
   });
 
   it('los demás canales sin entrada responden CONFLICTO antes de pedir sesión', async () => {
-    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'sale.get', 'printer.status', 'printer.cancelPending', 'printer.list', 'backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder', 'diag.nativeDialog', 'diag.crashRenderer']) {
+    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'sale.get', 'sale.minDeposit', 'printer.status', 'printer.cancelPending', 'printer.list', 'backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder', 'diag.nativeDialog', 'diag.crashRenderer']) {
       expect(await call(c), c).toEqual(NO_BRANCH);
     }
     expect(await call('app.info')).toMatchObject({ ok: true, data: { version: '1.2.3' } });
@@ -171,6 +171,36 @@ describe('permisos del catálogo', () => {
     expect(await call('catalog.saveZone', { name: 'Centro', costCents: 3000, chargeMode: 'per_trip' })).toMatchObject({ ok: true, data: { name: 'Centro' } });
     const row = opened.db.select().from(auditLog).all().find((r) => r.action === 'zona.creada');
     expect(row).toMatchObject({ operatorId: CARLA });
+  });
+
+  it('cobrar pide venta.cobrar; cocina y el mínimo, los suyos', async () => {
+    await login(ANA);
+    const category = await call('catalog.saveCategory', { name: 'Pizzas', emoji: '🍕' }) as { ok: true; data: { id: string } };
+    const saved = await call('catalog.saveProduct', {
+      categoryId: category.data.id, name: 'Grande', priceCents: 18000, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0,
+    }) as { ok: true; data: { product: { id: string } } };
+    const request = (extra: object = {}) => ({
+      order: { id: crypto.randomUUID(), serviceType: 'pickup', items: [{ productId: saved.data.product.id, quantity: 1, modifierIds: [] }] },
+      payments: [{ id: crypto.randomUUID(), method: 'cash', amountCents: 18000, receivedCents: 20000 }], paysInFull: true, printTicket: true, ...extra,
+    });
+    const paid = request();
+
+    await login(CARLA); // solo `catalogo.editar`
+    expect(await call('orders.charge', paid)).toEqual(DENIED);
+
+    await login(BETO); // solo `venta.cobrar`: no necesita `comanda.crear`
+    expect(await call('orders.charge', request({ totalCents: 1 }))).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
+    expect(await call('orders.charge', paid)).toEqual({ ok: true, data: { folio: 1, papers: 'unconfigured', missingDepositCents: null, balanceCents: 0, changeCents: 2000 } });
+    expect(await call('orders.sendKitchen', { id: paid.order.id })).toEqual(DENIED);
+    expect(await call('orders.reprintKitchen', { id: paid.order.id })).toEqual(DENIED);
+    expect(await call('sale.minDeposit')).toEqual({ ok: true, data: { cents: 10000 } });
+    expect(await call('sale.setMinDeposit', { cents: 5000 })).toEqual(DENIED);
+
+    await login(ANA);
+    expect(await call('orders.sendKitchen', { id: paid.order.id })).toMatchObject({ ok: false, error: { code: 'CONFLICTO' } }); // sin impresora
+    expect(await call('sale.setMinDeposit', { cents: 5000 })).toEqual({ ok: true, data: { cents: 5000 } });
+    const row = opened.db.select().from(auditLog).all().find((r) => r.action === 'anticipo.minimo');
+    expect(row).toMatchObject({ operatorId: ANA, data: { minimo: 5000, anterior: 10000 } });
   });
 
   it('guardar un pedido pide comanda.crear; el pedido en curso, solo sesión', async () => {

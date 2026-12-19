@@ -1,7 +1,7 @@
 import { Banknote, Bike, BookOpen, Calculator, ClipboardList, KeyRound, Pencil, Settings, ShoppingBag, Store, Users, Utensils } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Button, Card, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo,
+  AddedPayment, Button, Card, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, InlineMessage, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo,
   OrderLine, OrderRow, PaymentMethod, ProductTile, Quantity, SearchField, Sidebar, StatusBar, StatusLabel, TextField, tokens, useNotices, UserMenu,
   type ColorToken, type NoticeItem, type PaymentMethodId, type Theme,
 } from '../index';
@@ -151,6 +151,14 @@ export function Gallery() {
         </ChipGroup>
         <Quantity value={quantity} onChange={setQuantity} />
         <Quantity value={1} />
+      </Group>
+
+      <Group title="Pago agregado y mensaje en línea">
+        <div className="g-w528"><AddedPayment method="cash" amount="$200.00" detail="Pagó con $500.00 · cambio $300.00" onRemove={noop} /></div>
+        <div className="g-w528"><AddedPayment method="transfer" amount="$210.00" isDisabled /></div>
+        <div className="g-w528"><InlineMessage kind="info">Elige la categoría para ver sus opciones.</InlineMessage></div>
+        <div className="g-w528"><InlineMessage kind="warning">Menos del mínimo de $100.00. Puedes cobrarlo; queda registrado.</InlineMessage></div>
+        <div className="g-w528"><InlineMessage kind="error">El total cambió: ahora es $430.00. Revisa el pago.</InlineMessage></div>
       </Group>
 
       <Group title="Etiqueta de estado">

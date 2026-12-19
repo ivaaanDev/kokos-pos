@@ -3,8 +3,9 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { orderBalance, orderStatus, orderTotal, priceItem, type ProductLine } from '@pos/core';
 import { openDatabase } from '../db';
-import { auditLog, branches, categories, deliveryZones, modifierGroups, modifiers, orderItemModifiers, orderItems, orders, payments, products } from '../db/schema';
+import { auditLog, branches, categories, deliveryZones, modifierGroups, modifiers, orderItemModifiers, orderItems, orderPrints, orders, payments, products } from '../db/schema';
 import { toCurrentOperator } from './auth';
+import { setMinDeposit } from './deposit';
 import { OrderService, type OrderInput } from './orders';
 import { setSetting } from './settings';
 import type { Station } from './station';
@@ -227,6 +228,24 @@ describe('pagos', () => {
   });
 });
 
+describe('paysInFull: quien cobra quiere dejarlo pagado', () => {
+  const card = (amountCents: number) => ({ id: uuid(), method: 'card' as const, amountCents });
+
+  it.each([4400, 4600])('si los pagos suman %i y el total es 4500, CONFLICTO con el total nuevo y sin rastro', (amountCents) => {
+    const before = count();
+    expect(() => create(input({ payments: [card(amountCents)], paysInFull: true })))
+      .toThrow(expect.objectContaining({ code: 'CONFLICTO', message: 'El total cambió: ahora es $45.00. Revisa el pago.' }));
+    expect(count()).toEqual(before);
+  });
+
+  it('con el total exacto entra, y el reintento se reconoce aunque el precio ya haya cambiado', () => {
+    const request = input({ payments: [card(2000), card(2500)], paysInFull: true });
+    const first = create(request);
+    t.sqlite.prepare('UPDATE products SET price_cents = price_cents + 500').run();
+    expect(service.create(request)).toMatchObject({ order: first, isNew: false });
+  });
+});
+
 describe('el mismo UUID con otro contenido', () => {
   const pago = uuid();
   const base = (): OrderInput => ({
@@ -308,6 +327,14 @@ describe('anticipo mínimo de un encargo', () => {
     expect(encargo(4500, { items }).missingDepositCents).toBeNull();
   });
 
+  it('el mínimo es el del ajuste; con $0.00 no hay', () => {
+    setMinDeposit(t.db, 15000, operatorId);
+    expect(encargo(10000)).toMatchObject({ missingDepositCents: 15000 });
+    setMinDeposit(t.db, 0, operatorId);
+    expect(encargo(0).missingDepositCents).toBeNull();
+    expect(avisos()).toMatchObject([{ data: { minimo: 15000, pagado: 10000 } }]);
+  });
+
   it('un reintento avisa igual, sin otro registro', () => {
     const request = input({ scheduledFor: '2026-12-19T20:30:00.000Z' });
     service.create(request);
@@ -378,6 +405,31 @@ describe('migración 0004', () => {
         expect(upgraded.sqlite.prepare(`SELECT count(*) AS n FROM ${table}`).get(), table).toEqual({ n: 1 });
       }
       expect(upgraded.db.select().from(orders).all()).toEqual([]);
+    } finally {
+      upgraded.sqlite.close();
+      removeDir(folder);
+    }
+  });
+});
+
+describe('migración 0005', () => {
+  it('se aplica sobre una base de la E1a con pedidos: siguen igual y no se les inventan papeles', async () => {
+    const folder = join(t.root, 'e1a');
+    const old = openDatabase(join(folder, 'caja.db'), migrationsUpTo(5, t.root), join(folder, 'respaldos'));
+    const oldStation = seedBranch(old.db, 'Centro');
+    const at = '2026-12-18T12:00:00.000Z';
+    old.db.insert(orders).values({ id: 'pedido', ...oldStation, folio: 1, businessDate: '2026-12-18', operatorId: 'rosa', serviceType: 'pickup', customerName: 'Mostrador', createdAt: at, updatedAt: at }).run();
+    old.sqlite.close();
+
+    const upgraded = openDatabase(join(folder, 'caja.db'), MIGRATIONS, join(folder, 'respaldos'));
+    try {
+      expect(upgraded.sqlite.pragma('foreign_key_check')).toEqual([]);
+      expect(upgraded.db.select().from(orders).all()).toMatchObject([{ id: 'pedido', folio: 1 }]);
+      expect(upgraded.db.select().from(orderPrints).all()).toEqual([]);
+      const row = { id: 'papel', orderId: 'pedido', ...oldStation, paper: 'kitchen', isReprint: false, sentAt: at } as const;
+      expect(() => upgraded.db.insert(orderPrints).values({ ...row, result: 'printed' }).run(), 'resultado sin hora').toThrow();
+      expect(() => upgraded.db.insert(orderPrints).values({ ...row, orderId: 'otro' }).run(), 'pedido que no existe').toThrow();
+      upgraded.db.insert(orderPrints).values(row).run();
     } finally {
       upgraded.sqlite.close();
       removeDir(folder);

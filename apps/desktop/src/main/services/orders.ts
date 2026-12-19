@@ -15,12 +15,13 @@ import {
   checkPayment,
   DEFAULT_CUSTOMER,
   deliveryCharge,
+  formatMXN,
   isBelowMinDeposit,
   isSellable,
-  MIN_DEPOSIT_CENTS,
   orderBalance,
   orderTotal,
   priceItem,
+  sumCents,
   type Order,
   type OrderLine,
   type Payment,
@@ -34,6 +35,7 @@ import type { TicketLine } from '../devices/escpos';
 import { PosError } from '../errors';
 import { writeAudit } from './audit';
 import type { Clock, Tx } from './auth';
+import { getMinDeposit } from './deposit';
 import { buildReceipt, type ReceiptOptions } from './receipt';
 import { requireStation, type Station } from './station';
 
@@ -70,6 +72,8 @@ export interface OrderInput {
   scheduledFor?: string | undefined;
   items: readonly OrderItemInput[];
   payments: readonly PaymentInput[];
+  /** Quien cobra quiere dejarlo pagado: si los pagos no suman el total, CONFLICTO. */
+  paysInFull?: boolean | undefined;
 }
 
 export interface CreatedOrder {
@@ -109,10 +113,10 @@ function isSameRequest(saved: Order, input: OrderInput): boolean {
   return JSON.stringify(asked) === JSON.stringify(kept);
 }
 
-function missingDeposit(order: Order): number | null {
+function missingDeposit(order: Order, minCents: number): number | null {
   const totalCents = orderTotal(order.lines);
   const { paidCents } = orderBalance(totalCents, order.payments);
-  return isBelowMinDeposit({ scheduledFor: order.scheduledFor, totalCents, paidCents }, MIN_DEPOSIT_CENTS) ? Math.min(MIN_DEPOSIT_CENTS, totalCents) : null;
+  return isBelowMinDeposit({ scheduledFor: order.scheduledFor, totalCents, paidCents }, minCents) ? Math.min(minCents, totalCents) : null;
 }
 
 export class OrderService {
@@ -133,7 +137,7 @@ export class OrderService {
         if (!isSameRequest(saved, input)) {
           throw new PosError('CONFLICTO', `Este pedido ya está guardado con el folio ${saved.folio}. Vacíalo para empezar otro.`);
         }
-        return { order: saved, isNew: false, missingDepositCents: missingDeposit(saved) };
+        return { order: saved, isNew: false, missingDepositCents: missingDeposit(saved, getMinDeposit(tx)) };
       }
 
       const station = requireStation(tx);
@@ -163,6 +167,10 @@ export class OrderService {
       lines.forEach((line, position) => this.#insertLine(tx, order.id, line, position, station));
 
       const totalCents = orderTotal(lines);
+      // Antes de revisar cada pago: si el precio cambió, el mensaje trae el total nuevo y no «el pago no puede pasar de…».
+      if (input.paysInFull && sumCents(input.payments.map((p) => p.amountCents)) !== totalCents) {
+        throw new PosError('CONFLICTO', `El total cambió: ahora es ${formatMXN(totalCents)}. Revisa el pago.`);
+      }
       // Sin dirección ni nota: la bitácora no guarda datos del cliente que no hacen falta.
       writeAudit(tx, {
         action: 'pedido.creado', operatorId: actor.id, entity: 'orders', entityId: order.id,
@@ -173,7 +181,7 @@ export class OrderService {
       }, at);
       this.#insertPayments(tx, order.id, totalCents, input.payments, actor, station, at);
       const created = this.#find(tx, order.id)!;
-      const missingDepositCents = missingDeposit(created);
+      const missingDepositCents = missingDeposit(created, getMinDeposit(tx));
       if (missingDepositCents !== null) {
         writeAudit(tx, {
           action: 'anticipo.menosDelMinimo', operatorId: actor.id, entity: 'orders', entityId: order.id,

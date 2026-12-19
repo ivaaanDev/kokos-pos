@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NoticeInput } from '@pos/ui';
 import { call, errorMessage } from '../lib/ipc';
-import { emptyDraft, savedNotice, type Draft } from './draft';
+import type { CheckoutPayments } from './cobro';
+import { chargedNotice, emptyDraft, savedNotice, type Draft } from './draft';
 
 export interface Sale {
   /** null mientras main contesta. */
@@ -15,6 +16,10 @@ export interface Sale {
   readonly clear: () => void;
   /** Con `next`, antes toma esos cambios (la mesa que faltaba). */
   readonly save: (next?: Draft) => Promise<void>;
+  /** Cobra el pedido en curso. Si main no lo acepta, lanza: el mensaje va dentro del cobro. */
+  readonly charge: (payments: CheckoutPayments) => Promise<void>;
+  /** El cambio del último cobro en efectivo, hasta que entra el siguiente producto. */
+  readonly changeCents: number | null;
   readonly warn: (text: string) => void;
 }
 
@@ -22,6 +27,7 @@ export function useSale(show: (notice: NoticeInput) => number, dismiss: (id: num
   const [draft, setDraft] = useState<Draft | null>(null);
   const [folioBefore, setFolioBefore] = useState<number | null>(null);
   const [isSaving, setSaving] = useState(false);
+  const [changeCents, setChangeCents] = useState<number | null>(null);
   /** El aviso que deja de servir al cambiar el pedido: «Deshacer» (pisaría el nuevo) o un error ya atendido. */
   const stale = useRef<number | null>(null);
   /** El de lo último que se guardó: uno nuevo lo reemplaza. */
@@ -56,6 +62,7 @@ export function useSale(show: (notice: NoticeInput) => number, dismiss: (id: num
   const change = (next: Draft): void => {
     if (isSaving) return;
     drop(stale);
+    if (next.items.length > 0) setChangeCents(null);
     put(next);
   };
 
@@ -84,5 +91,20 @@ export function useSale(show: (notice: NoticeInput) => number, dismiss: (id: num
     }
   };
 
-  return { draft, folioBefore, isSaving, change, clear, save, warn };
+  const charge = async ({ payments, paysInFull, printTicket }: CheckoutPayments): Promise<void> => {
+    if (!draft || isSaving) return;
+    setSaving(true);
+    drop(stale);
+    try {
+      const charged = await call('orders.charge', { order: draft, payments: [...payments], paysInFull, printTicket });
+      put(emptyDraft());
+      setChangeCents(charged.changeCents);
+      drop(lastSaved);
+      lastSaved.current = show(chargedNotice(draft, charged, payments.reduce((sum, p) => sum + p.amountCents, 0)));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return { draft, folioBefore, isSaving, changeCents, change, clear, save, charge, warn };
 }

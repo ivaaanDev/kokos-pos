@@ -6,6 +6,7 @@ import { can, formatMXN } from '@pos/core';
 import type { Catalog, CurrentOperator, ProductView } from '@pos/contracts';
 import { Button, Chip, ChipGroup, Icon, OrderInfo, OrderLine, ProductTile, SearchField, ShoppingBag } from '@pos/ui';
 import { call, errorMessage } from '../lib/ipc';
+import { CobroDialog } from './CobroDialog';
 import { DatosDialog } from './DatosDialog';
 import {
   addPlain, customerLabel, draftView, hasRoom, infoDetail, optionGroups, putItem, saveLabel, sellableCategories, sellableProducts, setInfo, type Draft,
@@ -16,23 +17,44 @@ import type { Sale } from './useSale';
 const ALL = 'todas';
 const FULL = 'El pedido ya tiene 60 renglones. Guárdalo y empieza otro.';
 
-type Open = { kind: 'producto'; product: ProductView; index: number | null } | { kind: 'datos'; needsName: boolean } | null;
+type Open = { kind: 'producto'; product: ProductView; index: number | null } | { kind: 'datos'; needsName: boolean } | { kind: 'cobro' } | null;
 
 export function Venta({ operator, sale }: { readonly operator: CurrentOperator; readonly sale: Sale }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [minDeposit, setMinDeposit] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Se lee cada vez que se entra a Venta: en Menú pudo cambiar.
+  // Se leen cada vez que se entra a Venta: en Menú y en Ajustes pudieron cambiar.
   useEffect(() => {
-    call('catalog.get').then(setCatalog, (err: unknown) => setError(errorMessage(err)));
+    const fail = (err: unknown): void => setError(errorMessage(err));
+    call('catalog.get').then(setCatalog, fail);
+    call('sale.minDeposit').then(({ cents }) => setMinDeposit(cents), fail);
   }, []);
 
   if (error) return <p role="alert" className="marco__message">{error}</p>;
-  if (!catalog || !sale.draft) return <p className="marco__message">Cargando…</p>;
-  return <Caja catalog={catalog} draft={sale.draft} sale={sale} canSave={can(operator, 'comanda.crear')} />;
+  if (!catalog || minDeposit === null || !sale.draft) return <p className="marco__message">Cargando…</p>;
+  return (
+    <Caja
+      catalog={catalog} draft={sale.draft} sale={sale} minDepositCents={minDeposit}
+      canSave={can(operator, 'comanda.crear')} canCharge={can(operator, 'venta.cobrar')}
+      onReload={async () => {
+        // Si no se pudo leer, se queda el de antes: el cobro ya está enseñando por qué no pasó.
+        await call('catalog.get').then(setCatalog, () => undefined);
+      }}
+    />
+  );
 }
 
-function Caja({ catalog, draft, sale, canSave }: { readonly catalog: Catalog; readonly draft: Draft; readonly sale: Sale; readonly canSave: boolean }) {
+function Caja({ catalog, draft, sale, minDepositCents, canSave, canCharge, onReload }: {
+  readonly catalog: Catalog;
+  readonly draft: Draft;
+  readonly sale: Sale;
+  readonly minDepositCents: number;
+  readonly canSave: boolean;
+  readonly canCharge: boolean;
+  /** Vuelve a leer el catálogo: main no aceptó el cobro porque algo cambió. */
+  readonly onReload: () => Promise<void>;
+}) {
   const [category, setCategory] = useState(ALL);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<Open>(null);
@@ -87,7 +109,13 @@ function Caja({ catalog, draft, sale, canSave }: { readonly catalog: Catalog; re
           <OrderInfo name={customerLabel(draft)} detail={infoDetail(catalog, draft)} onPress={() => setOpen({ kind: 'datos', needsName: false })} />
         </div>
 
-        {isEmpty ? (
+        {isEmpty && sale.changeCents !== null ? (
+          <div className="venta-order__empty" role="status">
+            <span>Cambio</span>
+            <span className="k-total">{formatMXN(sale.changeCents)}</span>
+            <span>Toca un producto para el siguiente pedido</span>
+          </div>
+        ) : isEmpty ? (
           <div className="venta-order__empty">
             <Icon icon={ShoppingBag} />
             <strong>Sin productos aún</strong>
@@ -109,12 +137,19 @@ function Caja({ catalog, draft, sale, canSave }: { readonly catalog: Catalog; re
         )}
 
         <footer className="venta-order__footer">
-          <div className="venta-order__total">
-            <span>Total</span>
-            <output className={isEmpty ? 'k-total venta-order__zero' : 'k-total'}>{formatMXN(view.totalCents)}</output>
-          </div>
-          {/* El cobro llega con la E1b. */}
-          <Button variant="primary" isDisabled>{isEmpty ? 'Cobrar' : `Cobrar ${formatMXN(view.totalCents)}`}</Button>
+          {/* Con el cambio a la vista, un «$0.00» grande abajo se confunde con él. */}
+          {!(isEmpty && sale.changeCents !== null) && (
+            <div className="venta-order__total">
+              <span>Total</span>
+              <output className={isEmpty ? 'k-total venta-order__zero' : 'k-total'}>{formatMXN(view.totalCents)}</output>
+            </div>
+          )}
+          {/* Un pedido de $0.00 no tiene nada que cobrar: se guarda. */}
+          {canCharge && (
+            <Button variant="primary" isDisabled={view.totalCents === 0 || sale.isSaving} onPress={() => setOpen({ kind: 'cobro' })}>
+              {isEmpty ? 'Cobrar' : `Cobrar ${formatMXN(view.totalCents)}`}
+            </Button>
+          )}
           {canSave && <Button isDisabled={isEmpty} pendingLabel={sale.isSaving ? 'Guardando…' : undefined} onPress={save}>{saveLabel(draft)}</Button>}
         </footer>
       </section>
@@ -124,6 +159,19 @@ function Caja({ catalog, draft, sale, canSave }: { readonly catalog: Catalog; re
           catalog={catalog} product={open.product} item={open.index === null ? null : (draft.items[open.index] ?? null)} onClose={close}
           onSave={(item) => { sale.change(putItem(draft, open.index, item)); close(); }}
           onRemove={() => { sale.change(putItem(draft, open.index, null)); close(); }}
+        />
+      )}
+      {open?.kind === 'cobro' && (
+        <CobroDialog
+          totalCents={view.totalCents} scheduledFor={draft.scheduledFor ?? null} minDepositCents={minDepositCents} onClose={close}
+          onCharge={async (payments) => {
+            try {
+              await sale.charge(payments);
+            } catch (err) {
+              await onReload();
+              throw err;
+            }
+          }}
         />
       )}
       {open?.kind === 'datos' && (

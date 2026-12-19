@@ -2,18 +2,20 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrinterStatus } from '@pos/contracts';
-import { auditLog } from '../db/schema';
+import { auditLog, orderPrints, orders } from '../db/schema';
 import { OPEN_DRAWER } from '../devices/escpos';
+import { WATCH_MS } from '../devices/raw-print';
 import { PrintError } from '../devices/print-error';
 import type { PrintDriver, PrintJob, QueueReading, SendResult } from '../devices/printer';
 import { DRAWER_MAX_WAIT_MS, IDLE_CHECK_MS, PrintingService, STUCK_CHECK_MS } from './printing';
 import { getSetting, setSetting } from './settings';
+import { requireStation } from './station';
 import { openTestDb, seedBranch, type TestDb } from './test-db';
 
 const reading = (patch: Partial<QueueReading> = {}): QueueReading => ({ jobs: 0, jobStatus: 0, printerStatus: 0, attributes: 0, ms: 100, ...patch });
 const PRINTED: SendResult = { result: 'printed', reading: reading() };
 const STUCK: SendResult = { result: 'stuck', reading: reading({ jobs: 1, printerStatus: 0x10 }) };
-const job = (label: string, patch: Partial<PrintJob> = {}): PrintJob => ({ label, ticket: null, kitchen: [{ text: label }], drawer: false, ...patch });
+const job = (label: string, patch: Partial<PrintJob> = {}): PrintJob => ({ label, ticket: null, kitchen: [{ text: label }], drawer: false, order: null, ...patch });
 
 const send = vi.fn<PrintDriver['send']>();
 const status = vi.fn<PrintDriver['status']>();
@@ -140,6 +142,16 @@ describe('impresora atorada', () => {
     expect(service.status().notices[0]?.detail).toBe('El cajón no se abrió: Pedido 3.');
   });
 
+  it.each([[13_000, true], [14_500, false]])('si esperó %i ms, ¿abre el cajón? %s', async (waitedMs, opens) => {
+    await service.print(job('Pedido 1'));
+    const second = service.print(job('Pedido 2', { drawer: true }));
+    await vi.advanceTimersByTimeAsync(waitedMs);
+    status.mockResolvedValue(reading());
+    await service.check();
+    expect(await second).toMatchObject({ result: 'printed' });
+    expect(send.mock.calls[1]![1].includes(OPEN_DRAWER)).toBe(opens);
+  });
+
   it('cancelar borra lo atorado, descarta lo que espera, dice qué no salió y queda en la bitácora', async () => {
     await service.print(job('Pedido 1'));
     const second = service.print(job('Pedido 2'));
@@ -253,4 +265,152 @@ it('el pedido de ejemplo no escribe nada en la base', async () => {
   expect(await service.printSample()).toMatchObject({ result: 'printed' });
   expect(t.sqlite.prepare('SELECT total_changes() AS n').get()).toEqual(before);
   expect(log.info).toHaveBeenCalledWith(expect.stringMatching(/^\[impresión\] Prueba 1 \(ticket y cocina\) resultado=printed /));
+});
+
+it('el cajón espera más que la vigilancia del trabajo anterior', () => {
+  expect(DRAWER_MAX_WAIT_MS).toBeGreaterThan(WATCH_MS);
+});
+
+describe('qué papeles salieron', () => {
+  const PEDIDO = '6f9619ff-8b86-4d01-b42d-00cf4fc964ff';
+  const papers = (patch: Partial<PrintJob> = {}) => job('Pedido 7', { order: { id: PEDIDO, isReprint: false }, ...patch });
+  const rows = () => t.db.select().from(orderPrints).all();
+  const kitchen = () => service.kitchenState(PEDIDO);
+  const restart = async () => { service.stop(); await start(); };
+
+  beforeEach(() => {
+    const at = '2026-12-18T12:00:00.000Z';
+    t.db.insert(orders).values({ id: PEDIDO, ...requireStation(t.db), folio: 7, businessDate: '2026-12-18', operatorId: 'op-1', serviceType: 'pickup', customerName: 'Mostrador', createdAt: at, updatedAt: at }).run();
+  });
+
+  it('se anota antes de mandarlo y se resuelve al salir', async () => {
+    expect(kitchen()).toBe('never');
+    let finish = (_: SendResult) => {};
+    send.mockImplementationOnce(() => {
+      expect(rows()).toMatchObject([{ result: null, resolvedAt: null }, { result: null }]);
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    const printed = service.print(papers({ ticket: [{ text: 'TICKET' }] }));
+    await flush();
+    expect(kitchen()).toBe('pending');
+    finish(PRINTED);
+    await printed;
+    expect(rows()).toMatchObject([
+      { orderId: PEDIDO, ...requireStation(t.db), paper: 'ticket', isReprint: false, result: 'printed', resolvedAt: expect.any(String) },
+      { orderId: PEDIDO, paper: 'kitchen', result: 'printed' },
+    ]);
+    expect(kitchen()).toBe('out');
+  });
+
+  it('solo el ticket no cuenta como cocina, y un trabajo que solo abre el cajón no deja nada', async () => {
+    await service.print(papers({ kitchen: null, drawer: true }));
+    expect(rows()).toEqual([]);
+    await service.print(papers({ kitchen: null, ticket: [{ text: 'TICKET' }] }));
+    expect(kitchen()).toBe('never');
+  });
+
+  it.each<[string, () => void, 'failed' | 'cancelled']>([
+    ['falló sin llegar a la cola', () => send.mockRejectedValueOnce(new PrintError('salida 101722', 'No se pudo abrir.')), 'failed'],
+    ['lo cancelaron desde Windows', () => send.mockResolvedValueOnce({ result: 'cancelled', reading: reading() }), 'cancelled'],
+  ])('%s: no salió', async (_name, arrange, result) => {
+    arrange();
+    await service.print(papers());
+    expect(rows()).toMatchObject([{ result }]);
+    expect(kitchen()).toBe('never');
+  });
+
+  it('si PowerShell no respondió y la cola está vacía, no se sabe: cuenta como que salió', async () => {
+    send.mockRejectedValueOnce(new PrintError('tiempo', 'No respondió.', true));
+    await service.print(papers());
+    expect(kitchen()).toBe('pending');
+    await vi.advanceTimersByTimeAsync(STUCK_CHECK_MS);
+    expect(rows()).toMatchObject([{ result: 'unknown' }]);
+    expect(kitchen()).toBe('out');
+  });
+
+  it('si no se puede anotar, se imprime igual y va al log', async () => {
+    expect(await service.print(papers({ order: { id: 'no-existe', isReprint: false } }))).toMatchObject({ result: 'printed' });
+    expect(log.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('no se pudo anotar el envío'), expect.any(Error));
+  });
+
+  describe('atorada', () => {
+    beforeEach(() => {
+      send.mockResolvedValueOnce(STUCK);
+      status.mockResolvedValue(reading({ jobs: 1 }));
+    });
+
+    it('lo que espera en la caja está en espera, pero todavía no se anota', async () => {
+      await service.print(job('Pedido 1'));
+      void service.print(papers());
+      expect(kitchen()).toBe('pending');
+      expect(rows()).toEqual([]);
+      await service.cancelPending();
+      expect(kitchen()).toBe('never');
+    });
+
+    it('al componerse sola queda como impresa', async () => {
+      await service.print(papers());
+      expect(kitchen()).toBe('pending');
+      status.mockResolvedValue(reading());
+      await vi.advanceTimersByTimeAsync(STUCK_CHECK_MS);
+      expect(rows()).toMatchObject([{ result: 'printed' }]);
+    });
+
+    it.each<[string, () => void, string]>([
+      ['se canceló', () => cancel.mockResolvedValue({ found: 1, gone: true }), 'cancelled'],
+      ['salió justo antes de cancelar', () => cancel.mockResolvedValue({ found: 0, gone: true }), 'printed'],
+      ['no se pudo cancelar', () => cancel.mockRejectedValue(new PrintError('salida 1000005', 'No se dejó.')), 'unknown'],
+    ])('%s', async (_name, arrange, result) => {
+      arrange();
+      await service.print(papers());
+      await service.cancelPending();
+      expect(rows()).toMatchObject([{ result }]);
+    });
+
+    it('si Windows sigue borrando, queda cancelada desde ahora, y en espera hasta que termine', async () => {
+      cancel.mockResolvedValue({ found: 1, gone: false });
+      await service.print(papers());
+      await service.cancelPending();
+      expect(rows()).toMatchObject([{ result: 'cancelled' }]);
+      expect(kitchen()).toBe('pending');
+      status.mockResolvedValue(reading());
+      await vi.advanceTimersByTimeAsync(STUCK_CHECK_MS);
+      expect(rows()).toMatchObject([{ result: 'cancelled' }]);
+      expect(kitchen()).toBe('never');
+    });
+
+    it('al reabrir, si sigue en la cola, el aviso dice qué pedido es y se resuelve cuando sale', async () => {
+      await service.print(papers());
+      await restart();
+      expect(service.status().notices[0]?.detail).toContain('No ha salido: Pedido 7 (cocina).');
+      expect(kitchen()).toBe('pending');
+      status.mockResolvedValue(reading());
+      await vi.advanceTimersByTimeAsync(STUCK_CHECK_MS);
+      expect(rows()).toMatchObject([{ result: 'printed' }]);
+    });
+
+    it('al reabrir, si ya no está en la cola, no se sabe: cuenta como que salió', async () => {
+      await service.print(papers());
+      status.mockResolvedValue(reading());
+      await restart();
+      expect(rows()).toMatchObject([{ result: 'unknown' }]);
+      expect(kitchen()).toBe('out');
+    });
+
+    it('al reabrir sin poder leer la cola, sigue pendiente; al cambiar de impresora ya no se sabe', async () => {
+      await service.print(papers());
+      status.mockRejectedValue(new PrintError('tiempo', 'No respondió.'));
+      await restart();
+      expect(kitchen()).toBe('pending');
+      await service.select('Otra');
+      expect(rows()).toMatchObject([{ result: 'unknown' }]);
+    });
+
+    it('lo que esperaba en la caja al cerrarse nunca se mandó: no ha salido', async () => {
+      await service.print(job('Pedido 1'));
+      void service.print(papers());
+      await restart();
+      expect(kitchen()).toBe('never');
+    });
+  });
 });

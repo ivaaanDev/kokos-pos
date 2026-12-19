@@ -12,7 +12,12 @@ export interface PrintJob {
   readonly ticket: readonly TicketLine[] | null;
   readonly kitchen: readonly TicketLine[] | null;
   readonly drawer: boolean;
+  /** De qué pedido son los papeles, para anotar si salieron. null: el de ejemplo, que no está en la base. */
+  readonly order: { readonly id: string; readonly isReprint: boolean } | null;
 }
+
+/** La orden de cocina de un pedido: `pending` espera su turno o está atorada; `out` ya salió, o no se sabe; `never`, no ha salido. */
+export type KitchenState = 'pending' | 'out' | 'never';
 
 export interface Printer {
   /** ¿Hay una impresora elegida en esta caja? */
@@ -22,6 +27,7 @@ export interface Printer {
    * anterior está atorado, este espera su turno. El aviso llega por el evento `printer.changed`.
    */
   print(job: PrintJob): Promise<PrintOutcome>;
+  kitchenState(orderId: string): KitchenState;
 }
 
 /** Lo que Windows dice de la impresora y de los trabajos de la caja en su cola. Las banderas van sin traducir. */

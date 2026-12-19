@@ -29,9 +29,10 @@ export const ORDER_LIMITS = {
   deliveryAddress: 200,
   note: 200,
   itemNote: 120,
+  payments: 10,
 } as const;
 
-/** Anticipo mínimo de un encargo: $100. En la E1b se vuelve un ajuste. */
+/** Anticipo mínimo de un encargo mientras el admin no ponga otro: $100. */
 export const MIN_DEPOSIT_CENTS = 10_000;
 
 /** Un modificador congelado. `priceCents` es lo que se cobró por él en una pieza: 0 en una especialidad gratis. */

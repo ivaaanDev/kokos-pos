@@ -101,7 +101,7 @@ test('especialidades primero, contador, y la cuarta se cobra', async () => {
   await expect(pedido().getByRole('button', { name: /Pizza grande/ })).toContainText('Hawaiana, Pepperoni, MexicanaQueso extra +$30.00Nota: sin cebolla');
   await expect(pedido().getByRole('button', { name: /Refresco/ })).toContainText('2');
   await total('$350.00');
-  await expect(pedido().getByRole('button', { name: 'Cobrar $350.00' })).toBeDisabled(); // llega con la E1b
+  await expect(pedido().getByRole('button', { name: 'Cobrar $350.00' })).toBeEnabled();
 });
 
 test('un renglón se edita y se quita tocándolo', async () => {

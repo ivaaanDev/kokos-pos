@@ -119,7 +119,7 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
 
-    const sale = new SaleService({ orders: services.orders, printer: printing, log });
+    const sale = new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit, log });
 
     backup = new BackupService({
       sqlite: database.sqlite,

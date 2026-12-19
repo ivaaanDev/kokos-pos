@@ -157,7 +157,7 @@ La caja usa el tema oscuro y el monitor, el claro. Los dos tienen los mismos tok
 | `border-strong` | 3.1:1 | 3.5:1 |
 | `on-accent` sobre `accent` | 6.2:1 | 6.2:1 |
 
-- **`border` no marca controles:** da menos de 1.5:1. Es solo para separar. Única excepción: el mosaico de producto y los renglones de lista (comandas y catálogo), como en Figma. Ahí el nombre y el importe ya dicen que se toca.
+- **`border` no marca controles:** da menos de 1.5:1. Es solo para separar. Única excepción: el mosaico de producto y los renglones de lista (comandas y catálogo), como en Figma. Ahí el nombre y el importe ya dicen que se toca. El pago agregado también lo lleva, pero ahí solo separa: la fila no se toca, solo su «×».
 - **Lo cuida una prueba:** `packages/ui/src/tokens/` calcula estos contrastes y falla si aparece un color fuera de los tokens.
 - **Proporción:** 90 % neutros, 10 % acento.
 - **Rojo, verde y naranja del logo** (`#FF2525`, `#55996F`, `#F7941D`) quedan para la marca (logo y ticket), no para estados.

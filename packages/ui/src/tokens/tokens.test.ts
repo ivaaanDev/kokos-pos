@@ -36,7 +36,7 @@ test('tokens.css está al día: si falla, corre `npm run tokens -w @pos/ui`', ()
   expect(readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')).toBe(tokensToCss());
 });
 
-test('el contorno suave solo va en mosaico de producto, renglones de lista, separadores y lo deshabilitado', () => {
+test('el contorno suave solo va en mosaico de producto, renglones de lista, pago agregado, separadores y lo deshabilitado', () => {
   // Excepción aprobada (DISENO.md): ahí el nombre y el precio ya dicen que se toca.
   const css = readFileSync(new URL('../components/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const selectors = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -52,6 +52,7 @@ test('el contorno suave solo va en mosaico de producto, renglones de lista, sepa
     '.k-card',
     '.k-dialog',
     '.k-dialog__footer',
+    '.k-added', // la fila no se toca: solo su «×»
     '.k-row',
     '.k-sidebar',
     '.k-statusbar',

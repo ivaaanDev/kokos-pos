@@ -56,8 +56,13 @@ export function buildHandlers(
     'catalog.setActive': { permission: 'catalogo.editar', run: ({ entity, id, active }) => { s.catalog.setActive(entity, id, active); return null; } },
 
     'orders.save': { permission: 'comanda.crear', run: (input) => sale.save(input) },
+    'orders.charge': { permission: 'venta.cobrar', run: (input) => sale.charge(input) },
+    'orders.sendKitchen': { permission: 'comanda.crear', run: ({ id }) => { sale.sendKitchen(id); return null; } },
+    'orders.reprintKitchen': { permission: 'venta.reimprimir', run: ({ id }) => { sale.reprintKitchen(id); return null; } },
     'sale.get': { run: () => sale.state() },
     'sale.keep': { run: (draft) => { sale.keep(draft); return null; } },
+    'sale.minDeposit': { run: () => s.minDeposit() },
+    'sale.setMinDeposit': { permission: 'config.admin', run: ({ cents }) => s.setMinDeposit(cents) },
 
     // Ver el estado y cancelar, cualquiera con sesión: el ticket atorado lo resuelve quien está cobrando.
     'printer.status': { run: () => printing.status() },
