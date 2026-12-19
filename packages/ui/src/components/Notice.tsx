@@ -5,7 +5,10 @@ import { Icon } from './Icon';
 
 export interface NoticeInput {
   readonly kind: 'success' | 'warning' | 'error';
+  readonly title?: string;
   readonly text: string;
+  /** Sin «×»: se quita solo cuando se arregla lo que avisa. */
+  readonly isPinned?: boolean;
   /** «Deshacer», sobre todo. Al tocarla, el aviso se cierra. */
   readonly action?: { readonly label: string; readonly onPress: () => void };
 }
@@ -60,7 +63,7 @@ function Notice({ notice, onDismiss, returnFocus }: {
   readonly onDismiss: (id: number) => void;
   readonly returnFocus: () => void;
 }) {
-  const { id, kind, text, action } = notice;
+  const { id, kind, title, text, isPinned = false, action } = notice;
   const root = useRef<HTMLDivElement>(null);
   const [isHovered, setHovered] = useState(false);
   const [isFocused, setFocused] = useState(false);
@@ -90,9 +93,12 @@ function Notice({ notice, onDismiss, returnFocus }: {
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
     >
       <Icon icon={ICONS[kind]} className="k-notice__icon" />
-      <p className="k-notice__text">{text}</p>
+      <div className="k-notice__text">
+        {title !== undefined && <strong className="k-notice__title">{title}</strong>}
+        <p>{text}</p>
+      </div>
       {action && <Button onPress={() => { action.onPress(); onDismiss(id); }}>{action.label}</Button>}
-      <IconButton icon={X} label="Cerrar aviso" onPress={() => onDismiss(id)} />
+      {!isPinned && <IconButton icon={X} label="Cerrar aviso" onPress={() => onDismiss(id)} />}
     </div>
   );
 }

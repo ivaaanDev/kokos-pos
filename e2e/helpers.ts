@@ -125,13 +125,26 @@ export async function intentarEntrar(page: Page, name: string, password: string)
   await page.getByRole('button', { name: 'Entrar' }).click();
 }
 
-/** Entra y espera la pantalla de inicio. */
+/** Ya con sesión: Venta abierta y el nombre de quien entró en la barra lateral. */
+export async function esperarVenta(page: Page, name: string): Promise<void> {
+  await expect(page.getByRole('button', { name: `Usuario: ${name}` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pedido', exact: true })).toBeVisible();
+}
+
+/** Entra y espera la pantalla principal. */
 export async function entrar(page: Page, name: string, password: string): Promise<void> {
   await intentarEntrar(page, name, password);
-  await expect(page.getByRole('heading', { name: `Hola, ${name}` })).toBeVisible();
+  await esperarVenta(page, name);
+}
+
+/** Una pantalla de Ajustes: «Usuarios», «Impresora y diagnóstico». */
+export async function abrirAjustes(page: Page, pantalla: string): Promise<void> {
+  await page.getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByRole('button', { name: pantalla }).click();
 }
 
 export async function salir(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await page.getByRole('button', { name: /^Usuario: / }).click();
+  await page.getByRole('menuitem', { name: 'Cerrar sesión' }).click();
   await expect(page.getByRole('heading', { name: 'Entrar' })).toBeVisible();
 }

@@ -45,7 +45,7 @@ La infraestructura se toma de Mostrador (`ivaaanDev/mostrador`, clonado junto a 
 ## Reglas de arquitectura
 
 - La ventana de la caja no usa Node, Electron ni la base: todo pasa por `call()` con el contrato de `@pos/contracts`.
-- main decide precios, totales y permisos. La ventana solo manda intenciones e identificadores. La ventana nunca manda importes de una venta (precios, totales, cambio): los calcula main. Capturar el precio en el catálogo sí lo manda la ventana, y main lo valida.
+- main decide precios, totales y permisos. La ventana solo manda intenciones e identificadores. La ventana nunca manda importes de una venta (precios, totales, cambio): los calcula main. Dos excepciones que main valida: el precio que se captura en el catálogo y lo que captura el cajero al cobrar (cuánto abona con cada método y con cuánto pagó). Con el cobro viaja la intención `paysInFull`: si los pagos ya no cubren el total de main, responde `CONFLICTO` (E1b).
 - Dinero en centavos, siempre entero. Fecha de negocio en `America/Mexico_City`; las horas se guardan en ISO UTC.
 - Un pedido guarda renglones estructurados: producto, cada modificador con su precio congelado y el envío como renglón propio. Nada de precios dentro de texto.
 - El ticket del cliente, la orden de cocina y sus reimpresiones salen de **una sola función** que lee la base (ADR-005).

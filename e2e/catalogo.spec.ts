@@ -4,7 +4,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crearPrimerAdmin, entrar, intentarEntrar, invoke, launch, salir } from './helpers';
+import { crearPrimerAdmin, entrar, esperarVenta, intentarEntrar, invoke, launch, salir } from './helpers';
 
 const ADMIN = { name: 'Ivan', password: 'clave-de-ivan' };
 const BETO = { name: 'Beto', temporal: 'temporal-beto', password: 'clave-de-beto' };
@@ -26,7 +26,8 @@ test.afterAll(async () => {
 });
 
 const tab = (name: string) => page.getByRole('tab', { name });
-const status = () => page.getByRole('status');
+// Los avisos del marco van aparte, fuera de la pantalla.
+const status = () => page.getByRole('main').getByRole('status');
 const fila = (name: string | RegExp) => page.getByRole('button', { name });
 const guardar = (label: string) => page.getByRole('button', { name: label });
 
@@ -173,7 +174,7 @@ test('un personal sin catalogo.editar no ve Menú, y main tampoco le deja cambia
   await page.getByLabel('Contraseña nueva', { exact: true }).fill(BETO.password);
   await page.getByLabel('Repite la contraseña nueva').fill(BETO.password);
   await page.getByRole('button', { name: 'Guardar contraseña' }).click();
-  await expect(page.getByRole('heading', { name: `Hola, ${BETO.name}` })).toBeVisible();
+  await esperarVenta(page, BETO.name);
 
   await expect(page.getByRole('button', { name: 'Menú' })).toHaveCount(0);
   expect(await invoke(page, 'catalog.saveCategory', { name: 'Postres', emoji: '🍰' }))

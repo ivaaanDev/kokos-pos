@@ -5,7 +5,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crearPrimerAdmin, crearSucursal, entrar, intentarEntrar, invoke, launch, salir, SUCURSAL } from './helpers';
+import { abrirAjustes, crearPrimerAdmin, crearSucursal, entrar, esperarVenta, intentarEntrar, invoke, launch, salir, SUCURSAL } from './helpers';
 
 const ADMIN = { name: 'Ivan', password: 'clave-de-ivan' };
 const ANA = { name: 'Ana', temporal: 'temporal-ana', password: 'clave-de-ana' };
@@ -75,8 +75,8 @@ test('inicio de sesión: la contraseña incorrecta dice cuántos intentos quedan
   await intentarEntrar(page, ADMIN.name, 'equivocada');
   await expect(page.getByRole('alert')).toHaveText('Contraseña incorrecta. Te quedan 4 intentos.');
   await entrar(page, ADMIN.name, ADMIN.password);
-  await expect(page.getByText('Administrador', { exact: true })).toBeVisible();
-  await expect(page.getByText(`Sucursal: ${SUCURSAL}`)).toBeVisible();
+  expect(await invoke(page, 'auth.current')).toMatchObject({ ok: true, data: { name: ADMIN.name, role: 'admin' } });
+  await expect(page.getByText(`Sucursal ${SUCURSAL}`)).toBeVisible();
 });
 
 test('el admin abre Diagnóstico con Ctrl+Shift+D', async () => {
@@ -88,7 +88,7 @@ test('el admin abre Diagnóstico con Ctrl+Shift+D', async () => {
 });
 
 test('alta de un personal con permisos: los solo-admin no se ofrecen ni se aceptan, y debe cambiar su contraseña', async () => {
-  await page.getByRole('button', { name: 'Usuarios' }).click();
+  await abrirAjustes(page, 'Usuarios');
   await page.getByRole('button', { name: 'Nuevo usuario' }).click();
   await page.getByLabel('Nombre').fill(ANA.name);
   await page.getByLabel('Contraseña temporal').fill(ANA.temporal);
@@ -103,7 +103,7 @@ test('alta de un personal con permisos: los solo-admin no se ofrecen ni se acept
 
   await page.getByRole('checkbox', { name: 'Cerrar el corte con el efectivo contado' }).check();
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText(`Se guardó a ${ANA.name}.`);
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(`Se guardó a ${ANA.name}.`);
   await expect(fila(ANA.name)).toContainText('Personal');
   await expect(fila(ANA.name)).toContainText('Contraseña temporal');
 
@@ -133,8 +133,9 @@ test('alta de un personal con permisos: los solo-admin no se ofrecen ni se acept
   await page.getByLabel('Contraseña nueva', { exact: true }).fill(ANA.password);
   await page.getByLabel('Repite la contraseña nueva').fill(ANA.password);
   await page.getByRole('button', { name: 'Guardar contraseña' }).click();
-  await expect(page.getByRole('heading', { name: `Hola, ${ANA.name}` })).toBeVisible();
-  await expect(page.getByText('Personal', { exact: true })).toBeVisible();
+  await esperarVenta(page, ANA.name);
+  expect(await invoke(page, 'auth.current')).toMatchObject({ ok: true, data: { name: ANA.name, role: 'personal' } });
+  await expect(page.getByRole('button', { name: 'Ajustes' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Usuarios' })).toHaveCount(0);
 });
 
@@ -165,10 +166,10 @@ test('cinco contraseñas incorrectas bloquean; la correcta tampoco entra; el adm
   await expect(page.getByRole('alert')).toContainText('Usuario bloqueado. Intenta en 5 minutos');
 
   await entrar(page, ADMIN.name, ADMIN.password);
-  await page.getByRole('button', { name: 'Usuarios' }).click();
+  await abrirAjustes(page, 'Usuarios');
   await expect(fila(ANA.name)).toContainText('Bloqueado hasta las');
   await fila(ANA.name).getByRole('button', { name: 'Desbloquear' }).click();
-  await expect(page.getByRole('status')).toHaveText(`${ANA.name} ya puede entrar.`);
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(`${ANA.name} ya puede entrar.`);
   await expect(fila(ANA.name)).not.toContainText('Bloqueado');
   await page.getByRole('button', { name: 'Volver' }).click();
   await salir(page);
@@ -179,7 +180,7 @@ test('cinco contraseñas incorrectas bloquean; la correcta tampoco entra; el adm
 
 test('el único admin no puede desactivarse ni quitarse el rol de admin', async () => {
   await entrar(page, ADMIN.name, ADMIN.password);
-  await page.getByRole('button', { name: 'Usuarios' }).click();
+  await abrirAjustes(page, 'Usuarios');
   await expect(fila(ADMIN.name).getByRole('button', { name: 'Desactivar' })).toHaveCount(0);
   await expect(fila(ANA.name).getByRole('button', { name: 'Desactivar' })).toBeVisible();
 
@@ -200,7 +201,7 @@ test('el único admin no puede desactivarse ni quitarse el rol de admin', async 
   // A un personal sí se le puede desactivar (con confirmación), y ya no aparece para entrar.
   await fila(ANA.name).getByRole('button', { name: 'Desactivar' }).click();
   await fila(ANA.name).getByRole('button', { name: 'Sí, desactivar' }).click();
-  await expect(page.getByRole('status')).toHaveText(`${ANA.name} quedó desactivado.`);
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(`${ANA.name} quedó desactivado.`);
   await expect(fila(ANA.name)).toContainText('Desactivado');
   await page.getByRole('button', { name: 'Volver' }).click();
   await salir(page);

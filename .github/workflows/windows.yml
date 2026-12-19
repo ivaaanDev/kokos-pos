@@ -61,6 +61,10 @@ jobs:
       - name: Instalador de Windows
         run: npm run dist:win
 
+      - name: La licencia de Inter va en el instalador
+        shell: bash
+        run: grep -q "SIL OPEN FONT LICENSE" apps/desktop/release/*/win-unpacked/resources/licencias/Inter.txt
+
       - name: Subir instalador
         uses: actions/upload-artifact@v7
         with:

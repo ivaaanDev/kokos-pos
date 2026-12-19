@@ -9,6 +9,8 @@ export interface DialogProps {
   /** Con la «×» o con Escape. Tocar afuera no cierra, para no perder lo capturado. */
   readonly onClose: () => void;
   readonly children: ReactNode;
+  /** 880 px, para elegir entre varios mosaicos. Lo normal son 560. */
+  readonly wide?: boolean;
   /** Los botones del pie: volver y la acción primaria. */
   readonly actions?: ReactNode;
   /** A la izquierda del pie: el total, o la cantidad. */
@@ -16,10 +18,10 @@ export interface DialogProps {
 }
 
 /** Se abre por un toque de la persona, nunca solo. Encabezado y pie fijos: solo se desplaza el contenido. */
-export function Dialog({ title, isOpen, onClose, children, actions, footerStart }: DialogProps) {
+export function Dialog({ title, isOpen, onClose, children, wide = false, actions, footerStart }: DialogProps) {
   return (
     <ModalOverlay className="k-scrim" isOpen={isOpen} isDismissable={false} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <Modal className="k-modal">
+      <Modal className={wide ? 'k-modal k-modal--wide' : 'k-modal'}>
         <AriaDialog className="k-dialog">
           <header className="k-dialog__header">
             <Heading slot="title" className="k-section">{title}</Heading>

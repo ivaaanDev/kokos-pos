@@ -1,0 +1,199 @@
+/* El marco de la caja y la pantalla de Venta. Los componentes y los colores son de @pos/ui; aquí solo va el acomodo. */
+
+#root:has(> .marco) {
+  padding: 0;
+}
+
+.marco {
+  display: grid;
+  overflow: hidden;
+  height: 100vh;
+  grid-template: 'side screen' minmax(0, 1fr) 'status status' auto / auto minmax(0, 1fr);
+}
+
+/* El nombre de la app, para el lector de pantalla: a la vista está el logo. */
+.marco__name {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.marco__screen {
+  overflow-y: auto;
+  min-height: 0;
+  padding: var(--space-24);
+}
+
+.marco__sale {
+  min-width: 0;
+  min-height: 0;
+}
+
+.marco__message {
+  padding: var(--space-24);
+}
+
+.marco__status {
+  grid-area: status;
+}
+
+/* Sobre el catálogo y arriba de la barra de estado. Solo los avisos reciben toques. */
+.marco__notices {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  inset: auto var(--space-24) 56px 120px;
+}
+
+.marco--venta .marco__notices {
+  inset-inline-end: 424px;
+}
+
+.marco__notices .k-notice {
+  pointer-events: auto;
+}
+
+/* ---- Venta ---- */
+
+.venta {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) 400px;
+}
+
+.venta-catalog {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-16) 0 0;
+  gap: var(--space-16);
+}
+
+.venta-catalog > * {
+  flex: none;
+  margin-inline: var(--space-24);
+}
+
+/* El relleno deja ver el contorno de foco de los mosaicos. */
+.venta-catalog > .venta-catalog__grid {
+  display: grid;
+  overflow-y: auto;
+  flex: 0 1 auto;
+  align-content: start;
+  margin: -8px 0 0;
+  padding: 8px var(--space-24);
+  gap: var(--space-16);
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+.venta-catalog__empty {
+  color: var(--color-text-muted);
+}
+
+.venta-order {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-inline-start: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.venta-order__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72px;
+  padding: var(--space-16) 0 0 var(--space-16);
+}
+
+.venta-order__info {
+  flex: none;
+  padding: var(--space-8) var(--space-16) var(--space-16);
+}
+
+.venta-order__lines {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Los renglones van de orilla a orilla: el foco va por dentro para que no se corte. */
+.venta-order__lines .k-line {
+  outline-offset: -2px;
+}
+
+.venta-order__empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  gap: var(--space-8);
+}
+
+.venta-order__empty strong {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.venta-order__footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: var(--space-16);
+  border-top: 1px solid var(--color-border);
+  gap: var(--space-16);
+}
+
+.venta-order__total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+  gap: var(--space-16);
+}
+
+.venta-order__total output {
+  color: var(--color-text);
+}
+
+.venta-order__total .venta-order__zero {
+  color: var(--color-text-subtle);
+}
+
+/* ---- Diálogos de Venta ---- */
+
+.venta-dialog__start,
+.venta-options__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16) var(--space-32);
+}
+
+.venta-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.venta-options__grid {
+  display: grid;
+  gap: var(--space-16);
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+
+.venta-fields {
+  display: grid;
+  align-items: start;
+  gap: var(--space-16) var(--space-24);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

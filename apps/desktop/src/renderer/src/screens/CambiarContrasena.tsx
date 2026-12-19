@@ -1,4 +1,4 @@
-// Se muestra cuando el admin puso o restableció la contraseña: mientras no la cambie,
+// Con `onBack`, la abrió la persona desde su menú. Sin él, es obligatoria: se muestra cuando el admin puso o restableció la contraseña: mientras no la cambie,
 // main solo atiende «cambiar contraseña» y «cerrar sesión». De Mostrador (screens/CambiarContrasena.tsx).
 
 import { useState, type FormEvent } from 'react';
@@ -6,7 +6,7 @@ import type { CurrentOperator } from '@pos/contracts';
 import { Field, newPasswordError } from '../lib/Field';
 import { call, errorMessage } from '../lib/ipc';
 
-export function CambiarContrasena({ operator }: { operator: CurrentOperator }) {
+export function CambiarContrasena({ operator, onBack, onDone }: { operator: CurrentOperator; onBack?: () => void; onDone?: () => void }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
@@ -26,7 +26,8 @@ export function CambiarContrasena({ operator }: { operator: CurrentOperator }) {
     setError(null);
     try {
       await call('auth.changePassword', { current, next });
-      // El evento session.changed cambia de pantalla.
+      // Si era obligatoria, el evento session.changed cambia de pantalla.
+      onDone?.();
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -35,17 +36,19 @@ export function CambiarContrasena({ operator }: { operator: CurrentOperator }) {
 
   return (
     <form className="card" onSubmit={(e) => { void submit(e); }} noValidate>
-      <h2>Elige tu contraseña nueva</h2>
-      <p>Hola, {operator.name}. Tu contraseña es temporal. Elige una que solo tú sepas.</p>
+      <h2>{onBack ? 'Cambiar contraseña' : 'Elige tu contraseña nueva'}</h2>
+      <p>{onBack ? 'Elige una que solo tú sepas.' : `Hola, ${operator.name}. Tu contraseña es temporal. Elige una que solo tú sepas.`}</p>
       <Field label="Contraseña actual" type="password" value={current} onChange={setCurrent} autoFocus disabled={busy} />
       <Field label="Contraseña nueva" type="password" value={next} onChange={setNext} error={nextError} disabled={busy} />
       <Field label="Repite la contraseña nueva" type="password" value={again} onChange={setAgain} error={againError} disabled={busy} />
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <div className="actions">
         <button type="submit" className="primary" disabled={busy}>Guardar contraseña</button>
-        <button type="button" disabled={busy} onClick={() => { call('auth.logout').catch((err: unknown) => setError(errorMessage(err))); }}>
-          Cambiar de usuario
-        </button>
+        {onBack ? <button type="button" disabled={busy} onClick={onBack}>Volver</button> : (
+          <button type="button" disabled={busy} onClick={() => { call('auth.logout').catch((err: unknown) => setError(errorMessage(err))); }}>
+            Cambiar de usuario
+          </button>
+        )}
       </div>
     </form>
   );

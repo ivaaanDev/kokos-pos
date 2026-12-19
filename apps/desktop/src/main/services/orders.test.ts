@@ -28,6 +28,7 @@ let centro: string;
 let fuera: string;
 
 const uuid = () => crypto.randomUUID();
+const create = (request: OrderInput) => service.create(request).order;
 const input = (patch: Partial<OrderInput> = {}): OrderInput => ({
   id: uuid(), serviceType: 'pickup', items: [{ productId: refresco, quantity: 1, modifierIds: [] }], payments: [], ...patch,
 });
@@ -59,7 +60,7 @@ afterEach(() => t.cleanup());
 
 describe('guardar un pedido', () => {
   it('congela producto, modificadores y zona, y calcula los importes', () => {
-    const order = service.create(input({
+    const order = create(input({
       serviceType: 'delivery', zoneId: centro, customerName: '  Laura ', deliveryAddress: ' Hidalgo 14 ', note: '  ',
       items: [
         { productId: grande, quantity: 2, modifierIds: [...specialties, orilla], note: 'bien cocida' },
@@ -89,7 +90,7 @@ describe('guardar un pedido', () => {
   });
 
   it('todo lleva la sucursal y la caja', () => {
-    service.create(input({
+    create(input({
       serviceType: 'delivery', zoneId: centro, items: [{ productId: grande, quantity: 1, modifierIds: [orilla] }], payments: [{ id: uuid(), method: 'cash', amountCents: 100 }],
     }));
     for (const table of [orders, orderItems, orderItemModifiers, payments, auditLog]) {
@@ -100,7 +101,7 @@ describe('guardar un pedido', () => {
   });
 
   it('envío por artículo, por pieza: 2 Mega a «Fuera de zona» son $640, en uno o en dos renglones', () => {
-    const total = (quantities: number[]) => orderTotal(service.create(input({
+    const total = (quantities: number[]) => orderTotal(create(input({
       serviceType: 'delivery', zoneId: fuera, items: quantities.map((quantity) => ({ productId: mega, quantity, modifierIds: [] })),
     })).lines);
     expect(total([1])).toBe(32000);
@@ -109,18 +110,18 @@ describe('guardar un pedido', () => {
   });
 
   it('una zona por artículo sin nada que cobre envío guarda el renglón en $0.00', () => {
-    const order = service.create(input({ serviceType: 'delivery', zoneId: fuera }));
+    const order = create(input({ serviceType: 'delivery', zoneId: fuera }));
     expect(order.lines.at(-1)).toMatchObject({ kind: 'delivery', name: 'Fuera de zona', quantity: 0, amountCents: 0 });
   });
 
   it('sin nombre es «Mostrador»; en comer aquí, el nombre es la mesa', () => {
-    expect(service.create(input()).customerName).toBe('Mostrador');
-    expect(service.create(input({ customerName: '   ' })).customerName).toBe('Mostrador');
-    expect(service.create(input({ serviceType: 'dine_in', customerName: 'Mesa 3' })).customerName).toBe('Mesa 3');
+    expect(create(input()).customerName).toBe('Mostrador');
+    expect(create(input({ customerName: '   ' })).customerName).toBe('Mostrador');
+    expect(create(input({ serviceType: 'dine_in', customerName: 'Mesa 3' })).customerName).toBe('Mesa 3');
   });
 
   it('cambiar el catálogo no cambia un pedido guardado, y lo guardado alcanza para recalcularlo', () => {
-    const order = service.create(input({ serviceType: 'delivery', zoneId: centro, items: [{ productId: grande, quantity: 2, modifierIds: [...specialties, orilla] }] }));
+    const order = create(input({ serviceType: 'delivery', zoneId: centro, items: [{ productId: grande, quantity: 2, modifierIds: [...specialties, orilla] }] }));
     t.db.update(products).set({ name: 'Otra', nameKey: 'otra', priceCents: 99900, freeSpecialties: 0, active: false }).where(eq(products.id, grande)).run();
     t.db.update(modifiers).set({ priceCents: 77700, active: false }).run();
     t.db.update(deliveryZones).set({ costCents: 1, active: false }).run();
@@ -138,7 +139,7 @@ describe('guardar un pedido', () => {
 describe('lo que se rechaza no deja rastro', () => {
   const rejects = (patch: Partial<OrderInput>, message: string) => {
     const before = count();
-    expect(() => service.create(input(patch))).toThrow(message);
+    expect(() => create(input(patch))).toThrow(message);
     expect(count()).toEqual(before);
   };
   const item = (productId: string, modifierIds: string[] = [], quantity = 1) => ({ items: [{ productId, quantity, modifierIds }] });
@@ -188,7 +189,7 @@ describe('lo que se rechaza no deja rastro', () => {
     rejects({ payments: [{ ...cash, receivedCents: 1000 }] }, 'Lo recibido no alcanza para el pago.');
     rejects({ payments: [cash, cash] }, 'Ese pago ya está registrado.');
     // El folio que no se usó no se pierde.
-    expect(service.create(input()).folio).toBe(1);
+    expect(create(input()).folio).toBe(1);
   });
 
   it('sin sesión', () => {
@@ -203,48 +204,137 @@ describe('pagos', () => {
       { id: uuid(), method: 'cash', amountCents: 3000, receivedCents: 5000 },
       { id: uuid(), method: 'card', amountCents: 500 },
     ] as const;
-    const order = service.create(input({ payments: list }));
+    const order = create(input({ payments: list }));
     expect(order.payments).toEqual(list.map((p) => ({ receivedCents: null, ...p, kind: 'payment', operatorId, createdAt: '2026-12-14T23:40:00.000Z' })));
     expect(orderBalance(orderTotal(order.lines), order.payments)).toEqual({ paidCents: 4500, balanceCents: 0 });
     expect(orderStatus(order)).toBe('closed');
   });
 
   it('sin pagos queda abierto; un encargo pagado también', () => {
-    expect(orderStatus(service.create(input()))).toBe('open');
-    const order = service.create(input({ scheduledFor: '2026-12-19T14:30:00-06:00', payments: [{ id: uuid(), method: 'card', amountCents: 4500 }] }));
+    expect(orderStatus(create(input()))).toBe('open');
+    const order = create(input({ scheduledFor: '2026-12-19T14:30:00-06:00', payments: [{ id: uuid(), method: 'card', amountCents: 4500 }] }));
     expect(order.scheduledFor).toBe('2026-12-19T20:30:00.000Z');
     expect(orderStatus(order)).toBe('open');
   });
 
   it('repetir la misma petición no duplica nada', () => {
     const request = input({ payments: [{ id: uuid(), method: 'cash', amountCents: 4500, receivedCents: 10000 }] });
-    const first = service.create(request);
+    const first = create(request);
     const before = count();
     clock += 5000;
-    expect(service.create(request)).toEqual(first);
+    expect(service.create(request)).toEqual({ order: first, isNew: false, missingDepositCents: null });
     expect(count()).toEqual(before);
+  });
+});
+
+describe('el mismo UUID con otro contenido', () => {
+  const pago = uuid();
+  const base = (): OrderInput => ({
+    id: '6f9619ff-8b86-4d01-b42d-00cf4fc964ff', serviceType: 'delivery', zoneId: centro, customerName: 'Laura', deliveryAddress: 'Hidalgo 14', note: 'timbre',
+    scheduledFor: '2026-12-19T20:30:00.000Z',
+    items: [{ productId: grande, quantity: 1, modifierIds: [specialties[0]!, specialties[1]!], note: 'bien cocida' }],
+    payments: [{ id: pago, method: 'cash', amountCents: 10000, receivedCents: 20000 }],
+  });
+  const item = (patch: Partial<OrderInput['items'][number]>) => ({ items: [{ ...base().items[0]!, ...patch }] });
+  const payment = (patch: Partial<OrderInput['payments'][number]>) => ({ payments: [{ ...base().payments[0]!, ...patch }] });
+
+  it.each<[string, () => Partial<OrderInput>]>([
+    ['otra entrega', () => ({ serviceType: 'pickup', zoneId: undefined, deliveryAddress: undefined })],
+    ['otro nombre', () => ({ customerName: 'Luis' })],
+    ['otra zona', () => ({ zoneId: fuera })],
+    ['otra dirección', () => ({ deliveryAddress: undefined })],
+    ['otra nota', () => ({ note: 'sin timbre' })],
+    ['otra hora', () => ({ scheduledFor: '2026-12-19T21:30:00.000Z' })],
+    ['sin ser encargo', () => ({ scheduledFor: undefined })],
+    ['otro producto', () => item({ productId: mega })],
+    ['otra cantidad', () => item({ quantity: 2 })],
+    ['otra opción', () => item({ modifierIds: [specialties[0]!, specialties[2]!] })],
+    ['las opciones en otro orden', () => item({ modifierIds: [specialties[1]!, specialties[0]!] })],
+    ['otra nota de cocina', () => item({ note: undefined })],
+    ['un renglón más', () => ({ items: [...base().items, { productId: refresco, quantity: 1, modifierIds: [] }] })],
+    ['otro monto', () => payment({ amountCents: 9000 })],
+    ['otro método', () => payment({ method: 'card', receivedCents: undefined })],
+    ['otro «pagó con»', () => payment({ receivedCents: 50000 })],
+    ['otro UUID de pago', () => payment({ id: uuid() })],
+    ['sin el pago', () => ({ payments: [] })],
+  ])('%s: CONFLICTO, y no cambia nada', (_name, patch) => {
+    const first = create(base());
+    const before = count();
+    expect(() => create({ ...base(), ...patch() })).toThrow(expect.objectContaining({ code: 'CONFLICTO', message: 'Este pedido ya está guardado con el folio 1. Vacíalo para empezar otro.' }));
+    expect(count()).toEqual(before);
+    expect(service.get(first.id)).toEqual(first);
+  });
+
+  it('el mismo contenido escrito distinto sí es la misma petición, aunque ya haya pasado la entrega o cambiado el precio', () => {
+    const first = create(base());
+    clock = Date.parse('2026-12-20T20:00:00.000Z');
+    t.db.update(products).set({ priceCents: 1 }).where(eq(products.id, grande)).run();
+    const again = service.create({ ...base(), customerName: ' Laura ', note: 'timbre ', scheduledFor: '2026-12-19T14:30:00-06:00' });
+    expect(again).toMatchObject({ order: first, isNew: false });
+  });
+
+  it('un pago cobrado después no la vuelve otra petición', () => {
+    const first = create(base());
+    t.db.insert(payments).values({ id: uuid(), orderId: first.id, ...station, kind: 'payment', method: 'card', amountCents: 100, operatorId, createdAt: '2026-12-19T20:30:00.000Z' }).run();
+    expect(service.create(base()).isNew).toBe(false);
+  });
+});
+
+describe('anticipo mínimo de un encargo', () => {
+  const encargo = (amountCents: number, patch: Partial<OrderInput> = {}) => service.create(input({
+    scheduledFor: '2026-12-19T20:30:00.000Z', items: [{ productId: grande, quantity: 1, modifierIds: [] }],
+    payments: amountCents === 0 ? [] : [{ id: uuid(), method: 'card', amountCents }], ...patch,
+  }));
+  const avisos = () => t.db.select().from(auditLog).all().filter((row) => row.action === 'anticipo.menosDelMinimo');
+
+  it('sin anticipo o con menos de $100 se guarda, avisa y queda en la bitácora', () => {
+    expect(encargo(0)).toMatchObject({ isNew: true, missingDepositCents: 10000 });
+    const { order } = encargo(9999);
+    expect(avisos()).toMatchObject([
+      { operatorId, data: { folio: 1, minimo: 10000, pagado: 0 } },
+      { operatorId, entity: 'orders', entityId: order.id, at: order.createdAt, data: { folio: 2, minimo: 10000, pagado: 9999 } },
+    ]);
+  });
+
+  it('con $100, o en un pedido que no es encargo, no avisa', () => {
+    expect(encargo(10000).missingDepositCents).toBeNull();
+    expect(encargo(0, { scheduledFor: undefined }).missingDepositCents).toBeNull();
+    expect(avisos()).toEqual([]);
+  });
+
+  it('si el total es menor que $100, el mínimo es el total', () => {
+    const items = [{ productId: refresco, quantity: 1, modifierIds: [] }];
+    expect(encargo(0, { items }).missingDepositCents).toBe(4500);
+    expect(encargo(4500, { items }).missingDepositCents).toBeNull();
+  });
+
+  it('un reintento avisa igual, sin otro registro', () => {
+    const request = input({ scheduledFor: '2026-12-19T20:30:00.000Z' });
+    service.create(request);
+    expect(service.create(request)).toMatchObject({ isNew: false, missingDepositCents: 4500 });
+    expect(avisos()).toHaveLength(1);
   });
 });
 
 describe('folio', () => {
   it('se cuenta por día de la pizzería: cambia a medianoche en México, no en UTC', () => {
-    expect([service.create(input()).folio, service.create(input()).folio]).toEqual([1, 2]);
+    expect([create(input()).folio, create(input()).folio]).toEqual([1, 2]);
     clock = Date.parse('2026-12-15T05:59:00.000Z'); // 11:59 p. m. del 14
-    expect(service.create(input())).toMatchObject({ folio: 3, businessDate: '2026-12-14' });
+    expect(create(input())).toMatchObject({ folio: 3, businessDate: '2026-12-14' });
     clock = Date.parse('2026-12-15T06:00:00.000Z');
-    expect(service.create(input())).toMatchObject({ folio: 1, businessDate: '2026-12-15' });
+    expect(create(input())).toMatchObject({ folio: 1, businessDate: '2026-12-15' });
   });
 
   it('cada caja lleva el suyo', () => {
-    service.create(input());
+    create(input());
     setSetting(t.db, 'device_id', uuid(), 'x');
-    expect(service.create(input()).folio).toBe(1);
+    expect(create(input()).folio).toBe(1);
   });
 });
 
 it('la bitácora registra el pedido y cada pago, sin dirección ni nota', () => {
   const pagoId = uuid();
-  const order = service.create(input({
+  const order = create(input({
     serviceType: 'delivery', zoneId: centro, deliveryAddress: 'Hidalgo 14', note: 'portón verde', payments: [{ id: pagoId, method: 'cash', amountCents: 5000, receivedCents: 6000 }],
   }));
   const rows = t.db.select().from(auditLog).all();
@@ -257,7 +347,7 @@ it('la bitácora registra el pedido y cada pago, sin dirección ni nota', () => 
 
 describe('la base también cuida', () => {
   it('un solo envío por pedido, importes enteros y recibido solo en efectivo', () => {
-    const order = service.create(input({ serviceType: 'delivery', zoneId: centro }));
+    const order = create(input({ serviceType: 'delivery', zoneId: centro }));
     const row = t.db.select().from(orderItems).where(eq(orderItems.kind, 'delivery')).get()!;
     expect(() => t.db.insert(orderItems).values({ ...row, id: uuid(), position: 9 }).run()).toThrow(/UNIQUE/);
     expect(() => t.db.insert(orderItems).values({ ...row, id: uuid(), position: 9, kind: 'product' }).run()).toThrow(/CHECK/);

@@ -108,10 +108,16 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 
 - **Orden de cocina de un pedido nuevo:** sale **siempre** (salvo los encargos, ver «Pagos»), se cobre con ticket, sin ticket o se guarde como comanda o mesa sin cobrar. **Cambia:** en la v2, una venta sin ticket no imprime cocina.
 - **Ticket del cliente:** sale si está marcada la casilla «Imprimir ticket» del cobro (marcada por omisión).
+- **Pedido guardado sin cobrar:**
+  - Mesa y pasa a recoger: solo cocina.
+  - Domicilio: cocina y el ticket «POR COBRAR», que se va con el repartidor.
+  - Encargo: nada. Al tocar «Mandar a cocina» sale la orden y, si es a domicilio, también el ticket «POR COBRAR» (E2).
+- **Encargo sin anticipo:** se guarda, la caja avisa cuánto es el mínimo y queda en la bitácora.
 - **Cajón:** abre cada vez que entra o sale efectivo.
   - **Cobro:** si lleva al menos un pago en efectivo, aunque sea mixto, con o sin ticket. Con tarjeta o transferencia solas, no.
   - **También** con un reembolso en efectivo (E2) y con entradas y salidas de efectivo (E3).
   - **Nunca** con un pedido guardado sin cobrar, una cuenta o una reimpresión.
+  - **No hay «Abrir cajón» sin venta:** se abre con la llave del dueño.
   - Depende de la impresora: apagada, no abre, y sin papel abre hasta que se le pone. Mientras, hace falta la llave, que tiene el dueño. Si el trabajo esperó más de 10 segundos, sale sin abrirlo.
 - **Si la impresora no responde:** la venta queda guardada y la caja avisa qué no salió. Lo que sigue espera su turno y nada se repite solo. «Cancelar impresión» descarta todo lo pendiente, para que no salga tarde ni abra el cajón.
   - **Sin papel o con la tapa abierta la caja no se entera:** no avisa ni puede cancelar. El ticket sale completo al arreglarla, con todo y cajón.

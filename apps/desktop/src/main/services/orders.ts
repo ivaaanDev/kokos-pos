@@ -3,9 +3,10 @@
 //   - Quien llama manda ids, cantidades, notas y lo que capturó el cajero en cada pago. Nunca precios, total ni cambio.
 //   - Producto, modificadores y zona quedan congelados: cambiar el catálogo no cambia un pedido guardado.
 //   - El folio se asigna dentro de la transacción, por caja y por día de la pizzería.
-//   - El UUID del pedido y de cada pago vienen de quien llama: repetir la misma petición no duplica nada.
+//   - El UUID del pedido y de cada pago vienen de quien llama: repetir la misma petición no duplica nada, y el mismo
+//     UUID con otro contenido es CONFLICTO.
 //   - Pedido, pagos y bitácora van en una sola transacción: queda todo o nada.
-// Los permisos (`comanda.crear`, `venta.cobrar`) los exige el canal IPC, que llega en la E1.
+// Los permisos (`comanda.crear`, `venta.cobrar`) los exige el canal IPC (handlers.ts).
 
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, max, sql } from 'drizzle-orm';
@@ -14,7 +15,10 @@ import {
   checkPayment,
   DEFAULT_CUSTOMER,
   deliveryCharge,
+  isBelowMinDeposit,
   isSellable,
+  MIN_DEPOSIT_CENTS,
+  orderBalance,
   orderTotal,
   priceItem,
   type Order,
@@ -68,7 +72,48 @@ export interface OrderInput {
   payments: readonly PaymentInput[];
 }
 
+export interface CreatedOrder {
+  readonly order: Order;
+  /** false: ya estaba guardado y esta petición es un reintento. No se imprime otra vez. */
+  readonly isNew: boolean;
+  /** Un encargo con menos del anticipo mínimo: cuánto era (o el total, si es menor). Si no, null. */
+  readonly missingDepositCents: number | null;
+}
+
 const clean = (text: string | undefined): string | null => text?.trim() || null;
+
+/** ¿El pedido guardado es el que pide esta petición? Compara solo lo que manda quien llama, no los precios congelados. */
+function isSameRequest(saved: Order, input: OrderInput): boolean {
+  const asked = {
+    serviceType: input.serviceType,
+    customerName: clean(input.customerName) ?? DEFAULT_CUSTOMER,
+    zoneId: input.zoneId ?? null,
+    deliveryAddress: clean(input.deliveryAddress),
+    note: clean(input.note),
+    scheduledFor: input.scheduledFor === undefined ? null : Date.parse(input.scheduledFor),
+    items: input.items.map((item) => [item.productId, item.quantity, clean(item.note), ...item.modifierIds]),
+    payments: input.payments.map((p) => [p.id, p.method, p.amountCents, p.receivedCents ?? null]),
+  };
+  const delivery = saved.lines.find((line) => line.kind === 'delivery');
+  const kept: typeof asked = {
+    serviceType: saved.serviceType,
+    customerName: saved.customerName,
+    zoneId: delivery?.zoneId ?? null,
+    deliveryAddress: saved.deliveryAddress,
+    note: saved.note,
+    scheduledFor: saved.scheduledFor === null ? null : Date.parse(saved.scheduledFor),
+    items: saved.lines.filter((line) => line.kind === 'product').map((line) => [line.productId, line.quantity, line.note, ...line.modifiers.map((m) => m.modifierId)]),
+    // Solo los pagos con los que nació: uno cobrado después no es parte de esta petición.
+    payments: saved.payments.filter((p) => p.createdAt === saved.createdAt).map((p) => [p.id, p.method, p.amountCents, p.receivedCents]),
+  };
+  return JSON.stringify(asked) === JSON.stringify(kept);
+}
+
+function missingDeposit(order: Order): number | null {
+  const totalCents = orderTotal(order.lines);
+  const { paidCents } = orderBalance(totalCents, order.payments);
+  return isBelowMinDeposit({ scheduledFor: order.scheduledFor, totalCents, paidCents }, MIN_DEPOSIT_CENTS) ? Math.min(MIN_DEPOSIT_CENTS, totalCents) : null;
+}
 
 export class OrderService {
   constructor(
@@ -77,14 +122,19 @@ export class OrderService {
     private readonly now: Clock = Date.now,
   ) {}
 
-  /** Guarda un pedido nuevo con sus pagos (de 0 a n). Si ese UUID ya está guardado, devuelve lo que hay. */
-  create(input: OrderInput): Order {
+  /** Guarda un pedido nuevo con sus pagos (de 0 a n). Si esa misma petición ya está guardada, devuelve lo que hay. */
+  create(input: OrderInput): CreatedOrder {
     const actor = this.session.current();
     if (!actor) throw new PosError('SIN_SESION', 'Inicia sesión para continuar.');
     const at = new Date(this.now()).toISOString();
     return this.db.transaction((tx) => {
       const saved = this.#find(tx, input.id);
-      if (saved) return saved;
+      if (saved) {
+        if (!isSameRequest(saved, input)) {
+          throw new PosError('CONFLICTO', `Este pedido ya está guardado con el folio ${saved.folio}. Vacíalo para empezar otro.`);
+        }
+        return { order: saved, isNew: false, missingDepositCents: missingDeposit(saved) };
+      }
 
       const station = requireStation(tx);
       const scheduledFor = this.#scheduledFor(input.scheduledFor);
@@ -122,7 +172,15 @@ export class OrderService {
         },
       }, at);
       this.#insertPayments(tx, order.id, totalCents, input.payments, actor, station, at);
-      return this.#find(tx, order.id)!;
+      const created = this.#find(tx, order.id)!;
+      const missingDepositCents = missingDeposit(created);
+      if (missingDepositCents !== null) {
+        writeAudit(tx, {
+          action: 'anticipo.menosDelMinimo', operatorId: actor.id, entity: 'orders', entityId: order.id,
+          data: { folio: order.folio, minimo: missingDepositCents, pagado: orderBalance(totalCents, created.payments).paidCents },
+        }, at);
+      }
+      return { order: created, isNew: true, missingDepositCents };
     });
   }
 

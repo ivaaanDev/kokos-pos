@@ -41,6 +41,7 @@
 .g-w528 { width: 528px; }
 .g-w822 { width: 822px; }
 .g-full { width: 100%; }
+.g-sidebar { display: flex; height: 480px; }
 .g-samples > * { max-width: 100%; }
 
 .g-swatches {

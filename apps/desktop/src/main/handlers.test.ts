@@ -12,6 +12,7 @@ import { registerIpc, type HandlerMap } from './ipc';
 import { createServices } from './services';
 import { createAudit } from './services/audit';
 import { PrintingService } from './services/printing';
+import { SaleService } from './services/sale';
 import { ensureDeviceId, requireStation } from './services/station';
 import { MIGRATIONS, makeTestRoot, migrationsUpTo, removeDir, TEST_PASSWORD, testHash } from './services/test-db';
 
@@ -49,10 +50,11 @@ beforeEach(async () => {
   ensureDeviceId(opened.db);
   const services = createServices({ db: opened.db, audit: createAudit(opened.db, log), emit: () => undefined });
   const flags: AppFlags = { recoveredFromCrash: false };
-  handlers = buildHandlers(flags, services, () => null, new PrintingService({
+  const printing = new PrintingService({
     db: opened.db, session: services.auth, audit: () => undefined, log: { info: () => undefined, warn: () => undefined, error: log.error }, emit: () => undefined,
     driver: { send: unused, status: unused, cancel: unused }, listPrinters: async () => [],
-  }));
+  });
+  handlers = buildHandlers(flags, services, () => null, printing, new SaleService({ orders: services.orders, printer: printing, log }));
   registerIpc(handlers, {
     log,
     isPackaged: false,
@@ -104,7 +106,7 @@ describe('candado de la sucursal en todos los canales', () => {
   });
 
   it('los demás canales sin entrada responden CONFLICTO antes de pedir sesión', async () => {
-    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'printer.status', 'printer.cancelPending', 'printer.list', 'diag.nativeDialog', 'diag.crashRenderer']) {
+    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'sale.get', 'printer.status', 'printer.cancelPending', 'printer.list', 'diag.nativeDialog', 'diag.crashRenderer']) {
       expect(await call(c), c).toEqual(NO_BRANCH);
     }
     expect(await call('app.info')).toMatchObject({ ok: true, data: { version: '1.2.3' } });
@@ -163,6 +165,31 @@ describe('permisos del catálogo', () => {
     expect(await call('catalog.saveZone', { name: 'Centro', costCents: 3000, chargeMode: 'per_trip' })).toMatchObject({ ok: true, data: { name: 'Centro' } });
     const row = opened.db.select().from(auditLog).all().find((r) => r.action === 'zona.creada');
     expect(row).toMatchObject({ operatorId: CARLA });
+  });
+
+  it('guardar un pedido pide comanda.crear; el pedido en curso, solo sesión', async () => {
+    await login(ANA);
+    const category = await call('catalog.saveCategory', { name: 'Pizzas', emoji: '🍕' }) as { ok: true; data: { id: string } };
+    const saved = await call('catalog.saveProduct', {
+      categoryId: category.data.id, name: 'Grande', priceCents: 18000, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0,
+    }) as { ok: true; data: { product: { id: string } } };
+    const draft = { id: crypto.randomUUID(), serviceType: 'pickup', items: [{ productId: saved.data.product.id, quantity: 1, modifierIds: [] }] };
+    const orders = () => opened.sqlite.prepare('SELECT count(*) AS n FROM orders').get();
+
+    await login(BETO); // solo `venta.cobrar`
+    expect(await call('orders.save', draft)).toEqual(DENIED);
+    expect(await call('sale.keep', draft)).toEqual({ ok: true, data: null });
+    expect(orders()).toEqual({ n: 0 });
+
+    await login(ANA); // el pedido en curso sigue al cambiar de usuario
+    expect(await call('sale.get')).toEqual({ ok: true, data: { draft, lastFolio: null } });
+    expect(await call('orders.save', { ...draft, totalCents: 1 })).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
+    expect(await call('orders.save', draft)).toEqual({ ok: true, data: { folio: 1, papers: 'unconfigured', missingDepositCents: null } });
+    expect(await call('orders.save', { ...draft, note: 'otra' })).toMatchObject({ ok: false, error: { code: 'CONFLICTO' } });
+    expect(orders()).toEqual({ n: 1 });
+
+    await call('auth.logout');
+    expect(await call('sale.get')).toMatchObject({ ok: false, error: { code: 'SIN_SESION' } });
   });
 
   it('sin sesión, ni leer', async () => {

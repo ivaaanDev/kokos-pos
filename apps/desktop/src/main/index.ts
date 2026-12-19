@@ -11,6 +11,7 @@ import { createWindowsDriver } from './devices/raw-print';
 import { createAudit } from './services/audit';
 import { createServices, type Emit } from './services';
 import { PrintingService } from './services/printing';
+import { SaleService } from './services/sale';
 import { ensureDeviceId } from './services/station';
 
 const APP_TITLE = "Koko's POS";
@@ -115,7 +116,9 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
 
-    registerIpc(buildHandlers(flags, services, () => mainWindow, printing), {
+    const sale = new SaleService({ orders: services.orders, printer: printing, log });
+
+    registerIpc(buildHandlers(flags, services, () => mainWindow, printing, sale), {
       log,
       isPackaged: app.isPackaged,
       isTrustedSender: (event) =>

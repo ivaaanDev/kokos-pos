@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Utensils } from 'lucide-react';
+import { LogOut, Users, Utensils } from 'lucide-react';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
-  Button, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, ModifierTile, NavTab, OrderLine, OrderRow, PaymentMethod, ProductTile,
-  Quantity, StatusBar, StatusLabel, TextField,
+  Button, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo, OrderLine, OrderRow,
+  PaymentMethod, ProductTile, Quantity, SearchField, Sidebar, StatusBar, StatusLabel, TextField, UserMenu,
 } from '../index';
 
 afterEach(cleanup);
@@ -199,4 +199,78 @@ test('NavTab y StatusBar dicen en texto lo que muestran con color', () => {
   expect(screen.getByText('Impresora desconectada')).toBeTruthy();
   rerender(<StatusBar branch="Centro" printer="ready" clock="2:35 p. m." />);
   expect(screen.getByText('Impresora conectada')).toBeTruthy();
+  rerender(<StatusBar branch="Centro" printer="unconfigured" clock="2:35 p. m." />);
+  expect(screen.getByText('Impresora sin elegir')).toBeTruthy();
+  rerender(<StatusBar branch="Centro" printer="checking" clock="2:35 p. m." />);
+  expect(screen.getByText('Revisando la impresora…')).toBeTruthy();
+  rerender(<StatusBar branch="Centro" printer="disconnected" printerDetail="Apagada o desconectada" clock="2:35 p. m." />);
+  expect(screen.getByText('Impresora desconectada · Apagada o desconectada')).toBeTruthy();
+});
+
+test('SearchField: filtra al escribir; la «×» y Escape lo borran', () => {
+  function Host() {
+    const [value, setValue] = useState('');
+    return <><SearchField label="Buscar producto" value={value} onChange={setValue} /><output>{value}</output></>;
+  }
+  const { container } = render(<Host />);
+  const input = screen.getByRole('searchbox', { name: 'Buscar producto' });
+  expect(screen.queryByRole('button', { name: 'Borrar búsqueda' })).toBeNull();
+  fireEvent.change(input, { target: { value: 'piz' } });
+  expect(container.querySelector('output')?.textContent).toBe('piz');
+  fireEvent.click(screen.getByRole('button', { name: 'Borrar búsqueda' }));
+  expect(container.querySelector('output')?.textContent).toBe('');
+  fireEvent.change(input, { target: { value: 'ref' } });
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(container.querySelector('output')?.textContent).toBe('');
+});
+
+test('OptionGroup: empieza sin nada elegido, elige uno y enseña su error', () => {
+  const onChange = vi.fn();
+  const options = [{ id: 'centro', name: 'Centro', detail: '$25.00 por viaje' }, { id: 'norte', name: 'Norte' }];
+  const { rerender } = render(<OptionGroup label="Zona" value={null} options={options} onChange={onChange} error="Elige la zona." />);
+  expect(screen.getByRole('radiogroup', { name: 'Zona' })).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toBe('Elige la zona.');
+  expect(screen.getAllByRole<HTMLInputElement>('radio').some((radio) => radio.checked)).toBe(false);
+  fireEvent.click(screen.getByRole('radio', { name: /Norte/ }));
+  expect(onChange).toHaveBeenCalledExactlyOnceWith('norte');
+  rerender(<OptionGroup label="Zona" value="norte" options={options} onChange={onChange} />);
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: /Norte/ }).checked).toBe(true);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('OrderInfo: toda la tarjeta se toca', () => {
+  const onPress = vi.fn();
+  render(<OrderInfo name="Mesa 3" detail="Comer aquí" onPress={onPress} />);
+  fireEvent.click(screen.getByText('Comer aquí'));
+  expect(onPress).toHaveBeenCalledTimes(1);
+});
+
+test('Sidebar: el logo dice el nombre y las pestañas van en la navegación', () => {
+  render(<Sidebar logoUrl="logo.svg" logoLabel="Koko's Pizza" footer={<span>Ana</span>}><NavTab icon={Utensils}>Venta</NavTab></Sidebar>);
+  expect(screen.getByRole('img', { name: "Koko's Pizza" }).getAttribute('src')).toBe('logo.svg');
+  expect(screen.getByRole('navigation', { name: 'Pantallas' }).textContent).toBe('Venta');
+  expect(screen.getByText('Ana')).toBeTruthy();
+});
+
+test('UserMenu: se abre con el nombre, hace lo que se toca y se cierra', () => {
+  const logout = vi.fn();
+  render(<UserMenu name="Ana" items={[{ id: 'cambiar', label: 'Cambiar usuario', icon: Users, onPress: vi.fn() }, { id: 'salir', label: 'Cerrar sesión', icon: LogOut, onPress: logout }]} />);
+  expect(screen.queryByRole('menu')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Usuario: Ana' }));
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Cambiar usuario', 'Cerrar sesión']);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Cerrar sesión' }));
+  expect(logout).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+test('un aviso fijo lleva título y acción, pero no se cierra a mano', () => {
+  const cancel = vi.fn();
+  render(<NoticeRegion
+    onDismiss={vi.fn()}
+    notices={[{ id: -1, kind: 'error', title: 'La impresora no respondió', text: 'No ha salido: Pedido 1 (cocina).', isPinned: true, action: { label: 'Cancelar impresión', onPress: cancel } }]}
+  />);
+  expect(screen.getByText('La impresora no respondió')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cerrar aviso' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar impresión' }));
+  expect(cancel).toHaveBeenCalledTimes(1);
 });

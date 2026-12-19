@@ -53,6 +53,7 @@ test('el contorno suave solo va en mosaico de producto, renglones de lista, sepa
     '.k-dialog',
     '.k-dialog__footer',
     '.k-row',
+    '.k-sidebar',
     '.k-statusbar',
   ]);
 });

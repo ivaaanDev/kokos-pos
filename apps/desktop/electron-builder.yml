@@ -21,6 +21,9 @@ files:
 extraResources:
   - from: resources/raw-print.ps1
     to: raw-print.ps1
+  # La licencia de Inter (OFL) pide acompañar a la fuente.
+  - from: ../../packages/ui/src/fonts/LICENSE.txt
+    to: licencias/Inter.txt
 
 # Los .node no pueden cargarse desde dentro del .asar.
 asarUnpack:

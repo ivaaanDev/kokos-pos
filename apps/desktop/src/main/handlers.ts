@@ -7,13 +7,16 @@ import type { HandlerMap } from './ipc';
 import { showMessage } from './dialogs';
 import type { AppServices } from './services';
 import type { PrintingService } from './services/printing';
+import type { SaleService } from './services/sale';
 
 export interface AppFlags {
   /** La ventana se recargó sola tras una caída. Main lo apaga a los pocos segundos. */
   recoveredFromCrash: boolean;
 }
 
-export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printing: PrintingService): HandlerMap {
+export function buildHandlers(
+  flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printing: PrintingService, sale: SaleService,
+): HandlerMap {
   return {
     'app.info': {
       auth: 'publico',
@@ -50,6 +53,10 @@ export function buildHandlers(flags: AppFlags, s: AppServices, getWindow: () => 
     'catalog.saveModifier': { permission: 'catalogo.editar', run: (input) => s.catalog.saveModifier(input) },
     'catalog.saveZone': { permission: 'catalogo.editar', run: (input) => s.catalog.saveZone(input) },
     'catalog.setActive': { permission: 'catalogo.editar', run: ({ entity, id, active }) => { s.catalog.setActive(entity, id, active); return null; } },
+
+    'orders.save': { permission: 'comanda.crear', run: (input) => sale.save(input) },
+    'sale.get': { run: () => sale.state() },
+    'sale.keep': { run: (draft) => { sale.keep(draft); return null; } },
 
     // Ver el estado y cancelar, cualquiera con sesión: el ticket atorado lo resuelve quien está cobrando.
     'printer.status': { run: () => printing.status() },

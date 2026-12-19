@@ -215,4 +215,4 @@ Hecho en `@pos/ui`, salvo la revisión de los emoji en Windows. La fuente de los
 ## Pendiente
 
 - Probar la paleta con la luz real de la pizzería y en un celular al sol.
-- Validar las pantallas con la familia antes de la etapa E, con el prototipo de Figma.
+- Validación de las pantallas con la familia, con el prototipo de Figma: hecha y aprobada (antes de la E1).

@@ -39,7 +39,7 @@ test.afterAll(async () => {
   rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-test('se elige en Diagnóstico y el estado cambia en Inicio', async () => {
+test('se elige en Diagnóstico y el estado cambia en la barra', async () => {
   await expect(page.getByText('Impresora sin elegir')).toBeVisible();
   await abrirDiagnostico();
   await expect(page.getByRole('radio', { name: FAKE })).toBeChecked(); // la única: ya viene marcada

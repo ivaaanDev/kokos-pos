@@ -34,7 +34,7 @@ function paper(id: string, options: ReceiptOptions): string {
 
 const simple = (patch: Partial<OrderInput> = {}): string => service.create({
   id: uuid(), serviceType: 'pickup', items: [{ productId: refresco, quantity: 1, modifierIds: [] }], payments: [], ...patch,
-}).id;
+}).order.id;
 
 const encargo = (patch: Partial<OrderInput> = {}): string => simple({
   serviceType: 'delivery',
