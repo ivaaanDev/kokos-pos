@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Order, OrderLine, Payment } from '@pos/core';
-import { cancelledNotice, collectedNotice, lineView, paymentView } from './detalle';
+import { cancelledNotice, collectedNotice, lineView, paymentView } from './textos';
 
 const pizza: OrderLine = {
   kind: 'product', id: 'a', productId: 'p', name: 'Grande', quantity: 2, unitPriceCents: 21000, amountCents: 42000, chargesDelivery: true,

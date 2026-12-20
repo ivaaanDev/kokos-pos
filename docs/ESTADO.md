@@ -134,7 +134,7 @@
   - **Canales:** `orders.list` y `orders.get` (con sesión), `orders.collect` (`venta.cobrar`), `orders.setDelivered` y `orders.printBill` (`comanda.crear`), y `orders.cancel`: su permiso depende de lo pagado, así que lo revisa `OrderService.cancel`. Evento `orders.changed`, sin datos.
   - **Migración `0006_reembolsos`:** `payments.refund_of`, el pago que devuelve cada reembolso.
   - **Repetir no duplica:** el UUID de cada reembolso nace al abrir el diálogo. La misma petición responde lo guardado, sin papel ni cajón; con otros ids sobre uno ya cancelado, `CONFLICTO`. Entregar y deshacer, igual. El tope de lo devuelto se lee dentro de la transacción.
-  - **Ventana** (`comandas/`): `lista.ts` y `detalle.ts` (funciones puras), `useComandas`, `Comandas`, `Detalle` y `CancelarDialog`. `CobroDialog` también cobra el saldo.
+  - **Ventana** (`comandas/`): `lista.ts` y `textos.ts` (funciones puras), `useComandas`, `Comandas`, `Detalle` y `CancelarDialog`. `CobroDialog` también cobra el saldo.
   - **`@pos/ui`:** `MenuButton`, que comparte su menú con `UserMenu`.
   - **Medido en Fedora:** `orders.list` detiene main ~40 ms con 20,000 pedidos.
   - **Pruebas:** unitarias de cada parte (`saved-orders.test.ts`, con dos cancelaciones desde dos conexiones) y e2e `comandas.spec.ts`.

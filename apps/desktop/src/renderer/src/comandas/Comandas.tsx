@@ -7,7 +7,7 @@ import { Bike, Chip, ChipGroup, ClipboardList, Icon, OrderRow, SearchField, Shop
 import { call, errorMessage } from '../lib/ipc';
 import { CobroDialog } from '../venta/CobroDialog';
 import { CancelarDialog } from './CancelarDialog';
-import { cancelledNotice, collectedNotice } from './detalle';
+import { cancelledNotice, collectedNotice } from './textos';
 import { Detalle } from './Detalle';
 import { countByFilter, groupOrders, isDue, needsKitchen, orderName, rowDetail, theOrder, type Filter } from './lista';
 import { useComandas } from './useComandas';

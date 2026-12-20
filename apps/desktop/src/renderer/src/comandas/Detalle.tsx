@@ -3,7 +3,7 @@
 import { can, cancelPermission, formatMXN, formatTime } from '@pos/core';
 import type { CurrentOperator, OrderDetail } from '@pos/contracts';
 import { Button, Icon, MenuButton, OrderLine, Printer, ReceiptText, StatusLabel, TriangleAlert, type MenuAction } from '@pos/ui';
-import { lineView, paymentView, type LineView } from './detalle';
+import { lineView, paymentView, type LineView } from './textos';
 import { deliveryLabel, folioLabel, needsKitchen, serviceLabel } from './lista';
 
 export interface DetailActions {
