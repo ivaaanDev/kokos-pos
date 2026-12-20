@@ -56,6 +56,14 @@ test('si la ventana se cae, se recarga sola, lo avisa y la sesión sigue', async
   await refresco.click();
   await expect(page.getByRole('button', { name: 'Cobrar $100.00' })).toBeVisible();
 
+  // Y el guardado, a medio editar (E2b): también vuelve, sin tocar el de a medias.
+  await page.getByRole('button', { name: 'Comandas' }).click();
+  await page.getByRole('region', { name: 'Pedidos abiertos' }).getByRole('button', { name: /Pedido 1/ }).click();
+  await page.getByRole('button', { name: 'Editar' }).click();
+  await refresco.click();
+  await refresco.click();
+  await expect(page.getByRole('button', { name: 'Cobrar $150.00' })).toBeVisible();
+
   await page.keyboard.press('Control+Shift+D');
   await expect(page.getByRole('button', { name: 'Forzar caída de la ventana' })).toBeVisible();
 
@@ -85,8 +93,12 @@ test('si la ventana se cae, se recarga sola, lo avisa y la sesión sigue', async
   await expect.poll(screenText, { timeout: 20_000 }).toContain('La pantalla se cerró y se recuperó sola.');
   expect(await screenText()).toContain("Koko's POS");
   // La sesión vive en main: la ventana nueva sigue con el mismo usuario, sin pedir la contraseña.
-  await expect.poll(screenText, { timeout: 20_000 }).toMatch(/Ivan[\s\S]*Pedido/);
-  await expect.poll(screenText).toContain('Cobrar $100.00');
+  await expect.poll(screenText, { timeout: 20_000 }).toMatch(/Ivan[\s\S]*Pedido 1/);
+  await expect.poll(screenText).toContain('Cobrar $150.00');
+  await expect.poll(screenText).toContain('Agregado, sin mandar a cocina');
+  const kept = await app.evaluate(async ({ BrowserWindow }) =>
+    (await BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript(`window.pos.invoke('sale.get')`)) as unknown);
+  expect(kept).toMatchObject({ ok: true, data: { draft: { items: [{ quantity: 2 }] }, edit: { order: { items: [{ quantity: 1 }, { quantity: 2 }] } } } });
   await expect.poll(screenText).toContain('Último pedido guardado: 1.');
   const newPid = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getOSProcessId());
   expect(newPid).not.toBe(oldPid); // es otro proceso de ventana, no la pantalla de antes

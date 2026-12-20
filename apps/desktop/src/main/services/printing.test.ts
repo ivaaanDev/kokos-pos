@@ -53,7 +53,7 @@ afterEach(() => {
 describe('imprimir', () => {
   it('manda a la impresora elegida y dice que salió de la cola', async () => {
     expect(await service.print(job('Pedido 1'))).toMatchObject({ result: 'printed' });
-    expect(send).toHaveBeenCalledExactlyOnceWith('POS80', expect.any(Buffer));
+    expect(send).toHaveBeenCalledExactlyOnceWith('POS80', expect.any(Buffer), 'Pedido 1');
     expect(service.status()).toEqual({ printer: 'POS80', state: 'ready', detail: null, notices: [] });
   });
 

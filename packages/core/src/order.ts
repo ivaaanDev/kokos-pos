@@ -109,6 +109,8 @@ export interface Order {
   readonly cancelReason: string | null;
   readonly operatorId: string;
   readonly createdAt: string;
+  /** Sube con cada cambio que cocina debe conocer (ADR-015). Sin él, 0. */
+  readonly kitchenRevision?: number;
   readonly lines: readonly OrderLine[];
   readonly payments: readonly Payment[];
 }
@@ -240,6 +242,16 @@ export function refundable<P extends Pick<Payment, 'id' | 'kind' | 'amountCents'
   return payments.filter((p) => p.kind === 'payment').flatMap((payment) => {
     const cents = payment.amountCents - sumCents(payments.filter((p) => p.kind === 'refund' && p.refundOf === payment.id).map((p) => p.amountCents));
     return cents > 0 ? [{ payment, cents }] : [];
+  });
+}
+
+/** De qué pagos sale un reembolso parcial: del último hacia atrás. Los pagos van en el orden en que se cobraron. */
+export function splitRefund<P extends Pick<Payment, 'id' | 'kind' | 'amountCents' | 'refundOf'>>(payments: readonly P[], cents: Cents): Array<Refundable<P>> {
+  let left = cents;
+  return refundable(payments).reverse().flatMap(({ payment, cents: available }) => {
+    const part = Math.min(available, left);
+    left -= part;
+    return part > 0 ? [{ payment, cents: part }] : [];
   });
 }
 

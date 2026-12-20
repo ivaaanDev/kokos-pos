@@ -2,12 +2,14 @@
 // Los importes de aquí son solo para mostrar, con las mismas cuentas de main (@pos/core). A main viajan ids, cantidades y notas.
 
 import {
-  DEFAULT_CUSTOMER, deliveryCharge, formatDate, formatMXN, formatTime, isSellable, normalizeText, ORDER_LIMITS, orderTotal, priceItem, type ServiceType,
+  DEFAULT_CUSTOMER, deliveryCharge, formatDate, formatMXN, formatTime, isSellable, normalizeText, ORDER_LIMITS, orderTotal, priceItem, type Order, type ServiceType,
 } from '@pos/core';
+import { lineCatalog, savedLine, zoneCatalog } from './guardado';
 import type { Catalog, CategoryView, ChargedOrder, DeliveryZoneView, ModifierGroupView, ModifierView, OrderDraftInput, ProductView, SavedOrder } from '@pos/contracts';
 
-export type Draft = OrderDraftInput;
-export type DraftItem = Draft['items'][number];
+/** Al editar un pedido guardado, cada renglón lleva su id. */
+export type DraftItem = OrderDraftInput['items'][number] & { readonly id?: string };
+export type Draft = Omit<OrderDraftInput, 'items'> & { items: DraftItem[] };
 /** Lo que se captura en «Datos del pedido». */
 export type DraftInfo = Pick<Draft, 'serviceType' | 'customerName' | 'zoneId' | 'deliveryAddress' | 'note' | 'scheduledFor'>;
 
@@ -50,7 +52,7 @@ export function optionGroups(catalog: Catalog, product: ProductView): OptionGrou
 
 // ---------------------------------------------------------------- precios para mostrar
 
-type Choice = ModifierView & { readonly isSpecialty: boolean };
+export type Choice = ModifierView & { readonly isSpecialty: boolean };
 
 /** Las opciones elegidas, en el orden en que se eligieron: de él depende cuáles especialidades son gratis. */
 function chosen(catalog: Catalog, modifierIds: readonly string[]): Choice[] {
@@ -91,6 +93,25 @@ export interface DraftLine {
   readonly amountCents: number;
 }
 
+export interface PricedLine {
+  readonly item: DraftItem;
+  readonly name: string;
+  readonly modifiers: readonly Choice[];
+  readonly amountCents: number;
+  readonly chargesDelivery: boolean;
+}
+
+/** Cada renglón con sus precios: los congelados si ya estaba en `base`, el pedido guardado; si no, los de hoy. */
+export function pricedLines(catalog: Catalog, draft: Draft, base: Order | null = null): PricedLine[] {
+  return draft.items.map((item) => {
+    const saved = savedLine(base, item);
+    const source = saved ? lineCatalog(catalog, saved) : { catalog, product: catalog.products.find((p) => p.id === item.productId) };
+    if (!source.product) return { item, name: 'Producto que ya no existe', modifiers: [], amountCents: 0, chargesDelivery: false };
+    const { modifiers, amountCents } = priceItem(source.product, chosen(source.catalog, item.modifierIds), item.quantity);
+    return { item, name: source.product.name, modifiers, amountCents, chargesDelivery: source.product.chargesDelivery };
+  });
+}
+
 export interface DraftView {
   readonly lines: readonly DraftLine[];
   readonly delivery: { readonly name: string; readonly detail: string; readonly amountCents: number } | null;
@@ -99,22 +120,22 @@ export interface DraftView {
 
 export const zoneDetail = (zone: DeliveryZoneView): string => `${formatMXN(zone.costCents)} ${zone.chargeMode === 'per_trip' ? 'por viaje' : 'por artículo'}`;
 
-export function draftView(catalog: Catalog, draft: Draft): DraftView {
-  const found = draft.items.map((item) => ({ item, product: catalog.products.find((p) => p.id === item.productId) }));
-  const lines = found.map(({ item, product }): DraftLine => {
-    if (!product) return { name: 'Producto que ya no existe', quantity: item.quantity, details: [], amountCents: 0 };
-    const priced = priceItem(product, chosen(catalog, item.modifierIds), item.quantity);
+/** `base`: el pedido guardado que se edita. Sus renglones y su zona conservan lo que costaban. */
+export function draftView(today: Catalog, draft: Draft, base: Order | null = null): DraftView {
+  const catalog = zoneCatalog(today, base);
+  const priced = pricedLines(catalog, draft, base);
+  const lines = priced.map(({ item, name, modifiers, amountCents }): DraftLine => {
     const label = (m: Choice) => (m.priceCents === 0 ? m.name : `${m.name} ${extra(m.priceCents)}`);
-    const specialties = priced.modifiers.filter((m) => m.isSpecialty).map(label).join(', ');
+    const specialties = modifiers.filter((m) => m.isSpecialty).map(label).join(', ');
     return {
-      name: product.name,
+      name,
       quantity: item.quantity,
       details: [
         ...(specialties ? [specialties] : []),
-        ...priced.modifiers.filter((m) => !m.isSpecialty).map(label),
+        ...modifiers.filter((m) => !m.isSpecialty).map(label),
         ...(item.note ? [`Nota: ${item.note}`] : []),
       ],
-      amountCents: priced.amountCents,
+      amountCents,
     };
   });
   const zone = draft.serviceType === 'delivery' ? catalog.zones.find((z) => z.id === draft.zoneId) : undefined;
@@ -122,7 +143,7 @@ export function draftView(catalog: Catalog, draft: Draft): DraftView {
     ? {
         name: `Envío a ${zone.name}`,
         detail: zone.chargeMode === 'per_trip' ? 'Por viaje' : 'Por artículo',
-        amountCents: deliveryCharge(zone, found.flatMap(({ item, product }) => (product ? [{ quantity: item.quantity, chargesDelivery: product.chargesDelivery }] : []))).amountCents,
+        amountCents: deliveryCharge(zone, priced.map(({ item, chargesDelivery }) => ({ quantity: item.quantity, chargesDelivery }))).amountCents,
       }
     : null;
   return { lines, delivery, totalCents: orderTotal(delivery ? [...lines, delivery] : lines) };
@@ -132,9 +153,12 @@ export function draftView(catalog: Catalog, draft: Draft): DraftView {
 
 export const hasRoom = (draft: Draft): boolean => draft.items.length < ORDER_LIMITS.items;
 
-/** Un toque en un producto sin opciones: suma uno al renglón igual, o agrega otro. null si ya no cabe. */
-export function addPlain(draft: Draft, productId: string): Draft | null {
-  const index = draft.items.findIndex((i) => i.productId === productId && i.modifierIds.length === 0 && !i.note && i.quantity < ORDER_LIMITS.quantity);
+/**
+ * Un toque en un producto sin opciones: suma uno al renglón igual, o agrega otro. null si ya no cabe. Nunca suma a un renglón
+ * de `base`: ese conserva sus precios de antes.
+ */
+export function addPlain(draft: Draft, productId: string, base: Order | null = null): Draft | null {
+  const index = draft.items.findIndex((i) => !savedLine(base, i) && i.productId === productId && i.modifierIds.length === 0 && !i.note && i.quantity < ORDER_LIMITS.quantity);
   const same = draft.items[index];
   if (same) return putItem(draft, index, { ...same, quantity: same.quantity + 1 });
   return hasRoom(draft) ? putItem(draft, null, { productId, quantity: 1, modifierIds: [] }) : null;
@@ -144,7 +168,7 @@ export function addPlain(draft: Draft, productId: string): Draft | null {
 export function putItem(draft: Draft, index: number | null, item: DraftItem | null): Draft {
   const items = index === null
     ? [...draft.items, ...(item ? [item] : [])]
-    : draft.items.flatMap((old, i) => (i !== index ? [old] : item ? [item] : []));
+    : draft.items.flatMap((old, i) => (i !== index ? [old] : item ? [old.id === undefined ? item : { ...item, id: old.id }] : []));
   return { ...draft, items };
 }
 

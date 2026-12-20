@@ -1,7 +1,7 @@
 // Qué se imprime de un pedido, según REGLAS-NEGOCIO, «Impresión». Los papeles salen siempre de buildReceipt (ADR-005).
 
-import { deliveryCharge, orderBalance, orderTotal, priceItem, type Order, type OrderModifier, type ProductLine } from '@pos/core';
-import type { PrintJob } from '../devices/printer';
+import { deliveryCharge, kitchenDiff, orderBalance, orderTotal, priceItem, type Order, type OrderModifier, type ProductLine } from '@pos/core';
+import type { KitchenState, PrintJob } from '../devices/printer';
 import { buildReceipt } from './receipt';
 
 /**
@@ -16,7 +16,7 @@ export function newOrderJob(order: Order, { printTicket }: { readonly printTicke
     ticket: printTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
     kitchen: order.scheduledFor === null ? buildReceipt(order, { paper: 'cocina' }) : null,
     drawer: order.payments.some((p) => p.kind === 'payment' && p.method === 'cash'),
-    order: { id: order.id, isReprint: false },
+    order: { id: order.id, isReprint: false, revision: order.kitchenRevision },
   };
 }
 
@@ -40,7 +40,7 @@ export function kitchenJob(order: Order, { isReprint }: { readonly isReprint: bo
     ticket: needsTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
     kitchen: buildReceipt(order, { paper: 'cocina', reprint: isReprint }),
     drawer: false,
-    order: { id: order.id, isReprint },
+    order: { id: order.id, isReprint, revision: order.kitchenRevision },
   };
 }
 
@@ -51,7 +51,7 @@ export function collectedJob(order: Order, { printTicket, hasCash }: { readonly 
     ticket: printTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
     kitchen: null,
     drawer: hasCash,
-    order: { id: order.id, isReprint: false },
+    order: { id: order.id, isReprint: false, revision: order.kitchenRevision },
   };
 }
 
@@ -67,7 +67,44 @@ export function cancelledJob(order: Order, { tellKitchen, hasCash }: { readonly 
     ticket: null,
     kitchen: tellKitchen ? buildReceipt(order, { paper: 'cocina' }) : null,
     drawer: hasCash,
-    order: { id: order.id, isReprint: false },
+    order: { id: order.id, isReprint: false, revision: order.kitchenRevision },
+  };
+}
+
+export interface EditedJob {
+  readonly job: PrintJob;
+  /** Qué recibe cocina: solo el cambio, la orden completa o nada. */
+  readonly kitchen: 'change' | 'full' | 'none';
+}
+
+/**
+ * Un pedido editado. `state` es lo que cocina tenía ANTES de guardar:
+ *   - ya salió o está en espera: solo lo que cambió, detrás de la orden;
+ *   - le falta un cambio anterior: la orden completa, con «REIMPRESIÓN»;
+ *   - nunca salió: completa, salvo un encargo, que se manda a mano.
+ * `printTicket` es la casilla del cobro; null si no se cobró. Sin cobro sale otro ticket solo en un domicilio que ya se había
+ * mandado y cambió lo que resta (el repartidor trae el anterior), o que antes no era a domicilio.
+ */
+export function editedJob(
+  before: Order, order: Order,
+  { state, printTicket, hasCash }: { readonly state: KitchenState; readonly printTicket: boolean | null; readonly hasCash: boolean },
+): EditedJob {
+  const isEmpty = kitchenDiff(before, order).isEmpty;
+  const kitchen = isEmpty || (state === 'never' && order.scheduledFor !== null) ? 'none' : state === 'out' || state === 'pending' ? 'change' : 'full';
+  const owed = (o: Order): number => orderBalance(orderTotal(o.lines), o.payments).balanceCents;
+  const needsTicket = printTicket ?? (order.serviceType === 'delivery' && (state === 'never'
+    ? kitchen === 'full'
+    : owed(before) !== owed(order) || before.serviceType !== 'delivery'));
+  const isReprint = kitchen === 'full' && state === 'outdated';
+  return {
+    kitchen,
+    job: {
+      label: `Pedido ${order.folio}`,
+      ticket: needsTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
+      kitchen: kitchen === 'none' ? null : buildReceipt(order, kitchen === 'change' ? { paper: 'cambio', before } : { paper: 'cocina', reprint: isReprint }),
+      drawer: hasCash,
+      order: { id: order.id, isReprint, revision: order.kitchenRevision, isChange: kitchen === 'change' },
+    },
   };
 }
 

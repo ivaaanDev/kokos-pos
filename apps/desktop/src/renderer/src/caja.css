@@ -368,6 +368,14 @@
   margin-top: 6px;
 }
 
+/* «Editar» e «Imprimir», a partes iguales. */
+.comandas-detail__more {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-16);
+}
+
 .comandas-detail__band {
   display: flex;
   flex: none;

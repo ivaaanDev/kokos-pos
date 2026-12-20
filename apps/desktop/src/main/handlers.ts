@@ -60,6 +60,7 @@ export function buildHandlers(
     'orders.list': { run: () => sale.list() },
     'orders.get': { run: ({ id }) => sale.detail(id) },
     'orders.collect': { permission: 'venta.cobrar', run: (input) => sale.collect(input) },
+    'orders.update': { permission: 'comanda.crear', run: (input) => sale.update(input) },
     'orders.setDelivered': { permission: 'comanda.crear', run: ({ id, delivered }) => { sale.setDelivered(id, delivered); return null; } },
     // El permiso depende de si ya estaba pagado: lo revisa OrderService.
     'orders.cancel': { run: (input) => sale.cancel(input) },
@@ -68,6 +69,7 @@ export function buildHandlers(
     'orders.reprintKitchen': { permission: 'venta.reimprimir', run: ({ id }) => { sale.reprintKitchen(id); return null; } },
     'sale.get': { run: () => sale.state() },
     'sale.keep': { run: (draft) => { sale.keep(draft); return null; } },
+    'sale.keepEdit': { run: (edit) => { sale.keepEdit(edit); return null; } },
     'sale.minDeposit': { run: () => s.minDeposit() },
     'sale.setMinDeposit': { permission: 'config.admin', run: ({ cents }) => s.setMinDeposit(cents) },
 

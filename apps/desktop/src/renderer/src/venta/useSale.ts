@@ -21,6 +21,8 @@ export interface Sale {
   /** El cambio del último cobro en efectivo, hasta que entra el siguiente producto. */
   readonly changeCents: number | null;
   readonly warn: (text: string) => void;
+  /** Quita el último aviso de error: ya se atendió. */
+  readonly calm: () => void;
 }
 
 export function useSale(show: (notice: NoticeInput) => number, dismiss: (id: number) => void): Sale {
@@ -42,6 +44,8 @@ export function useSale(show: (notice: NoticeInput) => number, dismiss: (id: num
     drop(stale);
     stale.current = show({ kind: 'error', text });
   }, [drop, show]);
+
+  const calm = useCallback((): void => drop(stale), [drop]);
 
   useEffect(() => {
     call('sale.get').then(
@@ -106,5 +110,5 @@ export function useSale(show: (notice: NoticeInput) => number, dismiss: (id: num
     }
   };
 
-  return { draft, folioBefore, isSaving, changeCents, change, clear, save, charge, warn };
+  return { draft, folioBefore, isSaving, changeCents, change, clear, save, charge, warn, calm };
 }

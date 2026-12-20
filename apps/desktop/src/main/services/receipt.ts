@@ -7,21 +7,26 @@ import {
   formatDate,
   formatMXN,
   formatTime,
+  kitchenDiff,
   orderBalance,
   orderTotal,
   paymentStatus,
+  type KitchenInfo,
+  type KitchenItem,
   type Order,
   type OrderLine,
   type PaymentMethod,
-  type ProductLine,
   type ServiceType,
+  zoneOf,
 } from '@pos/core';
 import type { TicketLine } from '../devices/escpos';
 
 export type ReceiptOptions =
   | { readonly paper: 'ticket' | 'cocina'; readonly reprint?: boolean }
   /** «Imprimir cuenta»: lo que se debe, sin cobrar. */
-  | { readonly paper: 'cuenta' };
+  | { readonly paper: 'cuenta' }
+  /** Solo lo que cocina no sabe de una edición. `before`: el pedido antes de ella. */
+  | { readonly paper: 'cambio'; readonly before: Order };
 
 const BUSINESS_NAME = "KOKO'S PIZZA";
 const SERVICE: Readonly<Record<ServiceType, string>> = { dine_in: 'COMER AQUÍ', pickup: 'PASA A RECOGER', delivery: 'DOMICILIO' };
@@ -35,6 +40,7 @@ const big = (text: string): TicketLine => ({ text, bold: true, double: true });
 const upper = (text: string): string => text.toLocaleUpperCase('es-MX');
 
 export function buildReceipt(order: Order, options: ReceiptOptions): TicketLine[] {
+  if (options.paper === 'cambio') return kitchenChange(options.before, order);
   const reprint = options.paper !== 'cuenta' && options.reprint === true;
   const marks = [
     ...(reprint ? [title('REIMPRESIÓN')] : []),
@@ -130,7 +136,34 @@ function kitchen(order: Order, marks: readonly TicketLine[]): TicketLine[] {
   ];
 }
 
-function kitchenItem(line: ProductLine): TicketLine[] {
+/** El folio y la mesa o el cliente en grande; luego «AGREGADO», «QUITADO» y «CAMBIO», solo los que tengan algo. */
+function kitchenChange(before: Order, order: Order): TicketLine[] {
+  const { added, removed, info } = kitchenDiff(before, order);
+  const section = (name: string, items: readonly TicketLine[]): TicketLine[] => (items.length > 0 ? [bigTitle(name), ...items, SEPARATOR] : []);
+  return [
+    title('CAMBIO A UNA ORDEN'),
+    bigTitle(`FOLIO ${order.folio}`),
+    title(SERVICE[order.serviceType]),
+    SEPARATOR,
+    ...scheduled(order, [{ text: `Pedido el ${formatDate(order.createdAt)}` }]),
+    big(order.customerName),
+    SEPARATOR,
+    ...section('AGREGADO', added.flatMap(kitchenItem)),
+    ...section('QUITADO', removed.flatMap(kitchenItem)),
+    ...section('CAMBIO', info.flatMap((key) => [bold(`${INFO[key].label}: ${INFO[key].of(order)}`), { text: `Antes: ${INFO[key].of(before)}` }])),
+  ];
+}
+
+const INFO: Readonly<Record<KitchenInfo, { readonly label: string; readonly of: (order: Order) => string }>> = {
+  service: { label: 'Entrega', of: (order) => SERVICE[order.serviceType] },
+  customer: { label: 'Mesa o cliente', of: (order) => order.customerName },
+  zone: { label: 'Zona', of: (order) => zoneOf(order) ?? 'ninguna' },
+  address: { label: 'Dirección', of: (order) => order.deliveryAddress ?? 'ninguna' },
+  schedule: { label: 'Para', of: ({ scheduledFor }) => (scheduledFor === null ? 'ahora' : `${formatDate(scheduledFor)}, ${formatTime(scheduledFor)}`) },
+  note: { label: 'Nota', of: (order) => order.note ?? 'ninguna' },
+};
+
+function kitchenItem(line: KitchenItem): TicketLine[] {
   return [
     big(`${line.quantity} x ${upper(line.name)}`),
     ...line.modifiers.filter((m) => m.isSpecialty).map((m) => bold(`- ${m.name}`)),

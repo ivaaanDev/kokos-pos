@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): cobro con varios pagos y registro de papeles (E1b) (#16).
+**Último commit en develop:** feat(desktop): comandas, cobro del saldo y cancelar con reembolso (E2a) (#17).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E2a hecha en la rama `feat/e2-comandas`, sin subir ni mezclar hasta el OK de Ivan.
+**Tarea en curso:** E2b hecha y probada a mano, con PR de `feat/e2b-editar` a `develop`; falta mezclarla.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -94,7 +94,7 @@
   - **Canales:** `printer.status`, `printer.cancelPending` y `printer.dismissNotice` con sesión; `printer.list`, `printer.select`, `diag.printSample` y `diag.printerFlags` con `config.admin`.
   - **Pantallas:** estado y avisos en Inicio (`EstadoImpresora`); elegir impresora, pedido de ejemplo y «Leer estado» en Diagnóstico. La elección vive en `settings` (`printer_name`).
   - **`toPrintable`** (`escpos.ts`): emoji, comillas y rayas salen legibles.
-  - **Para probar en Fedora:** `POS_FAKE_PRINTER=Simulada POS_DATA_DIR=/tmp/kokos npm run dev`; con `atorada` en `/tmp/kokos/impresora-simulada.txt`, el trabajo se queda, como con la impresora apagada.
+  - **Para probar en Fedora:** `POS_FAKE_PRINTER=Simulada POS_DATA_DIR=/tmp/kokos npm run dev`; con `atorada` en `/tmp/kokos/impresora-simulada.txt`, el trabajo se queda, como con la impresora apagada. El texto de cada trabajo que recibe, también si se atora, queda en `/tmp/kokos/impresiones/NNN-<pedido>.txt`, con `[CORTE]` y `[CAJÓN]`.
   - **Pruebas:** unitarias de cada parte y e2e `impresion.spec.ts`. La cola real de Windows (atorar, cancelar sin tocar lo ajeno, salir) solo corre en el CI.
 
 - **E5 · Respaldos**. Desde Mostrador F2, adaptado:
@@ -139,9 +139,19 @@
   - **Medido en Fedora:** `orders.list` detiene main ~40 ms con 20,000 pedidos.
   - **Pruebas:** unitarias de cada parte (`saved-orders.test.ts`, con dos cancelaciones desde dos conexiones) y e2e `comandas.spec.ts`.
 
+- **E2b · Editar un pedido guardado** (rama `feat/e2b-editar`):
+  - **Canales:** `orders.update` (`comanda.crear`; si cobra, también `venta.cobrar`; si devuelve, el permiso de cancelar) y `sale.keepEdit` (con sesión).
+  - **`OrderService.update`:** renglones, datos y cobro o reembolso en una transacción. Lleva la versión del pedido (`updated_at`): si cambió mientras se editaba, `CONFLICTO`. Repetir la misma petición responde lo guardado, sin otro papel ni cajón.
+  - **Precios:** lo guardado conserva los suyos. La ventana arma el catálogo de entonces (`venta/guardado.ts`) y usa las mismas cuentas de siempre.
+  - **`@pos/core`:** `kitchenDiff` (`kitchen.ts`) dice qué cambió, para el papel y para la pantalla; `splitRefund` reparte el reembolso.
+  - **Migración `0007_cambios_cocina`:** `orders.kitchen_revision`, y `revision` e `is_change` en `order_prints`. Cocina gana el estado `outdated` (ADR-015).
+  - **Papel:** `cambio` en `buildReceipt`; `editedJob` decide qué sale.
+  - **Ventana** (`venta/`): `Captura` es lo común a vender y editar; `Edicion`, `editar.ts` (funciones puras) y `useEdit`. La edición a medias vive en main, aparte del pedido en curso. `ReembolsoDialog` sirve para cancelar y para editar.
+  - **Pruebas:** unitarias de cada parte (`edit-order.test.ts`) y e2e `editar.spec.ts`; `ventana-caida.spec.ts` revisa que la edición vuelva.
+
 ## Siguiente
 
-- E2b, editar un pedido guardado (ver su fila en PLAN y sus pendientes abajo), en `feat/e2b-editar` desde `develop`.
+- E3, caja y corte (ver su fila en PLAN y sus pendientes abajo), desde `develop` con la E2b mezclada.
 
 ## Pendientes
 
@@ -158,13 +168,13 @@
 - **Impresora (C2):** cerrar y abrir la app con un trabajo atorado, escribir mientras sale el aviso y dejar la app abierta 5 minutos.
 - **Cajón (E1b):** con la POS80, que un cobro detrás de un trabajo lento abra el cajón dentro de los 14 s.
 - **Cancelar (E2a):** con efectivo por devolver, que salga «CANCELADO» y abra el cajón; y con la impresora apagada al cancelar, que al prenderla salga la orden y detrás «CANCELADO».
+- **Editar (E2b):** que el papel «CAMBIO A UNA ORDEN» se lea bien en la cocina; y con la impresora apagada al guardar, que «Cancelar impresión» deje «A cocina le falta el último cambio».
 
 **Técnicos:**
 - **E3:** llamar `backup.afterCorte()` justo después de confirmar la transacción del corte, sin esperarla. Mientras tanto, lo vendido hoy se respalda hasta mañana, salvo que se haga uno a mano. Cambiar también el texto de la pantalla Respaldos.
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
 - **E4:** los botones de cocina en el historial; `orders.get` ya trae el estado (`kitchen`).
-- **E2b:** botón «Editar» en el detalle; papeles «AGREGADO», «QUITADO» y «CAMBIO» en `buildReceipt`; estado de cocina `outdated` si el papel del cambio no salió; reembolso parcial al bajar el total.
-- **E3:** ligar cada pago **y cada reembolso** a la caja abierta (columna nueva en `payments`). Mostrar «Se restan del corte de hoy» al cancelar.
+- **E3:** ligar cada pago **y cada reembolso** a la caja abierta (columna nueva en `payments`). Mostrar «Se restan del corte de hoy» al cancelar y al editar por debajo de lo pagado.
 - **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código. En la caja, quitar «Cerrar sesión» del menú de usuario.
 - **Pantallas viejas** (Sucursal, Configuración, Entrar, Menú, Usuarios y Diagnóstico): rediseñarlas con `@pos/ui`.
 - **Después:** los demás componentes de Figma (comanda del monitor, conexión y opción de emoji) llegan con su pantalla.

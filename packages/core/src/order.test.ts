@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cancelPermission, checkPayment, deliveryCharge, isBelowMinDeposit, orderBalance, orderStatus, orderTotal, paymentStatus, priceItem, refundable, type OrderLine, type PaymentKind,
+  cancelPermission, checkPayment, deliveryCharge, isBelowMinDeposit, orderBalance, orderStatus, orderTotal, paymentStatus, priceItem, refundable, splitRefund, type OrderLine, type PaymentKind,
 } from './index';
 
 const pizza = { priceCents: 18000, freeSpecialties: 3, extraSpecialtyPriceCents: 3000 };
@@ -117,6 +117,14 @@ describe('reembolsos', () => {
     const list = [payment('a', 20000), payment('b', 5000), refund('a', 8000), refund('b', 5000), refund('a', 2000)];
     expect(refundable(list).map(({ payment: p, cents }) => [p.id, cents])).toEqual([['a', 10000]]);
     expect(refundable([])).toEqual([]);
+  });
+
+  it('un reembolso parcial sale del último pago hacia atrás, sin pasar de lo que queda de cada uno', () => {
+    const list = [payment('a', 20000), payment('b', 5000), payment('c', 3000), refund('c', 1000)];
+    const split = (cents: number) => splitRefund(list, cents).map(({ payment: p, cents: part }) => [p.id, part]);
+    expect(split(1500)).toEqual([['c', 1500]]);
+    expect(split(8000)).toEqual([['c', 2000], ['b', 5000], ['a', 1000]]);
+    expect(split(0)).toEqual([]);
   });
 
   it('cancelar uno pagado completo pide venta.cancelar; abierto o de $0.00, comanda.cancelar', () => {

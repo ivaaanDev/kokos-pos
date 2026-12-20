@@ -62,7 +62,7 @@ export function layout(lines: readonly TicketLine[]): Row[] {
 // ---------------------------------------------------------------- acentos y reemplazos
 
 /** CP850 de los caracteres que usa el español. */
-const CP850: Readonly<Record<string, number>> = {
+export const CP850: Readonly<Record<string, number>> = {
   'á': 0xa0, 'é': 0x82, 'í': 0xa1, 'ó': 0xa2, 'ú': 0xa3, 'ü': 0x81, 'ñ': 0xa4,
   'Á': 0xb5, 'É': 0x90, 'Í': 0xd6, 'Ó': 0xe0, 'Ú': 0xe9, 'Ü': 0x9a, 'Ñ': 0xa5,
   '¿': 0xa8, '¡': 0xad, '°': 0xf8, '·': 0xfa,

@@ -13,7 +13,14 @@ export interface PrintJob {
   readonly kitchen: readonly TicketLine[] | null;
   readonly drawer: boolean;
   /** De qué pedido son los papeles, para anotar si salieron. null: no se anota (el de ejemplo y la cuenta). */
-  readonly order: { readonly id: string; readonly isReprint: boolean } | null;
+  readonly order: {
+    readonly id: string;
+    readonly isReprint: boolean;
+    /** Qué versión del pedido lleva la orden de cocina. Sin ella, 0. */
+    readonly revision?: number | undefined;
+    /** La orden de cocina solo trae lo que cambió. */
+    readonly isChange?: boolean;
+  } | null;
 }
 
 export type { KitchenState };
@@ -51,8 +58,8 @@ export interface SendResult {
 
 /** Las tres cosas que se le piden a la cola de Windows. Cualquiera lanza `PrintError` si no se pudo. */
 export interface PrintDriver {
-  /** Manda un trabajo y lo vigila unos segundos. Si lanza, no quedó en la cola (salvo `uncertain`). */
-  send(printer: string, bytes: Buffer): Promise<SendResult>;
+  /** Manda un trabajo y lo vigila unos segundos. Si lanza, no quedó en la cola (salvo `uncertain`). `label` solo lo usa la simulada. */
+  send(printer: string, bytes: Buffer, label?: string): Promise<SendResult>;
   status(printer: string): Promise<QueueReading>;
   /** Borra de la cola todos los trabajos de la caja, y solo esos. `gone`: ya no queda ninguno. */
   cancel(printer: string): Promise<{ readonly found: number; readonly gone: boolean }>;

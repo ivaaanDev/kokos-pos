@@ -255,6 +255,10 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - **Cancelar un pedido (E2a):** si su orden ya salió, está en espera o no se sabe, sale «CANCELADO» en cocina, en un trabajo nuevo.
   - Con la orden atorada o en espera no se saca de la cola: al volver la impresora sale la orden y, detrás, «CANCELADO». Cocina recibe los dos papeles juntos. Descartarla arriesga perder el aviso si ya había salido.
   - En una mesa sale aunque ya se haya servido: la caja no lo sabe.
+- **Editar un pedido (E2b):** cocina recibe un papel «CAMBIO A UNA ORDEN», con lo agregado, lo quitado y los datos nuevos.
+  - Cada edición que cocina debe conocer sube `orders.kitchen_revision`. Cada papel guarda qué revisión lleva y si es solo un cambio (`revision`, `is_change`).
+  - Cocina está al día si salió una orden completa y todos los cambios posteriores. Si falta alguno, porque falló, se canceló o se perdió al cerrar la app, la caja dice «A cocina le falta el último cambio».
+  - Qué sale al guardar: si la orden ya salió o está en espera, solo el cambio; si le falta uno anterior, completa con «REIMPRESIÓN»; si nunca salió, completa, salvo un encargo, que se manda a mano.
 - **Evento `orders.changed` (E2a):** sale cuando cambia un pedido o lo que se sabe de sus papeles. `printer.changed` no basta: no sale si un papel se imprime normal.
 - **Estado:** banderas de `GetPrinter`, leídas al abrir, con cada impresión y cada 60 s. La pantalla dice «Impresora conectada», no «lista»: no se sabe si tiene papel.
 

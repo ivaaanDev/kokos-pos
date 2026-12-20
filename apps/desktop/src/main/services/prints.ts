@@ -17,7 +17,10 @@ export function recordSend(db: Db, { order, ticket, kitchen }: PrintJob, at: str
   const papers = [...(ticket ? ['ticket' as const] : []), ...(kitchen ? ['kitchen' as const] : [])];
   if (!order || papers.length === 0) return [];
   const station = requireStation(db);
-  const rows = papers.map((paper) => ({ id: randomUUID(), orderId: order.id, ...station, paper, isReprint: order.isReprint, sentAt: at }));
+  const rows = papers.map((paper) => ({
+    id: randomUUID(), orderId: order.id, ...station, paper, isReprint: order.isReprint,
+    revision: order.revision ?? 0, isChange: paper === 'kitchen' && (order.isChange ?? false), sentAt: at,
+  }));
   db.insert(orderPrints).values(rows).run();
   return rows.map((row) => row.id);
 }
@@ -42,10 +45,22 @@ export function pendingPrints(db: Db | Tx): { readonly ids: string[]; readonly p
   };
 }
 
-/** `held`: los que siguen atorados en esta corrida, aunque ya se haya pedido cancelarlos. */
+/**
+ * Cocina conoce hasta la última orden completa que salió, más los cambios que le siguieron sin faltar ninguno. Si el pedido va
+ * más adelante, `outdated`.
+ *
+ * `held`: los que siguen atorados en esta corrida, aunque ya se haya pedido cancelarlos.
+ */
 export function kitchenStateOf(db: Db, orderId: string, held: readonly string[]): KitchenState {
-  const rows = db.select({ id: orderPrints.id, result: orderPrints.result }).from(orderPrints)
+  const { id, result, revision, isChange } = orderPrints;
+  const rows = db.select({ id, result, revision, isChange, current: orders.kitchenRevision })
+    .from(orderPrints).innerJoin(orders, eq(orderPrints.orderId, orders.id))
     .where(and(eq(orderPrints.orderId, orderId), eq(orderPrints.paper, 'kitchen'))).all();
   if (rows.some((row) => row.result === null || held.includes(row.id))) return 'pending';
-  return rows.some((row) => row.result === 'printed' || row.result === 'unknown') ? 'out' : 'never';
+  const out = rows.filter((row) => row.result === 'printed' || row.result === 'unknown');
+  const full = out.filter((row) => !row.isChange).map((row) => row.revision);
+  if (full.length === 0) return 'never';
+  let known = Math.max(...full);
+  while (out.some((row) => row.isChange && row.revision === known + 1)) known += 1;
+  return known < (rows[0]?.current ?? 0) ? 'outdated' : 'out';
 }

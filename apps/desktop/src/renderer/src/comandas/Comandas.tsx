@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { can, formatMXN, sumCents } from '@pos/core';
-import type { CurrentOperator, OrderSummary } from '@pos/contracts';
+import type { CurrentOperator, OrderDetail, OrderSummary } from '@pos/contracts';
 import { Bike, Chip, ChipGroup, ClipboardList, Icon, OrderRow, SearchField, ShoppingBag, Utensils, type NoticeInput } from '@pos/ui';
 import { call, errorMessage } from '../lib/ipc';
 import { CobroDialog } from '../venta/CobroDialog';
@@ -27,8 +27,13 @@ function useNow(): string {
   return now;
 }
 
-export function Comandas({ operator, show, dismiss }: {
+/** El pedido que se acaba de editar, con el cambio si se cobró. */
+export interface Landing { readonly id: string; readonly changeCents: number | null }
+
+export function Comandas({ operator, landing, onEdit, show, dismiss }: {
   readonly operator: CurrentOperator;
+  readonly landing: Landing | null;
+  readonly onEdit: (detail: OrderDetail) => void;
   readonly show: (notice: NoticeInput) => number;
   readonly dismiss: (id: number) => void;
 }) {
@@ -41,7 +46,7 @@ export function Comandas({ operator, show, dismiss }: {
   }, [dismiss, show]);
   const fail = useCallback((err: unknown): void => tell({ kind: 'error', text: errorMessage(err) }), [tell]);
 
-  const { orders, selectedId, detail, select, reload } = useComandas(fail);
+  const { orders, selectedId, detail, select, reload } = useComandas(fail, landing?.id ?? null);
   const [minDeposit, setMinDeposit] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>('todas');
   const [search, setSearch] = useState('');
@@ -49,7 +54,9 @@ export function Comandas({ operator, show, dismiss }: {
   const [open, setOpen] = useState<{ readonly dialog: 'cobro' | 'cancelar'; readonly id: string } | null>(null);
   const [isBusy, setBusy] = useState(false);
   /** El cambio del último cobro, hasta elegir otro pedido. */
-  const [change, setChange] = useState<{ readonly id: string; readonly cents: number } | null>(null);
+  const [change, setChange] = useState<{ readonly id: string; readonly cents: number } | null>(
+    () => (landing === null || landing.changeCents === null ? null : { id: landing.id, cents: landing.changeCents }),
+  );
 
   useEffect(() => { call('sale.minDeposit').then(({ cents }) => setMinDeposit(cents), fail); }, [fail]);
 
@@ -125,6 +132,7 @@ export function Comandas({ operator, show, dismiss }: {
         <Detalle
           detail={detail} operator={operator} nowIso={nowIso} changeCents={change?.id === detail.order.id ? change.cents : null} isBusy={isBusy}
           actions={{
+            onEdit: () => onEdit(detail),
             onCollect: () => setOpen({ dialog: 'cobro', id: detail.order.id }),
             onCancel: () => setOpen({ dialog: 'cancelar', id: detail.order.id }),
             onDeliver: () => void act(async () => {

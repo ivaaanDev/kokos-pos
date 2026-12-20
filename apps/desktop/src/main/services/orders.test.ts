@@ -418,7 +418,10 @@ describe('migración 0005', () => {
     const old = openDatabase(join(folder, 'caja.db'), migrationsUpTo(5, t.root), join(folder, 'respaldos'));
     const oldStation = seedBranch(old.db, 'Centro');
     const at = '2026-12-18T12:00:00.000Z';
-    old.db.insert(orders).values({ id: 'pedido', ...oldStation, folio: 1, businessDate: '2026-12-18', operatorId: 'rosa', serviceType: 'pickup', customerName: 'Mostrador', createdAt: at, updatedAt: at }).run();
+    // En SQL: el esquema de hoy ya tiene columnas que esa base no conoce.
+    old.sqlite.exec(`
+      INSERT INTO orders (id, branch_id, device_id, business_date, folio, service_type, customer_name, operator_id, created_at, updated_at)
+        VALUES ('pedido', '${oldStation.branchId}', '${oldStation.deviceId}', '2026-12-18', 1, 'pickup', 'Mostrador', 'rosa', '${at}', '${at}');`);
     old.sqlite.close();
 
     const upgraded = openDatabase(join(folder, 'caja.db'), MIGRATIONS, join(folder, 'respaldos'));
