@@ -58,8 +58,8 @@ export interface SendResult {
 
 /** Las tres cosas que se le piden a la cola de Windows. Cualquiera lanza `PrintError` si no se pudo. */
 export interface PrintDriver {
-  /** Manda un trabajo y lo vigila unos segundos. Si lanza, no quedó en la cola (salvo `uncertain`). */
-  send(printer: string, bytes: Buffer): Promise<SendResult>;
+  /** Manda un trabajo y lo vigila unos segundos. Si lanza, no quedó en la cola (salvo `uncertain`). `label` solo lo usa la simulada. */
+  send(printer: string, bytes: Buffer, label?: string): Promise<SendResult>;
   status(printer: string): Promise<QueueReading>;
   /** Borra de la cola todos los trabajos de la caja, y solo esos. `gone`: ya no queda ninguno. */
   cancel(printer: string): Promise<{ readonly found: number; readonly gone: boolean }>;

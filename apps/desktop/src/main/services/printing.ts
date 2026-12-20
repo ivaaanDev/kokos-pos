@@ -303,7 +303,7 @@ export class PrintingService implements Printer {
     const entry = (result: string, reading: QueueReading | null) =>
       `[impresión] ${papers}${late ? ' sin cajón por tardanza' : ''} resultado=${result} ms=${Math.round(performance.now() - started)}${reading ? ` ${formatReading(reading)}` : ''}`;
     try {
-      const { result, reading } = await this.deps.driver.send(this.#name()!, jobBytes(job));
+      const { result, reading } = await this.deps.driver.send(this.#name()!, jobBytes(job), job.label);
       if (reading) this.#read(reading);
       else if (result === 'printed') this.#link = { state: 'ready', detail: null };
       if (result === 'printed') {

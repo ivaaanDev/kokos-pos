@@ -4,7 +4,7 @@
 
 **Último commit en develop:** feat(desktop): comandas, cobro del saldo y cancelar con reembolso (E2a) (#17).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E2b hecha en la rama `feat/e2b-editar`, sin subir ni mezclar hasta el OK de Ivan.
+**Tarea en curso:** E2b hecha y probada a mano, con PR de `feat/e2b-editar` a `develop`; falta mezclarla.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -94,7 +94,7 @@
   - **Canales:** `printer.status`, `printer.cancelPending` y `printer.dismissNotice` con sesión; `printer.list`, `printer.select`, `diag.printSample` y `diag.printerFlags` con `config.admin`.
   - **Pantallas:** estado y avisos en Inicio (`EstadoImpresora`); elegir impresora, pedido de ejemplo y «Leer estado» en Diagnóstico. La elección vive en `settings` (`printer_name`).
   - **`toPrintable`** (`escpos.ts`): emoji, comillas y rayas salen legibles.
-  - **Para probar en Fedora:** `POS_FAKE_PRINTER=Simulada POS_DATA_DIR=/tmp/kokos npm run dev`; con `atorada` en `/tmp/kokos/impresora-simulada.txt`, el trabajo se queda, como con la impresora apagada.
+  - **Para probar en Fedora:** `POS_FAKE_PRINTER=Simulada POS_DATA_DIR=/tmp/kokos npm run dev`; con `atorada` en `/tmp/kokos/impresora-simulada.txt`, el trabajo se queda, como con la impresora apagada. El texto de cada trabajo que recibe, también si se atora, queda en `/tmp/kokos/impresiones/NNN-<pedido>.txt`, con `[CORTE]` y `[CAJÓN]`.
   - **Pruebas:** unitarias de cada parte y e2e `impresion.spec.ts`. La cola real de Windows (atorar, cancelar sin tocar lo ajeno, salir) solo corre en el CI.
 
 - **E5 · Respaldos**. Desde Mostrador F2, adaptado:

@@ -1,7 +1,7 @@
 // E2e de la E2b: editar un pedido guardado, con la impresora simulada. Van en serie sobre una sola carpeta de datos.
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crearPrimerAdmin, entrar, invoke, launch } from './helpers';
@@ -30,6 +30,8 @@ const dialogo = (name: string) => page.getByRole('dialog', { name });
 const impresora = (estado: 'lista' | 'atorada') => writeFileSync(join(dataDir, 'impresora-simulada.txt'), estado);
 /** Lo que pasó por la impresora simulada, en orden. */
 const papeles = () => [...readFileSync(join(dataDir, 'logs', 'main.log'), 'utf8').matchAll(/\[impresión\] (.+ \([^)]*\)) resultado=printed/g)].map((m) => m[1]);
+/** El texto de los trabajos que recibió la impresora simulada, en orden. */
+const impresiones = () => readdirSync(join(dataDir, 'impresiones')).sort().map((name) => readFileSync(join(dataDir, 'impresiones', name), 'utf8'));
 const guardar = async (extra: object): Promise<string> => {
   const id = crypto.randomUUID();
   expect(await invoke(page, 'orders.save', { id, serviceType: 'pickup', items: [{ productId: pizza.id, quantity: 1, modifierIds: [] }], ...extra })).toMatchObject({ ok: true });
@@ -97,6 +99,7 @@ test('agregar y quitar: cocina recibe el cambio, el precio guardado no se mueve 
   expect(await renglones(mesa)).toEqual([['Pizza', 2, 36000], ['Papas', 2, 10000]]);
   await expect.poll(papeles).toEqual(['Pedido 1 (cocina)', 'Pedido 1 (cocina)']);
   expect((await leer(mesa)).kitchen).toBe('out');
+  expect(impresiones().at(-1)).toMatch(/AGREGADO\n1 x PIZZA\n2 x PAPAS\n-+\n\[CORTE\]\n$/);
 
   await pestana('Venta').click();
   await expect(page.getByRole('heading', { name: 'Pedido', exact: true })).toBeVisible();
@@ -163,6 +166,7 @@ test('cobrar con cambios guarda, cobra y manda lo agregado en un solo paso', asy
   await expect(renglon('Mesa 3')).toHaveCount(0);
   expect((await leer(mesa)).order.payments).toMatchObject([{ kind: 'payment', amountCents: 41000 }]);
   await expect.poll(() => papeles().slice(before)).toEqual(['Pedido 1 (ticket y cocina)']);
+  expect(impresiones().at(-1)).toMatch(/TOTAL[\s\S]*\[CAJÓN\]\n\[CORTE\]\n[\s\S]*AGREGADO\n1 x PAPAS[\s\S]*\[CORTE\]\n$/);
 });
 
 test('editar por debajo de lo pagado pide motivo y devuelve la diferencia', async () => {
