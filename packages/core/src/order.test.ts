@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkPayment, deliveryCharge, isBelowMinDeposit, orderBalance, orderStatus, orderTotal, paymentStatus, priceItem, type OrderLine, type PaymentKind,
+  cancelPermission, checkPayment, deliveryCharge, isBelowMinDeposit, orderBalance, orderStatus, orderTotal, paymentStatus, priceItem, refundable, type OrderLine, type PaymentKind,
 } from './index';
 
 const pizza = { priceCents: 18000, freeSpecialties: 3, extraSpecialtyPriceCents: 3000 };
@@ -106,6 +106,24 @@ describe('pagos y saldo', () => {
     expect(isBelowMinDeposit({ ...order, paidCents: 10000 }, 10000)).toBe(false);
     expect(isBelowMinDeposit({ ...order, totalCents: 5000 }, 10000)).toBe(false);
     expect(isBelowMinDeposit({ ...order, scheduledFor: null }, 10000)).toBe(false);
+  });
+});
+
+describe('reembolsos', () => {
+  const payment = (id: string, amountCents: number) => ({ id, kind: 'payment' as const, amountCents });
+  const refund = (refundOf: string, amountCents: number) => ({ id: `r-${refundOf}-${amountCents}`, kind: 'refund' as const, amountCents, refundOf });
+
+  it('de cada pago queda lo que no se ha devuelto de él', () => {
+    const list = [payment('a', 20000), payment('b', 5000), refund('a', 8000), refund('b', 5000), refund('a', 2000)];
+    expect(refundable(list).map(({ payment: p, cents }) => [p.id, cents])).toEqual([['a', 10000]]);
+    expect(refundable([])).toEqual([]);
+  });
+
+  it('cancelar uno pagado completo pide venta.cancelar; abierto o de $0.00, comanda.cancelar', () => {
+    expect(cancelPermission(4000, [movement('payment', 4000)])).toBe('venta.cancelar');
+    expect(cancelPermission(4000, [movement('payment', 3999)])).toBe('comanda.cancelar');
+    expect(cancelPermission(4000, [])).toBe('comanda.cancelar');
+    expect(cancelPermission(0, [])).toBe('comanda.cancelar');
   });
 });
 

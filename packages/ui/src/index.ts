@@ -12,6 +12,7 @@ export * from './components/Emoji';
 export * from './components/Icon';
 export * from './components/InlineMessage';
 export * from './components/ListRow';
+export * from './components/Menu';
 export * from './components/ModifierTile';
 export * from './components/NavTab';
 export * from './components/Notice';

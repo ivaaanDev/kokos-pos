@@ -26,6 +26,12 @@ export const CHANNELS = [
   'catalog.setActive',
   'orders.save',
   'orders.charge',
+  'orders.list',
+  'orders.get',
+  'orders.collect',
+  'orders.setDelivered',
+  'orders.cancel',
+  'orders.printBill',
   'orders.sendKitchen',
   'orders.reprintKitchen',
   'sale.get',
@@ -49,7 +55,7 @@ export const CHANNELS = [
 
 export type Channel = (typeof CHANNELS)[number];
 
-export const EVENTS = ['shortcut', 'session.changed', 'printer.changed', 'backup.changed'] as const;
+export const EVENTS = ['shortcut', 'session.changed', 'printer.changed', 'orders.changed', 'backup.changed'] as const;
 
 export type EventName = (typeof EVENTS)[number];
 

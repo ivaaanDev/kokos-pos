@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { businessDate, businessTime, businessToIso, formatDate, formatTime } from './index';
+import { businessDate, businessTime, businessToIso, formatDate, formatShortDate, formatTime } from './index';
 
 describe('fechas en la hora de la pizzería', () => {
   it('el día de negocio cambia a medianoche en México, no en UTC', () => {
@@ -19,6 +19,12 @@ describe('fechas en la hora de la pizzería', () => {
     expect(formatTime('2026-12-19T06:05:00.000Z')).toBe('12:05 a. m.');
     expect(formatTime('2026-12-19T18:00:00.000Z')).toBe('12:00 p. m.');
     expect(formatTime('2026-12-19T17:59:00.000Z')).toBe('11:59 a. m.');
+  });
+
+  it('la fecha corta dice el año solo si es otro', () => {
+    expect(formatShortDate('2026-12-19T20:30:00.000Z', '2026-12-14T18:00:00.000Z')).toBe('sáb 19 dic');
+    expect(formatShortDate('2027-01-02T20:30:00.000Z', '2026-12-31T18:00:00.000Z')).toBe('sáb 2 ene 2027');
+    expect(formatShortDate('2027-01-01T05:00:00.000Z', '2026-12-31T18:00:00.000Z')).toBe('jue 31 dic'); // en México aún es 2026
   });
 
   it('un día y una hora de la pizzería van a UTC y regresan iguales', () => {

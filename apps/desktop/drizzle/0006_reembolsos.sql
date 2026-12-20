@@ -1,0 +1,1 @@
+ALTER TABLE `payments` ADD `refund_of` text REFERENCES payments(id);

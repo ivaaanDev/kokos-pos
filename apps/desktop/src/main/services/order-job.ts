@@ -1,6 +1,6 @@
 // Qué se imprime de un pedido, según REGLAS-NEGOCIO, «Impresión». Los papeles salen siempre de buildReceipt (ADR-005).
 
-import { deliveryCharge, priceItem, type Order, type OrderModifier, type ProductLine } from '@pos/core';
+import { deliveryCharge, orderBalance, orderTotal, priceItem, type Order, type OrderModifier, type ProductLine } from '@pos/core';
 import type { PrintJob } from '../devices/printer';
 import { buildReceipt } from './receipt';
 
@@ -28,14 +28,46 @@ export function savedOrderJob(order: Order): PrintJob | null {
   return order.scheduledFor === null ? newOrderJob(order, { printTicket: order.serviceType === 'delivery' }) : null;
 }
 
-/** Solo la orden de cocina, completa: «Mandar a cocina» y, con `isReprint`, «Reimprimir cocina». Nunca abre el cajón. */
+/**
+ * La orden de cocina, completa: «Mandar a cocina» y, con `isReprint`, «Reimprimir cocina». Al mandar un domicilio por
+ * primera vez sale también el ticket que se lleva el repartidor. Nunca abre el cajón.
+ */
 export function kitchenJob(order: Order, { isReprint }: { readonly isReprint: boolean }): PrintJob {
+  const owes = orderBalance(orderTotal(order.lines), order.payments).balanceCents > 0;
+  const needsTicket = !isReprint && order.serviceType === 'delivery' && (order.scheduledFor !== null || owes);
   return {
     label: `Pedido ${order.folio}`,
-    ticket: null,
+    ticket: needsTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
     kitchen: buildReceipt(order, { paper: 'cocina', reprint: isReprint }),
     drawer: false,
     order: { id: order.id, isReprint },
+  };
+}
+
+/** El cobro del saldo: ticket según la casilla y cajón si entró efectivo. Cocina ya tiene su orden. */
+export function collectedJob(order: Order, { printTicket, hasCash }: { readonly printTicket: boolean; readonly hasCash: boolean }): PrintJob {
+  return {
+    label: `Pedido ${order.folio}`,
+    ticket: printTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
+    kitchen: null,
+    drawer: hasCash,
+    order: { id: order.id, isReprint: false },
+  };
+}
+
+/** «Imprimir cuenta»: no es un comprobante, así que no se anota como ticket. Nunca abre el cajón. */
+export function billJob(order: Order): PrintJob {
+  return { label: `Cuenta del pedido ${order.folio}`, ticket: buildReceipt(order, { paper: 'cuenta' }), kitchen: null, drawer: false, order: null };
+}
+
+/** Un pedido cancelado: «CANCELADO» en cocina, si ya tenía la orden, y el cajón si se devuelve efectivo. */
+export function cancelledJob(order: Order, { tellKitchen, hasCash }: { readonly tellKitchen: boolean; readonly hasCash: boolean }): PrintJob {
+  return {
+    label: `Pedido ${order.folio}`,
+    ticket: null,
+    kitchen: tellKitchen ? buildReceipt(order, { paper: 'cocina' }) : null,
+    drawer: hasCash,
+    order: { id: order.id, isReprint: false },
   };
 }
 

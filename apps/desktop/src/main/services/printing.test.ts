@@ -302,6 +302,37 @@ describe('qué papeles salieron', () => {
     expect(kitchen()).toBe('out');
   });
 
+  it('avisa cada vez que cambia lo que se sabe de cocina, aunque el estado de la impresora sea el mismo', async () => {
+    const states: string[] = [];
+    service.stop();
+    service = new PrintingService({
+      db: t.db, session: { current: () => ({ id: 'op-1' }) }, audit: t.audit, log, emit, onOrdersChanged: () => states.push(kitchen()),
+      driver: { send, status, cancel }, listPrinters: async () => [],
+    });
+    service.start();
+    await flush();
+    await service.print(papers());
+    expect(states).toEqual(['pending', 'out']);
+
+    send.mockResolvedValueOnce(STUCK);
+    await service.print(papers({ label: 'Pedido 8', order: null }));
+    states.length = 0;
+    void service.print(papers({ order: { id: PEDIDO, isReprint: true } })); // espera detrás del atorado
+    expect(states).toEqual(['pending']);
+    await service.cancelPending();
+    expect(states.at(-1)).toBe('out');
+  });
+
+  it('cancelado con la orden atorada: la orden sale primero y «CANCELADO» detrás', async () => {
+    send.mockResolvedValueOnce(STUCK);
+    await service.print(papers());
+    void service.print(papers({ label: 'Pedido 7 CANCELADO', kitchen: [{ text: 'Pedido 7 CANCELADO' }] }));
+    await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(STUCK_CHECK_MS); // la impresora volvió y la cola quedó vacía
+    expect(send.mock.calls.map(([, bytes]) => bytes.toString('latin1').includes('CANCELADO'))).toEqual([false, true]);
+  });
+
   it('solo el ticket no cuenta como cocina, y un trabajo que solo abre el cajón no deja nada', async () => {
     await service.print(papers({ kitchen: null, drawer: true }));
     expect(rows()).toEqual([]);

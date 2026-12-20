@@ -21,7 +21,7 @@ describe('contrato IPC', () => {
     // Si un canal nuevo no recibe entrada, debe aparecer aquí: así ninguno queda fuera de la prueba sin querer.
     expect(empty.sort()).toEqual([
       'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'backup.now', 'backup.pickFolder', 'backup.status', 'backup.useDefaultFolder', 'catalog.get', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printSample', 'diag.printerFlags',
-      'printer.cancelPending', 'printer.dismissNotice', 'printer.list', 'printer.status', 'sale.get', 'sale.minDeposit', 'setup.status', 'users.list',
+      'orders.list', 'printer.cancelPending', 'printer.dismissNotice', 'printer.list', 'printer.status', 'sale.get', 'sale.minDeposit', 'setup.status', 'users.list',
     ]);
     for (const c of empty) {
       expect(contract[c].input.safeParse({}).success, c).toBe(false);
@@ -179,5 +179,25 @@ describe('cobro', () => {
 
   it('acepta 10 pagos', () => {
     expect(charge({ payments: Array.from({ length: 10 }, () => payment) }).success).toBe(true);
+  });
+});
+
+describe('un pedido guardado', () => {
+  const id = '6f9619ff-8b86-4d01-b42d-00cf4fc964ff';
+  const collect = { id, payments: [{ id, method: 'card', amountCents: 100 }], paysInFull: true, markDelivered: false, printTicket: true };
+  const cancel = { id, reason: 'Lo pidió el cliente', refunds: [{ id, paymentId: id, method: 'cash' }] };
+  const accepts = (channel: 'orders.collect' | 'orders.cancel', input: unknown) => contract[channel].input.safeParse(input).success;
+
+  it('cobrar y cancelar no llevan ningún importe que calcule main', () => {
+    expect(accepts('orders.collect', collect)).toBe(true);
+    expect(accepts('orders.cancel', cancel)).toBe(true);
+    expect(accepts('orders.cancel', { ...cancel, refunds: [] })).toBe(true); // sin pagos que devolver
+    expect(accepts('orders.collect', { ...collect, balanceCents: 1 })).toBe(false);
+    expect(accepts('orders.cancel', { ...cancel, refunds: [{ ...cancel.refunds[0], amountCents: 1 }] })).toBe(false);
+  });
+
+  it('rechaza lo incompleto', () => {
+    for (const bad of [{ payments: [] }, { paysInFull: undefined }, { markDelivered: undefined }]) expect(accepts('orders.collect', { ...collect, ...bad })).toBe(false);
+    for (const bad of [{ reason: '' }, { reason: 'x'.repeat(121) }, { refunds: [{ ...cancel.refunds[0], id: 'x' }] }, { refunds: undefined }]) expect(accepts('orders.cancel', { ...cancel, ...bad })).toBe(false);
   });
 });

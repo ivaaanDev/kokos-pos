@@ -6,7 +6,7 @@
 // Nunca edites una migración ya publicada; crea una nueva.
 
 import { sql } from 'drizzle-orm';
-import { check, index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { check, index, integer, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { PAYMENT_KINDS, PAYMENT_METHODS, SERVICE_TYPES } from '@pos/core';
 
 /** Configuración de la pizzería y de esta PC (clave → valor). Nunca guarda contraseñas ni hashes. */
@@ -307,6 +307,11 @@ export const payments = sqliteTable(
     amountCents: integer().notNull(),
     /** Con cuánto pagó, solo en efectivo. El cambio es la diferencia. */
     receivedCents: integer(),
+    /**
+     * En un reembolso, el pago que devuelve. Varios reembolsos de un pago nunca suman más que él: lo revisa OrderService
+     * dentro de la transacción.
+     */
+    refundOf: text().references((): AnySQLiteColumn => payments.id),
     /** Quién lo cobró. */
     operatorId: text().notNull(),
     createdAt: text().notNull(),

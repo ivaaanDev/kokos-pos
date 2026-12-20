@@ -74,12 +74,16 @@ Los datos sucios del catálogo («gd promo», «PIzza Personal», «jamon», «P
 
 ### Comandas y encargos
 
-- **Una sola lista** con mesas, comandas y encargos: «Ahora», «Encargos de hoy» y «Próximos encargos».
+- **Una sola lista** con mesas, comandas y encargos: «Ahora», «Encargos de hoy» y «Próximos encargos». Con el filtro «Encargos», los próximos van por día: «Mañana, lun 14 dic». Los atrasados van primero en «Encargos de hoy».
+- **Pedidos de otro día:** llevan su fecha junto al número, en la lista y en el detalle: «Pedido 12 · vie 18 dic». El folio se repite cada día.
+- **Buscar** mira en todos los grupos, por nombre o por folio. Con un folio salen todos los que lo tengan.
 - **«Imprimir» es un menú:** «Imprimir cuenta» no cobra, y el papel dice «CUENTA, no es comprobante de pago». «Reimprimir cocina» saca la orden completa.
 - **Encargos:** nunca se imprimen solos en cocina. El día de la entrega, o al guardarlos si son para hoy, llevan el recordatorio «Mandar a cocina» en la lista y en el detalle. Ya mandados, queda «Reimprimir cocina».
-- **Cobrar el saldo** trae la casilla «Marcar como entregado», marcada si la entrega es hoy.
+- **Cobrar el saldo** trae la casilla «Marcar como entregado», marcada si la entrega es hoy o ya pasó. Se desactiva si el pago no cubre todo. Si no se ha mandado a cocina, el diálogo lo avisa. El aviso del cobro trae «Deshacer» para la entrega.
+- **Cambio:** tras cobrar un saldo en efectivo, queda en grande en el panel hasta elegir otro pedido.
+- **Orden en espera o atorada:** el detalle lo dice y no ofrece ningún botón de cocina.
 - **Editar un pedido guardado:** cocina recibe solo lo que cambió, marcado «AGREGADO» o «QUITADO». Cobrar sin guardar también guarda y manda a cocina lo agregado. «Volver» con cambios pregunta «Tienes cambios sin guardar»: «Guardar y mandar a cocina» o «Descartar cambios».
-- **Cancelar con pagos:** se elige cómo devolver, por el método original (por omisión) o en efectivo. Si es en efectivo, el aviso dice «Saca $X del cajón». El motivo es obligatorio.
+- **Cancelar con pagos:** se elige cómo devolver, por el método original (por omisión) o en efectivo. Si es en efectivo, el aviso dice «Saca $X del cajón» y se queda hasta cerrarlo. El motivo es obligatorio. «Se restan del corte de hoy» sale hasta la E3, cuando haya corte.
 
 ### Caja abierta y corte
 

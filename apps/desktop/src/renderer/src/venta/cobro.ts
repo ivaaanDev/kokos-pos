@@ -24,7 +24,10 @@ export interface Checkout {
 }
 
 export interface CheckoutContext {
+  /** Lo que hay que cubrir: el total o, en un pedido guardado, lo que resta. */
   readonly totalCents: number;
+  /** Lo que ya se había pagado de un pedido guardado. */
+  readonly paidCents?: number;
   /** Con fecha de entrega: solo ahí se revisa el mínimo. */
   readonly isScheduled: boolean;
   readonly minDepositCents: number;
@@ -81,7 +84,7 @@ function receivedProblem(receivedCents: number | null, amountCents: number): str
 
 export const changeOf = ({ amountCents, receivedCents }: PaymentCaptureInput): number => (receivedCents ?? amountCents) - amountCents;
 
-export function checkoutView({ added, capture }: Checkout, { totalCents, isScheduled, minDepositCents }: CheckoutContext): CheckoutView {
+export function checkoutView({ added, capture }: Checkout, { totalCents, paidCents = 0, isScheduled, minDepositCents }: CheckoutContext): CheckoutView {
   const { id, method } = capture;
   const remainingCents = totalCents - sumCents(added.map((p) => p.amountCents));
   const amountCents = capture.amountText === null ? Math.max(0, remainingCents) : parsePesos(capture.amountText);
@@ -134,7 +137,7 @@ export function checkoutView({ added, capture }: Checkout, { totalCents, isSched
     payments,
     incomingCents: payments === null ? 0 : incomingCents,
     paysInFull: payments !== null && balanceCents === 0,
-    isBelowMin: isScheduled && payments !== null && incomingCents < Math.min(minDepositCents, totalCents),
+    isBelowMin: isScheduled && payments !== null && paidCents + incomingCents < Math.min(minDepositCents, paidCents + totalCents),
     lines,
     result,
   };

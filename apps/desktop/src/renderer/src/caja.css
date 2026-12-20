@@ -51,7 +51,7 @@
   inset: auto var(--space-24) 56px 120px;
 }
 
-.marco--venta .marco__notices {
+.marco--panel .marco__notices {
   inset-inline-end: 424px;
 }
 
@@ -281,4 +281,119 @@
   display: flex;
   justify-content: space-between;
   gap: var(--space-16);
+}
+
+/* ---- Comandas: la lista. El panel del detalle usa el acomodo de Venta ---- */
+
+.comandas--empty {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.comandas-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--space-16);
+  gap: var(--space-16);
+}
+
+.comandas-list__tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-inline: var(--space-24);
+  gap: var(--space-16);
+}
+
+.comandas-list__tools .k-search {
+  flex: 1;
+  min-width: 240px;
+}
+
+.comandas-list__tools .k-field__input {
+  max-width: none;
+}
+
+.comandas-list__groups {
+  display: flex;
+  overflow-y: auto;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--space-24) var(--space-24);
+  gap: var(--space-24);
+}
+
+.comandas-list__group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.comandas-list__group h3 {
+  margin: 0;
+}
+
+.comandas-detail__header {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: var(--space-16);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.comandas-detail__header .k-detail {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.comandas-detail__title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-16);
+}
+
+.comandas-detail__title h2 {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.comandas-detail__title .k-status {
+  flex: none;
+  margin-top: 6px;
+}
+
+.comandas-detail__band {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin: 0;
+  padding: var(--space-8) var(--space-16);
+  background: var(--color-surface-raised);
+  gap: var(--space-8);
+}
+
+.comandas-detail__band--warning > .k-icon {
+  color: var(--color-warning);
+}
+
+.comandas-detail__band > .k-button {
+  margin-inline-start: auto;
+}
+
+/* Lejos de «Imprimir», sin contorno: es lo que menos se usa (DISENO, regla 4). */
+.comandas-detail__cancel {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-24) var(--space-16);
+}
+
+.comandas-detail__cancel .k-button {
+  background: none;
+  box-shadow: none;
 }
