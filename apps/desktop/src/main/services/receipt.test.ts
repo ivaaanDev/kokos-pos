@@ -8,10 +8,11 @@ import { toCurrentOperator } from './auth';
 import { OrderService, type OrderInput } from './orders';
 import type { ReceiptOptions } from './receipt';
 import type { Station } from './station';
-import { openTestDb, seedBranch, seedCategory, seedGroup, seedModifier, seedOperator, seedProduct, seedZone, type TestDb } from './test-db';
+import { openTestDb, seedBranch, seedCash, seedCategory, seedGroup, seedModifier, seedOperator, seedProduct, seedZone, type TestDb } from './test-db';
 
 let t: TestDb;
 let station: Station;
+let cashSessionId: string;
 let service: OrderService;
 let clock: number;
 let operatorId: string;
@@ -52,13 +53,14 @@ const encargo = (patch: Partial<OrderInput> = {}): string => simple({
 });
 
 const movement = (orderId: string, patch: Partial<typeof payments.$inferInsert>) => t.db.insert(payments).values({
-  id: uuid(), orderId, ...station, kind: 'payment', method: 'card', amountCents: 100, operatorId, createdAt: '2026-12-19T20:40:00.000Z', ...patch,
+  id: uuid(), orderId, ...station, cashSessionId, kind: 'payment', method: 'card', amountCents: 100, operatorId, createdAt: '2026-12-19T20:40:00.000Z', ...patch,
 }).run();
 const cancel = (id: string) => t.db.update(orders).set({ cancelledAt: '2026-12-15T18:00:00.000Z', cancelReason: 'Ya no lo quiere' }).where(eq(orders.id, id)).run();
 
 beforeEach(async () => {
   t = openTestDb();
   station = seedBranch(t.db);
+  cashSessionId = seedCash(t.db);
   const rosa = await seedOperator(t.db, { name: 'Rosa' });
   operatorId = rosa.id;
   clock = Date.parse('2026-12-14T23:40:00.000Z');

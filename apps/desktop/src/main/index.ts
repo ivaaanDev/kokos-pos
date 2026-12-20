@@ -10,6 +10,7 @@ import { createFakePrinter } from './devices/fake-printer';
 import { createWindowsDriver } from './devices/raw-print';
 import { createAudit } from './services/audit';
 import { BackupService } from './services/backup';
+import { CashService } from './services/cash';
 import { createServices, type Emit } from './services';
 import { PrintingService } from './services/printing';
 import { SaleService } from './services/sale';
@@ -122,6 +123,9 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     const sale = new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit, log, onOrdersChanged });
+    const cash = new CashService({
+      db: database.db, session: services.auth, orders: services.orders, printer: printing, log, onChanged: () => emit('cash.changed', null),
+    });
 
     backup = new BackupService({
       sqlite: database.sqlite,
@@ -135,7 +139,7 @@ if (!app.requestSingleInstanceLock()) {
       dataDir: paths.data,
     });
 
-    registerIpc(buildHandlers(flags, services, () => mainWindow, printing, sale, backup), {
+    registerIpc(buildHandlers(flags, services, () => mainWindow, printing, sale, cash, backup), {
       log,
       isPackaged: app.isPackaged,
       isTrustedSender: (event) =>

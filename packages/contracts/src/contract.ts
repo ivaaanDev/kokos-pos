@@ -4,8 +4,8 @@
 
 import { z } from 'zod';
 import {
-  DELIVERY_MODES, FOOD_EMOJI, ORDER_LIMITS, PAYMENT_METHODS, ROLES, SERVICE_TYPES,
-  type DeliveryMode, type Order, type PaymentMethod, type PaymentStatus, type Role, type ServiceType,
+  CASH_REASON_MAX, DELIVERY_MODES, FOOD_EMOJI, ORDER_LIMITS, OUTFLOW_KINDS, PAYMENT_METHODS, ROLES, SERVICE_TYPES,
+  type CashCutView, type DeliveryMode, type Order, type PaymentMethod, type PaymentStatus, type Role, type ServiceType,
 } from '@pos/core';
 import type { Channel, EventName } from './channels';
 
@@ -148,6 +148,28 @@ export const UpdateRequest = z.strictObject({
   refund: RefundRequest.nullable(),
 });
 export type UpdateInput = z.input<typeof UpdateRequest>;
+
+// ---------------------------------------------------------------- caja
+
+/** Abrir la caja. El fondo puede ser $0.00. */
+export const OpenCashRequest = z.strictObject({
+  /** Nace al preguntar el fondo y se conserva en los reintentos. Igual en entradas y salidas. */
+  id: Id,
+  openingCents: Cents,
+});
+export type OpenCashInput = z.input<typeof OpenCashRequest>;
+
+/** Efectivo que entra sin ser una venta. */
+export const MoveInRequest = z.strictObject({
+  id: Id,
+  amountCents: Cents.min(1, 'El monto debe ser mayor que $0.00.'),
+  reason: z.string().trim().min(1, 'Escribe el motivo.').max(CASH_REASON_MAX, `El motivo: máximo ${CASH_REASON_MAX} caracteres.`),
+});
+export type MoveInInput = z.input<typeof MoveInRequest>;
+
+/** Efectivo que sale sin ser un reembolso. */
+export const MoveOutRequest = MoveInRequest.extend({ kind: z.enum(OUTFLOW_KINDS, { error: 'Elige si es gasto, sueldo o retiro.' }) });
+export type MoveOutInput = z.input<typeof MoveOutRequest>;
 
 // ---------------------------------------------------------------- tipos de salida
 
@@ -379,6 +401,18 @@ export interface CancelledOrder {
   readonly cashCents: number;
 }
 
+/** La caja abierta. Sin importes: la ve cualquiera con sesión. */
+export interface CashSessionSummary {
+  readonly id: string;
+  readonly openedAt: string;
+  readonly openedByName: string;
+}
+
+export interface CashDone {
+  /** El cajón. `none`: no se movió efectivo (fondo de $0.00), o es un reintento. */
+  readonly drawer: PaperStatus;
+}
+
 /** Desde cuánto se acepta el anticipo de un encargo sin avisar. */
 export interface MinDeposit {
   readonly cents: number;
@@ -464,7 +498,7 @@ export const contract = {
    * mismo folio sin imprimir otra vez; el mismo `id` con otro contenido es CONFLICTO.
    */
   'orders.save': channel<SavedOrder>()(SavableOrder),
-  /** Guarda y cobra un pedido nuevo, todo o nada. Pide `venta.cobrar`. Los reintentos, como en `orders.save`. */
+  /** Guarda y cobra un pedido nuevo, todo o nada. Pide `venta.cobrar` y, como todo cobro o reembolso, la caja abierta. Los reintentos, como en `orders.save`. */
   'orders.charge': channel<ChargedOrder>()(ChargeRequest),
   /** Los pedidos abiertos: con saldo, o encargos sin entregar. Con sesión. */
   'orders.list': channel<OrderSummary[]>()(Empty),
@@ -497,6 +531,16 @@ export const contract = {
   'sale.minDeposit': channel<MinDeposit>()(Empty),
   /** Pide `config.admin`. Con $0.00 no hay mínimo. */
   'sale.setMinDeposit': channel<MinDeposit>()(z.object({ cents: Cents })),
+
+  /** La caja abierta, o null si está cerrada. Con sesión. */
+  'cash.status': channel<CashSessionSummary | null>()(Empty),
+  /** Sus cuentas al momento, o null si está cerrada. Con sesión; sin `caja.verEsperado`, main quita todos los importes. */
+  'cash.cut': channel<CashCutView | null>()(Empty),
+  /** Pide `caja.abrir`. Con fondo mayor que $0.00 abre el cajón. Los reintentos, como en `orders.save`. */
+  'cash.open': channel<CashDone>()(OpenCashRequest),
+  /** Piden `caja.entrada` y `caja.salida`. Abren el cajón. Sin caja abierta, o sin tanto efectivo en ella, CONFLICTO. */
+  'cash.moveIn': channel<CashDone>()(MoveInRequest),
+  'cash.moveOut': channel<CashDone>()(MoveOutRequest),
 
   /** Con sesión: cualquiera ve el estado de la impresora y puede cancelar lo que no salió. */
   'printer.status': channel<PrinterStatus>()(Empty),
@@ -540,6 +584,8 @@ export interface EventPayloads {
   'printer.changed': PrinterStatus;
   /** Cambió un pedido, o se supo si salió su orden de cocina. Sin datos: quien lo necesite los pide. */
   'orders.changed': null;
+  /** Se abrió la caja, o entró o salió efectivo sin una venta. Sin datos, porque llega a cualquier sesión. */
+  'cash.changed': null;
   /** Cambió el último respaldo o su carpeta. Trae rutas: main solo lo manda si la sesión tiene `config.admin`. */
   'backup.changed': BackupStatus;
 }

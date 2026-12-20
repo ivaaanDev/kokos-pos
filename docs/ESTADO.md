@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): comandas, cobro del saldo y cancelar con reembolso (E2a) (#17).
+**Último commit en develop:** feat(desktop): editar un pedido guardado y avisar el cambio a cocina (E2b) (#18).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E2b hecha y probada a mano, con PR de `feat/e2b-editar` a `develop`; falta mezclarla.
+**Tarea en curso:** E3a hecha en `feat/e3-corte`; falta que Ivan la pruebe a mano y mezclarla a `develop`.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -149,9 +149,17 @@
   - **Ventana** (`venta/`): `Captura` es lo común a vender y editar; `Edicion`, `editar.ts` (funciones puras) y `useEdit`. La edición a medias vive en main, aparte del pedido en curso. `ReembolsoDialog` sirve para cancelar y para editar.
   - **Pruebas:** unitarias de cada parte (`edit-order.test.ts`) y e2e `editar.spec.ts`; `ventana-caida.spec.ts` revisa que la edición vuelva.
 
+- **E3a · Caja abierta** (rama `feat/e3-corte`; ADR-017). Todavía no se puede cerrar la caja: llega en la E3b.
+  - **Canales:** `cash.status` y `cash.cut` (con sesión; sin `caja.verEsperado`, `cash.cut` no trae importes), `cash.open` (`caja.abrir`), `cash.moveIn` (`caja.entrada`) y `cash.moveOut` (`caja.salida`). Evento `cash.changed`, sin datos.
+  - **Migración `0008_caja`:** `cash_sessions`, `cash_movements` y `payments.cash_session_id`, con seis triggers escritos a mano (TRAMPAS). Ya trae las columnas del cierre.
+  - **`@pos/core`:** `cash.ts` (`buildCashCut`, `redactCashCut`, `withdrawalCheck`).
+  - **`CashService`** (`services/cash.ts`) y `services/cash-session.ts`, con la caja abierta y sus cuentas; `OrderService` usa este último en cada pago y reembolso.
+  - **Ventana** (`corte/`): `Corte`, `AbrirCaja`, `MovimientoDialog`, `cuentas.ts` (funciones puras) y `useCaja`. Su `whenOpen` ofrece abrir la caja antes de cobrar o devolver.
+  - **Pruebas:** unitarias de cada parte (`cash.test.ts`, con la migración sobre una base de la E2b) y e2e `caja-abierta.spec.ts`. Las que cobran abren la caja en su preparación (`seedCash`, `abrirCaja`).
+
 ## Siguiente
 
-- E3, caja y corte (ver su fila en PLAN y sus pendientes abajo), desde `develop` con la E2b mezclada.
+- E3b, cierre del corte (ver su fila en PLAN, el ADR-017 y sus pendientes abajo), en `feat/e3b-corte` desde `develop` con la E3a mezclada.
 
 ## Pendientes
 
@@ -169,12 +177,14 @@
 - **Cajón (E1b):** con la POS80, que un cobro detrás de un trabajo lento abra el cajón dentro de los 14 s.
 - **Cancelar (E2a):** con efectivo por devolver, que salga «CANCELADO» y abra el cajón; y con la impresora apagada al cancelar, que al prenderla salga la orden y detrás «CANCELADO».
 - **Editar (E2b):** que el papel «CAMBIO A UNA ORDEN» se lea bien en la cocina; y con la impresora apagada al guardar, que «Cancelar impresión» deje «A cocina le falta el último cambio».
+- **Caja (E3a):** que el cajón abra al abrir la caja con fondo, y con una entrada y una salida.
 
 **Técnicos:**
-- **E3:** llamar `backup.afterCorte()` justo después de confirmar la transacción del corte, sin esperarla. Mientras tanto, lo vendido hoy se respalda hasta mañana, salvo que se haga uno a mano. Cambiar también el texto de la pantalla Respaldos.
+- **E3b:** llamar `backup.afterCorte()` justo después de confirmar la transacción del corte, sin esperarla. Mientras tanto, lo vendido hoy se respalda hasta mañana, salvo que se haga uno a mano. Cambiar también el texto de la pantalla Respaldos.
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
 - **E4:** los botones de cocina en el historial; `orders.get` ya trae el estado (`kitchen`).
-- **E3:** ligar cada pago **y cada reembolso** a la caja abierta (columna nueva en `payments`). Mostrar «Se restan del corte de hoy» al cancelar y al editar por debajo de lo pagado.
+- **E3b:** «Cuenta el efectivo» abre el cajón una sola vez por caja abierta, con `corte.contar` en la bitácora; el papel del cierre sale sin cajón (ADR-017).
+- **E4:** corregir el método de un pago cuyo corte ya se cerró no puede cambiar la foto.
 - **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código. En la caja, quitar «Cerrar sesión» del menú de usuario.
 - **Pantallas viejas** (Sucursal, Configuración, Entrar, Menú, Usuarios y Diagnóstico): rediseñarlas con `@pos/ui`.
 - **Después:** los demás componentes de Figma (comanda del monitor, conexión y opción de emoji) llegan con su pantalla.

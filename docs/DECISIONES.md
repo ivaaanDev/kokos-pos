@@ -307,3 +307,43 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - Probar solo con Playwright: más lento, y hoy las e2e abren la caja, no la galería.
 
 **Consecuencias.** El ADR-011 aplica a las dos primeras: un aviso de seguridad en ellas se atiende de inmediato.
+
+---
+
+## ADR-017 · Caja abierta y foto del corte
+
+> Aceptado. La caja abierta llegó en la E3a; contar, cerrar y la foto llegan en la E3b.
+
+**Contexto.** La v2 corta por día, sin fondo inicial ni efectivo contado. Aquí un anticipo entra un día y el pedido se entrega otro, un reembolso puede devolver un pago ya cortado, y la caja puede quedar abierta de un día para otro.
+
+**Decisión.**
+- **El corte es por caja abierta** (`cash_sessions`), no por día: cada una tiene su fondo inicial y su cierre. Una sola abierta por equipo, garantizado por un índice único parcial.
+- **Cada pago y cada reembolso guarda en qué caja entró** (`payments.cash_session_id`). El reembolso va en la caja abierta del momento, aunque su pago sea de otra. Los pagos de antes de la migración `0008_caja` quedan en nulo y no cuentan: no se inventa una caja para ellos.
+- **Sin caja abierta no se mueve dinero.** main lo revisa dentro de la transacción y responde `CONFLICTO`; la ventana ofrece abrirla y sigue con lo que se iba a hacer.
+- **Entradas y salidas solo se agregan** (`cash_movements`). Llevan un UUID que nace en la ventana: repetir la petición no duplica ni vuelve a abrir el cajón.
+- **Los triggers respaldan a main:** un pago o movimiento nuevo solo entra a la caja abierta de ese equipo, un movimiento no se edita ni se borra, y una caja cerrada no cambia.
+- **La foto (E3b)** se guarda completa al cerrar (`cut_summary`), y el papel y «Cortes anteriores» la leen. Cancelar después un pedido ya cortado no la cambia.
+- **Corte ciego:** main recorta lo que manda según `caja.verEsperado`; la ventana no recibe lo que no debe enseñar.
+- **Cuándo abre el cajón:**
+
+| Momento | ¿Abre? |
+|---|---|
+| Abrir la caja con fondo mayor que $0.00 | Sí: entra el fondo |
+| Abrir la caja con $0.00 | No |
+| Entrada o salida de efectivo | Sí |
+| Empezar a contar en el cierre («Cuenta el efectivo», con `caja.corte`) | Sí, una vez por caja abierta, con su bitácora (`corte.contar`). Repetirlo no |
+| Papel del cierre | No: ya se abrió al contar |
+| Reimprimir | Nunca |
+
+**Por qué al contar y no al cerrar.** Si abriera hasta confirmar el cierre, cada noche haría falta la llave solo para contar. No es «Abrir cajón sin venta»: en los tres casos (abrir, mover y contar) entra o sale efectivo.
+
+**Alternativas descartadas.**
+- Corte por día de negocio, como la v2: una caja abierta después de medianoche partiría el efectivo en dos.
+- Ligar los pagos viejos a una caja inventada: su corte tendría un fondo que nadie contó.
+- Pedir la apertura antes de entrar a Venta: estorba para tomar pedidos, que no mueven dinero.
+
+**Consecuencias.**
+- Si el cajón no abre (impresora apagada o sin elegir), la caja queda abierta o el movimiento registrado, y un aviso pide usar la llave.
+- Un error en una entrada o salida se corrige con el movimiento contrario; los dos quedan a la vista.
+- Probando montos de salida se puede deducir lo esperado sin el permiso (TRAMPAS).
+- Corregir el método de un pago ya cortado (E4) no puede cambiar la foto de ese corte.

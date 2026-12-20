@@ -80,6 +80,7 @@ export function ReembolsoDialog({ title, pending, action, onClose, onConfirm }: 
           />
         );
       })}
+      {pending.length > 0 && <p className="k-detail">Se restan del corte de hoy.</p>}
       {cashCents > 0 && <InlineMessage kind="warning">{`Saca ${formatMXN(cashCents)} del cajón.`}</InlineMessage>}
       {hasOther && <InlineMessage kind="info">Lo que no es en efectivo se devuelve en la terminal o en el banco. Aquí solo queda registrado.</InlineMessage>}
       <ChipGroup label="Motivos comunes" value={reason} isDisabled={isSending} onChange={(text) => { setReason(text); setNeedsReason(false); }}>

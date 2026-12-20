@@ -5,7 +5,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { abrirAjustes, crearPrimerAdmin, entrar, invoke, launch, matarArbol } from './helpers';
+import { abrirAjustes, abrirCaja, crearPrimerAdmin, entrar, invoke, launch, matarArbol } from './helpers';
 
 const ADMIN = { name: 'Ivan', password: 'clave-de-ivan' };
 const FAKE = 'Simulada';
@@ -49,6 +49,7 @@ test.beforeAll(async () => {
   ({ app, page } = await launch(dataDir));
   await crearPrimerAdmin(page, ADMIN.name, ADMIN.password);
   await entrar(page, ADMIN.name, ADMIN.password);
+  await abrirCaja(page);
   await invoke(page, 'printer.select', { printer: FAKE });
   const category = (await invoke(page, 'catalog.saveCategory', { name: 'Pizzas', emoji: '🍕' })) as Ok<{ id: string }>;
   const nuevo = { categoryId: category.data.id, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0 };

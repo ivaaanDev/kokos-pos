@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { can, formatMXN } from '@pos/core';
 import type { Catalog, CurrentOperator } from '@pos/contracts';
 import { Button, Icon, ShoppingBag } from '@pos/ui';
+import type { WhenOpen } from '../corte/useCaja';
 import { call, errorMessage } from '../lib/ipc';
 import { Captura } from './Captura';
 import { CobroDialog } from './CobroDialog';
@@ -13,11 +14,13 @@ import { Edicion, type EditActions } from './Edicion';
 import type { Edit } from './useEdit';
 import type { Sale } from './useSale';
 
-export function Venta({ operator, sale, edit, editActions }: {
+export function Venta({ operator, sale, edit, editActions, whenOpen }: {
   readonly operator: CurrentOperator;
   readonly sale: Sale;
   readonly edit: Edit;
   readonly editActions: EditActions;
+  /** Cobrar y devolver piden la caja abierta: si no lo está, ofrece abrirla y luego sigue. */
+  readonly whenOpen: WhenOpen;
 }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [minDeposit, setMinDeposit] = useState<number | null>(null);
@@ -38,25 +41,26 @@ export function Venta({ operator, sale, edit, editActions }: {
     return (
       <Edicion
         key={edit.current.detail.order.id} catalog={catalog} editing={edit.current} edit={edit} operator={operator} minDepositCents={minDeposit}
-        actions={editActions} onReload={reload}
+        actions={editActions} whenOpen={whenOpen} onReload={reload}
       />
     );
   }
   return (
     <Caja
       catalog={catalog} draft={sale.draft} sale={sale} minDepositCents={minDeposit}
-      canSave={can(operator, 'comanda.crear')} canCharge={can(operator, 'venta.cobrar')} onReload={reload}
+      canSave={can(operator, 'comanda.crear')} canCharge={can(operator, 'venta.cobrar')} whenOpen={whenOpen} onReload={reload}
     />
   );
 }
 
-function Caja({ catalog, draft, sale, minDepositCents, canSave, canCharge, onReload }: {
+function Caja({ catalog, draft, sale, minDepositCents, canSave, canCharge, whenOpen, onReload }: {
   readonly catalog: Catalog;
   readonly draft: Draft;
   readonly sale: Sale;
   readonly minDepositCents: number;
   readonly canSave: boolean;
   readonly canCharge: boolean;
+  readonly whenOpen: WhenOpen;
   /** Vuelve a leer el catálogo: main no aceptó el cobro porque algo cambió. */
   readonly onReload: () => Promise<void>;
 }) {
@@ -97,7 +101,7 @@ function Caja({ catalog, draft, sale, minDepositCents, canSave, canCharge, onRel
         )}
         {/* Un pedido de $0.00 no tiene nada que cobrar: se guarda. */}
         {canCharge && (
-          <Button variant="primary" isDisabled={totalCents === 0 || sale.isSaving} onPress={() => setOpen('cobro')}>
+          <Button variant="primary" isDisabled={totalCents === 0 || sale.isSaving} onPress={() => whenOpen(() => setOpen('cobro'))}>
             {isEmpty ? 'Cobrar' : `Cobrar ${formatMXN(totalCents)}`}
           </Button>
         )}

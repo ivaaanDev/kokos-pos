@@ -10,11 +10,12 @@ import { OrderService, type OrderInput } from './orders';
 import { setSetting } from './settings';
 import type { Station } from './station';
 import {
-  MIGRATIONS, migrationsUpTo, openTestDb, removeDir, seedBranch, seedCategory, seedGroup, seedModifier, seedOperator, seedProduct, seedZone, type TestDb,
+  MIGRATIONS, migrationsUpTo, openTestDb, removeDir, seedBranch, seedCash, seedCategory, seedGroup, seedModifier, seedOperator, seedProduct, seedZone, type TestDb,
 } from './test-db';
 
 let t: TestDb;
 let station: Station;
+let cashSessionId: string;
 let service: OrderService;
 let operatorId: string;
 let clock: number;
@@ -38,6 +39,7 @@ const count = () => Object.fromEntries(Object.entries({ orders, orderItems, orde
 beforeEach(async () => {
   t = openTestDb();
   station = seedBranch(t.db);
+  cashSessionId = seedCash(t.db);
   const rosa = await seedOperator(t.db, { name: 'Rosa' });
   operatorId = rosa.id;
   clock = Date.parse('2026-12-14T23:40:00.000Z'); // lun 14 dic, 5:40 p. m. en México
@@ -294,7 +296,7 @@ describe('el mismo UUID con otro contenido', () => {
 
   it('un pago cobrado después no la vuelve otra petición', () => {
     const first = create(base());
-    t.db.insert(payments).values({ id: uuid(), orderId: first.id, ...station, kind: 'payment', method: 'card', amountCents: 100, operatorId, createdAt: '2026-12-19T20:30:00.000Z' }).run();
+    t.db.insert(payments).values({ id: uuid(), orderId: first.id, ...station, cashSessionId, kind: 'payment', method: 'card', amountCents: 100, operatorId, createdAt: '2026-12-19T20:30:00.000Z' }).run();
     expect(service.create(base()).isNew).toBe(false);
   });
 });
@@ -378,7 +380,7 @@ describe('la base también cuida', () => {
     const row = t.db.select().from(orderItems).where(eq(orderItems.kind, 'delivery')).get()!;
     expect(() => t.db.insert(orderItems).values({ ...row, id: uuid(), position: 9 }).run()).toThrow(/UNIQUE/);
     expect(() => t.db.insert(orderItems).values({ ...row, id: uuid(), position: 9, kind: 'product' }).run()).toThrow(/CHECK/);
-    const pago = { orderId: order.id, ...station, kind: 'payment', method: 'card', amountCents: 100, operatorId, createdAt: 'x' } as const;
+    const pago = { orderId: order.id, ...station, cashSessionId, kind: 'payment', method: 'card', amountCents: 100, operatorId, createdAt: 'x' } as const;
     expect(() => t.db.insert(payments).values({ ...pago, id: uuid(), amountCents: 10.5 }).run()).toThrow(/CHECK/);
     expect(() => t.db.insert(payments).values({ ...pago, id: uuid(), amountCents: 0 }).run()).toThrow(/CHECK/);
     expect(() => t.db.insert(payments).values({ ...pago, id: uuid(), receivedCents: 200 }).run()).toThrow(/CHECK/);

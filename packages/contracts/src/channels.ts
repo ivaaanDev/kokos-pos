@@ -40,6 +40,11 @@ export const CHANNELS = [
   'sale.keepEdit',
   'sale.minDeposit',
   'sale.setMinDeposit',
+  'cash.status',
+  'cash.cut',
+  'cash.open',
+  'cash.moveIn',
+  'cash.moveOut',
   'printer.status',
   'printer.cancelPending',
   'printer.dismissNotice',
@@ -57,7 +62,7 @@ export const CHANNELS = [
 
 export type Channel = (typeof CHANNELS)[number];
 
-export const EVENTS = ['shortcut', 'session.changed', 'printer.changed', 'orders.changed', 'backup.changed'] as const;
+export const EVENTS = ['shortcut', 'session.changed', 'printer.changed', 'orders.changed', 'cash.changed', 'backup.changed'] as const;
 
 export type EventName = (typeof EVENTS)[number];
 

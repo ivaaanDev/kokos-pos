@@ -83,11 +83,15 @@ Los datos sucios del catálogo («gd promo», «PIzza Personal», «jamon», «P
 - **Cambio:** tras cobrar un saldo en efectivo, queda en grande en el panel hasta elegir otro pedido.
 - **Orden en espera o atorada:** el detalle lo dice y no ofrece ningún botón de cocina.
 - **Editar un pedido guardado:** cocina recibe solo lo que cambió, marcado «AGREGADO» o «QUITADO». Cobrar sin guardar también guarda y manda a cocina lo agregado. «Volver» con cambios pregunta «Tienes cambios sin guardar»: «Guardar y mandar a cocina» o «Descartar cambios». La pestaña «Comandas» pregunta lo mismo; las demás no pierden la edición. Lo nuevo dice «Agregado, sin mandar a cocina» y lo cambiado, «Cambiado, sin mandar a cocina». Si el papel del cambio no salió, el detalle dice «A cocina le falta el último cambio», con «Reimprimir cocina».
-- **Cancelar con pagos:** se elige cómo devolver, por el método original (por omisión) o en efectivo. Si es en efectivo, el aviso dice «Saca $X del cajón» y se queda hasta cerrarlo. El motivo es obligatorio. «Se restan del corte de hoy» sale hasta la E3, cuando haya corte.
+- **Cancelar con pagos:** se elige cómo devolver, por el método original (por omisión) o en efectivo. Si es en efectivo, el aviso dice «Saca $X del cajón» y se queda hasta cerrarlo. El motivo es obligatorio. También dice «Se restan del corte de hoy.», con cualquier método; igual al editar por debajo de lo pagado.
 
 ### Caja abierta y corte
 
-- **Abrir caja** pregunta «¿Con cuánto efectivo abres la caja?» y acepta $0.00. En el corte es el renglón «Fondo inicial».
+- **Abrir caja** pregunta «¿Con cuánto efectivo abres la caja?» y acepta $0.00. En el corte es el renglón «Fondo inicial». El campo empieza vacío: $0.00 se escribe.
+  - **Cambia frente a Figma (E3a):** no tapa Venta al empezar, porque tomar pedidos no mueve dinero. Con la caja cerrada sale al tocar «Cobrar» o al devolver, en un diálogo que luego sigue con el cobro, y como tarjeta en la pestaña Corte.
+- **Pestaña «Corte»:** sale con cualquier permiso `caja.*`, para que quien solo registra gastos tenga dónde. Bajo la fecha dice quién abrió la caja y a qué hora. Si quedó abierta de otro día, «Cobrado hoy» pasa a «Cobrado desde el sáb 12 dic».
+- **Entradas y salidas:** el tipo de salida es «Gasto», «Sueldo» o «Retiro»; «Gasto» viene elegido. Debajo de las tarjetas hay una lista con lo registrado, que Figma no tiene, para ver si un gasto ya se anotó.
+- **«Cortes anteriores» (E3b):** tampoco está en Figma. Los últimos 60, con su detalle y «Reimprimir», solo con `caja.verEsperado`.
 - **«Por cobrar»** va aparte y nunca se suma al ingreso.
 - **Corte ciego:** solo lo contado y «La diferencia la revisa quien tenga permiso», también al confirmar el cierre.
 

@@ -10,7 +10,7 @@ import { auditLog, orders, payments } from '../db/schema';
 import { toCurrentOperator } from './auth';
 import { cancelRefunds, OrderService, type OrderInput, type PaymentInput } from './orders';
 import type { Station } from './station';
-import { MIGRATIONS, migrationsUpTo, openTestDb, removeDir, seedBranch, seedCategory, seedOperator, seedProduct, seedZone, type TestDb } from './test-db';
+import { MIGRATIONS, migrationsUpTo, openTestDb, removeDir, seedBranch, seedCash, seedCategory, seedOperator, seedProduct, seedZone, type TestDb } from './test-db';
 
 const uuid = () => crypto.randomUUID();
 const ENTREGA = '2026-12-19T20:30:00.000Z';
@@ -18,6 +18,7 @@ const CONFLICTO = expect.objectContaining({ code: 'CONFLICTO' });
 
 let t: TestDb;
 let station: Station;
+let cashSessionId: string;
 let service: OrderService;
 let actor: CurrentOperator;
 let clock: number;
@@ -40,6 +41,7 @@ const audited = (action: string) => t.db.select().from(auditLog).all().filter((r
 beforeEach(async () => {
   t = openTestDb();
   station = seedBranch(t.db);
+  cashSessionId = seedCash(t.db);
   actor = toCurrentOperator(await seedOperator(t.db, { name: 'Rosa', role: 'admin' }));
   clock = Date.parse('2026-12-14T23:40:00.000Z');
   service = new OrderService(t.db, { current: () => actor }, () => (clock += 1000));
@@ -184,7 +186,7 @@ describe('cancelar', () => {
   it('con un reembolso anterior devuelve solo lo que queda: nunca más que el pago', () => {
     const { id, payments: [card, cash] } = create({ payments: [pay('card', 20000), pay('cash', 5000)] });
     const at = '2026-12-15T00:00:00.000Z';
-    const before = { orderId: id, ...station, kind: 'refund', operatorId: actor.id, createdAt: at } as const;
+    const before = { orderId: id, ...station, cashSessionId, kind: 'refund', operatorId: actor.id, createdAt: at } as const;
     t.db.insert(payments).values([
       { ...before, id: uuid(), method: 'cash', amountCents: 15000, refundOf: card!.id },
       { ...before, id: uuid(), method: 'cash', amountCents: 5000, refundOf: cash!.id },
@@ -274,7 +276,7 @@ describe('migración 0006', () => {
     try {
       expect(upgraded.sqlite.pragma('foreign_key_check')).toEqual([]);
       expect(upgraded.db.select().from(payments).all()).toMatchObject([{ id: 'pago', amountCents: 20000, refundOf: null }]);
-      const refund = { orderId: 'pedido', ...s, kind: 'refund', method: 'cash', amountCents: 20000, operatorId: 'rosa', createdAt: 'y' } as const;
+      const refund = { orderId: 'pedido', ...s, cashSessionId: seedCash(upgraded.db), kind: 'refund', method: 'cash', amountCents: 20000, operatorId: 'rosa', createdAt: 'y' } as const;
       expect(() => upgraded.db.insert(payments).values({ ...refund, id: 'malo', refundOf: 'otro' }).run(), 'pago que no existe').toThrow();
       upgraded.db.insert(payments).values({ ...refund, id: 'bueno', refundOf: 'pago' }).run();
     } finally {
