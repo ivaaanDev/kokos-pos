@@ -16,7 +16,7 @@ import { Diagnostico } from './screens/Diagnostico';
 import { Menu } from './screens/Menu';
 import { Respaldos } from './screens/Respaldos';
 import { Usuarios } from './screens/Usuarios';
-import { hasChanges } from './venta/edicion';
+import { hasChanges } from './venta/editar';
 import { useEdit } from './venta/useEdit';
 import { useSale } from './venta/useSale';
 import { Venta } from './venta/Venta';

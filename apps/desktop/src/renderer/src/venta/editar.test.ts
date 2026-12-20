@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Order, OrderLine, Payment } from '@pos/core';
 import type { Catalog, UpdatedOrder } from '@pos/contracts';
 import { addPlain, draftView, emptyDraft, putItem } from './draft';
-import { editDiff, editOrder, editView, hasChanges, lineMark, tellsKitchen, unsavedText, updatedNotice, withIds } from './edicion';
+import { editDiff, editOrder, editView, hasChanges, lineMark, tellsKitchen, unsavedText, updatedNotice, withIds } from './editar';
 import { lineCatalog, zoneCatalog } from './guardado';
 
 // El Menú de hoy: todo cuesta distinto que cuando se guardó el pedido, y la zona y el queso ya no están.

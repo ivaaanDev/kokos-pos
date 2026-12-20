@@ -11,7 +11,7 @@ import { errorMessage } from '../lib/ipc';
 import { Captura } from './Captura';
 import { CobroDialog } from './CobroDialog';
 import { customerLabel } from './draft';
-import { editDiff, editView, hasChanges, lineMark, tellsKitchen, unsavedText, updatedNotice } from './edicion';
+import { editDiff, editView, hasChanges, lineMark, tellsKitchen, unsavedText, updatedNotice } from './editar';
 import type { Edit, Editing } from './useEdit';
 
 export interface EditActions {

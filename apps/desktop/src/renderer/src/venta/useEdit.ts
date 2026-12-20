@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { OrderDetail, UpdatedOrder, UpdateInput } from '@pos/contracts';
 import { call, errorMessage } from '../lib/ipc';
-import { editOrder, withIds, type EditOrder } from './edicion';
+import { editOrder, withIds, type EditOrder } from './editar';
 import type { Draft } from './draft';
 
 export interface Editing {

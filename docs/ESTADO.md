@@ -146,7 +146,7 @@
   - **`@pos/core`:** `kitchenDiff` (`kitchen.ts`) dice qué cambió, para el papel y para la pantalla; `splitRefund` reparte el reembolso.
   - **Migración `0007_cambios_cocina`:** `orders.kitchen_revision`, y `revision` e `is_change` en `order_prints`. Cocina gana el estado `outdated` (ADR-015).
   - **Papel:** `cambio` en `buildReceipt`; `editedJob` decide qué sale.
-  - **Ventana** (`venta/`): `Captura` es lo común a vender y editar; `Edicion`, `edicion.ts` (funciones puras) y `useEdit`. La edición a medias vive en main, aparte del pedido en curso. `ReembolsoDialog` sirve para cancelar y para editar.
+  - **Ventana** (`venta/`): `Captura` es lo común a vender y editar; `Edicion`, `editar.ts` (funciones puras) y `useEdit`. La edición a medias vive en main, aparte del pedido en curso. `ReembolsoDialog` sirve para cancelar y para editar.
   - **Pruebas:** unitarias de cada parte (`edit-order.test.ts`) y e2e `editar.spec.ts`; `ventana-caida.spec.ts` revisa que la edición vuelva.
 
 ## Siguiente
