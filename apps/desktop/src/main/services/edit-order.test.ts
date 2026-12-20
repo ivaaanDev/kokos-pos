@@ -12,7 +12,7 @@ import { OrderService, type OrderInput, type PaymentInput } from './orders';
 import { kitchenStateOf } from './prints';
 import type { Station } from './station';
 import {
-  MIGRATIONS, migrationsUpTo, openTestDb, removeDir, seedBranch, seedCategory, seedGroup, seedModifier, seedOperator, seedProduct, seedZone, type TestDb,
+  MIGRATIONS, migrationsUpTo, openTestDb, removeDir, seedBranch, seedCash, seedCategory, seedGroup, seedModifier, seedOperator, seedProduct, seedZone, type TestDb,
 } from './test-db';
 
 const uuid = () => crypto.randomUUID();
@@ -57,6 +57,7 @@ const audited = (action: string) => t.db.select().from(auditLog).all().filter((r
 beforeEach(async () => {
   t = openTestDb();
   station = seedBranch(t.db);
+  seedCash(t.db);
   actor = toCurrentOperator(await seedOperator(t.db, { name: 'Rosa', role: 'admin' }));
   clock = Date.parse('2026-12-14T23:40:00.000Z');
   service = new OrderService(t.db, { current: () => actor }, () => (clock += 1000));

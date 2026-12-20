@@ -6,7 +6,7 @@ import type { KitchenState, PrintJob } from '../devices/printer';
 import { toCurrentOperator } from './auth';
 import { OrderService } from './orders';
 import { SaleService } from './sale';
-import { openTestDb, seedBranch, seedCategory, seedOperator, seedProduct, seedZone, type TestDb } from './test-db';
+import { openTestDb, seedBranch, seedCash, seedCategory, seedOperator, seedProduct, seedZone, type TestDb } from './test-db';
 
 let t: TestDb;
 let sale: SaleService;
@@ -24,6 +24,7 @@ const text = (lines: PrintJob['ticket']) => layout(lines ?? []).map((row) => row
 beforeEach(async () => {
   t = openTestDb();
   const { branchId } = seedBranch(t.db);
+  seedCash(t.db);
   const rosa = await seedOperator(t.db, { name: 'Rosa' });
   service = new OrderService(t.db, { current: () => toCurrentOperator(rosa) }, () => Date.parse('2026-12-14T23:40:00.000Z'));
   pizza = seedProduct(t.db, { categoryId: seedCategory(t.db, { name: 'Pizzas' }).id, name: 'Pizza grande', priceCents: 18000 }).id;

@@ -57,6 +57,13 @@
       "when": 1797749000305,
       "tag": "0007_cambios_cocina",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797789669079,
+      "tag": "0008_caja",
+      "breakpoints": true
     }
   ]
 }

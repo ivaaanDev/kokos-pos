@@ -13,10 +13,11 @@ import { registerIpc, type HandlerMap } from './ipc';
 import { createServices } from './services';
 import { createAudit } from './services/audit';
 import { BackupService } from './services/backup';
+import { CashService } from './services/cash';
 import { PrintingService } from './services/printing';
 import { SaleService } from './services/sale';
 import { ensureDeviceId, requireStation } from './services/station';
-import { MIGRATIONS, makeTestRoot, migrationsUpTo, removeDir, TEST_PASSWORD, testHash } from './services/test-db';
+import { MIGRATIONS, makeTestRoot, migrationsUpTo, removeDir, seedCash, TEST_PASSWORD, testHash } from './services/test-db';
 
 type Listener = (event: IpcMainInvokeEvent, raw: unknown) => Promise<IpcResult<unknown>>;
 const registered = new Map<string, Listener>();
@@ -60,7 +61,9 @@ beforeEach(async () => {
     sqlite: opened.sqlite, db: opened.db, session: services.auth, audit: createAudit(opened.db, log), log: { info: () => undefined, warn: () => undefined, error: log.error },
     emit: () => undefined, dir: join(root, 'internos'), defaultFolder: join(root, 'externos'), dataDir: join(root, 'datos'),
   });
-  handlers = buildHandlers(flags, services, () => null, printing, new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit: createAudit(opened.db, log), log }), backup);
+  const sale = new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit: createAudit(opened.db, log), log });
+  const cash = new CashService({ db: opened.db, session: services.auth, orders: services.orders, printer: printing, log });
+  handlers = buildHandlers(flags, services, () => null, printing, sale, cash, backup);
   registerIpc(handlers, {
     log,
     isPackaged: false,
@@ -112,7 +115,7 @@ describe('candado de la sucursal en todos los canales', () => {
   });
 
   it('los demás canales sin entrada responden CONFLICTO antes de pedir sesión', async () => {
-    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'orders.list', 'sale.get', 'sale.minDeposit', 'printer.status', 'printer.cancelPending', 'printer.list', 'backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder', 'diag.nativeDialog', 'diag.crashRenderer']) {
+    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'orders.list', 'sale.get', 'sale.minDeposit', 'cash.status', 'cash.cut', 'printer.status', 'printer.cancelPending', 'printer.list', 'backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder', 'diag.nativeDialog', 'diag.crashRenderer']) {
       expect(await call(c), c).toEqual(NO_BRANCH);
     }
     expect(await call('app.info')).toMatchObject({ ok: true, data: { version: '1.2.3' } });
@@ -190,6 +193,8 @@ describe('permisos del catálogo', () => {
 
     await login(BETO); // solo `venta.cobrar`: no necesita `comanda.crear`
     expect(await call('orders.charge', request({ totalCents: 1 }))).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
+    expect(await call('orders.charge', paid)).toEqual({ ok: false, error: { code: 'CONFLICTO', message: 'La caja está cerrada. Ábrela para continuar.' } });
+    seedCash(opened.db);
     expect(await call('orders.charge', paid)).toEqual({ ok: true, data: { folio: 1, papers: 'unconfigured', missingDepositCents: null, balanceCents: 0, changeCents: 2000 } });
     expect(await call('orders.sendKitchen', { id: paid.order.id })).toEqual(DENIED);
     expect(await call('orders.reprintKitchen', { id: paid.order.id })).toEqual(DENIED);
@@ -235,6 +240,7 @@ describe('permisos del catálogo', () => {
     const saved = await call('catalog.saveProduct', {
       categoryId: category.data.id, name: 'Grande', priceCents: 18000, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0,
     }) as { ok: true; data: { product: { id: string } } };
+    seedCash(opened.db);
     const id = crypto.randomUUID();
     const payment = { id: crypto.randomUUID(), method: 'cash', amountCents: 18000 };
     const collect = { id, payments: [payment], paysInFull: true, markDelivered: false, printTicket: true };
@@ -261,6 +267,32 @@ describe('permisos del catálogo', () => {
     const answers = await Promise.all([call('orders.cancel', cancel()), call('orders.cancel', cancel())]);
     expect(answers).toMatchObject([{ ok: true, data: { cashCents: 18000 } }, { ok: false, error: { code: 'CONFLICTO' } }]);
     expect(opened.sqlite.prepare("SELECT count(*) AS n, sum(amount_cents) AS cents FROM payments WHERE kind = 'refund'").get()).toEqual({ n: 1, cents: 18000 });
+  });
+
+  it('caja: cada acción pide su permiso, y sin caja.verEsperado no llega ningún importe', async () => {
+    const DORA = '44444444-4444-4444-8444-444444444444';
+    await addPersonal(DORA, 'Dora', ['caja.abrir', 'caja.salida']);
+    const open = { id: crypto.randomUUID(), openingCents: 50000 };
+    const move = () => ({ id: crypto.randomUUID(), amountCents: 10000, reason: 'Gas' });
+
+    await login(CARLA); // solo `catalogo.editar`
+    for (const [channel, input] of [['cash.open', open], ['cash.moveIn', move()], ['cash.moveOut', { ...move(), kind: 'gasto' }]] as const) {
+      expect(await call(channel, input), channel).toEqual(DENIED);
+    }
+    expect(await call('cash.status')).toEqual({ ok: true, data: null });
+
+    await login(DORA);
+    expect(await call('cash.open', open)).toEqual({ ok: true, data: { drawer: 'unconfigured' } });
+    expect(await call('cash.moveIn', move())).toEqual(DENIED);
+    expect(await call('cash.moveOut', { ...move(), kind: 'gasto' })).toMatchObject({ ok: true });
+    expect(await call('cash.cut')).toEqual({ ok: true, data: { cut: null, receivables: { count: 0, amountCents: null } } });
+    const tooMuch = await call('cash.moveOut', { ...move(), kind: 'retiro', amountCents: 40001 });
+    expect(tooMuch).toMatchObject({ ok: false, error: { code: 'CONFLICTO' } });
+    expect(JSON.stringify(tooMuch)).not.toContain('400');
+
+    await login(ANA);
+    expect(await call('cash.status')).toMatchObject({ ok: true, data: { id: open.id, openedByName: 'Dora' } });
+    expect(await call('cash.cut')).toMatchObject({ ok: true, data: { cut: { openingCents: 50000, outflowsCents: 10000, expectedCents: 40000 } } });
   });
 
   it('respaldos: solo con config.admin, y la bitácora dice quién respaldó', async () => {

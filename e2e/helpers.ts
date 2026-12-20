@@ -140,6 +140,11 @@ export async function entrar(page: Page, name: string, password: string): Promis
   await esperarVenta(page, name);
 }
 
+/** Abre la caja sin pasar por la pantalla, para las pruebas que cobran. Antes de elegir impresora no manda nada al cajón. */
+export async function abrirCaja(page: Page, openingCents = 100_000): Promise<void> {
+  expect(await invoke(page, 'cash.open', { id: crypto.randomUUID(), openingCents })).toMatchObject({ ok: true });
+}
+
 /** Una pantalla de Ajustes: «Usuarios», «Impresora y diagnóstico» o «Respaldos». */
 export async function abrirAjustes(page: Page, pantalla: string): Promise<void> {
   await page.getByRole('button', { name: 'Ajustes' }).click();

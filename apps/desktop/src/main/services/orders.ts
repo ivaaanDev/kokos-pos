@@ -8,6 +8,7 @@
 //   - Pedido, pagos y bitácora van en una sola transacción: queda todo o nada.
 //   - Cobrar el saldo, entregar y cancelar también se pueden repetir: la misma petición no cobra ni devuelve dos veces.
 //   - De un pago nunca se devuelve más que su monto.
+//   - Cada pago y cada reembolso es de la caja abierta en que ocurre: con la caja cerrada, CONFLICTO.
 //   - Editar: un renglón guardado conserva sus precios aunque cambie; lo nuevo entra con los de hoy.
 // Los permisos (`comanda.crear`, `venta.cobrar`) los exige el canal IPC (handlers.ts). El de cancelar, y los
 // de cobrar o devolver al editar, dependen de la petición y se revisan aquí.
@@ -51,6 +52,7 @@ import type { TicketLine } from '../devices/escpos';
 import { PosError } from '../errors';
 import { writeAudit } from './audit';
 import type { Clock, Tx } from './auth';
+import { requireCash, requireOpenCash } from './cash-session';
 import { getMinDeposit } from './deposit';
 import { buildReceipt, type ReceiptOptions } from './receipt';
 import { requireStation, type Station } from './station';
@@ -112,6 +114,9 @@ export interface EditedOrder extends ChangedOrder {
   /** Al editarlo quedó como encargo con menos del anticipo mínimo. */
   readonly missingDepositCents: number | null;
 }
+
+/** Qué pago se devuelve, cuánto y cómo. */
+type AskedRefund = Refundable<Payment> & { readonly asked: RefundInput['refunds'][number] };
 
 const clean = (text: string | undefined): string | null => text?.trim() || null;
 
@@ -330,7 +335,7 @@ export class OrderService {
         }, at);
       }
       if (payment) this.#insertPayments(tx, before.id, balanceCents, payment.payments, actor, station, at);
-      for (const { payment: source, cents, asked: how } of giveBack) this.#insertRefund(tx, before.id, source.id, how, cents, actor, station, at);
+      this.#insertRefunds(tx, before.id, giveBack, actor, station, at);
       if (payment?.markDelivered) this.#setDelivered(tx, before, at, actor, at);
 
       const order = this.#require(tx, before.id);
@@ -378,7 +383,7 @@ export class OrderService {
         throw new PosError('CONFLICTO', 'Los pagos de este pedido cambiaron. Revisa cómo se devuelve cada uno.');
       }
       const station = requireStation(tx);
-      for (const { payment, cents } of pending) this.#insertRefund(tx, saved.id, payment.id, asked.get(payment.id)!, cents, actor, station, at);
+      this.#insertRefunds(tx, saved.id, pending.map((part) => ({ ...part, asked: asked.get(part.payment.id)! })), actor, station, at);
       tx.update(orders).set({ cancelledAt: at, cancelReason: reason, updatedAt: at }).where(eq(orders.id, saved.id)).run();
       writeAudit(tx, {
         action: 'pedido.cancelado', operatorId: actor.id, entity: 'orders', entityId: saved.id,
@@ -466,7 +471,7 @@ export class OrderService {
   /** Qué se devuelve al bajar el total, del último pago hacia atrás, y cómo. La petición debe traer justo esos pagos. */
   #editRefunds(
     before: Order, cents: number, refund: RefundInput | null, actor: CurrentOperator,
-  ): Array<Refundable<Payment> & { readonly asked: RefundInput['refunds'][number] }> {
+  ): AskedRefund[] {
     if (cents === 0) {
       if (refund) throw new PosError('CONFLICTO', 'Ya no hay nada que devolver. Revisa el pedido.');
       return [];
@@ -613,6 +618,8 @@ export class OrderService {
   }
 
   #insertPayments(tx: Tx, orderId: string, totalCents: number, list: readonly PaymentInput[], actor: CurrentOperator, station: Station, at: string): void {
+    if (list.length === 0) return;
+    const { id: cashSessionId } = requireOpenCash(tx);
     let balanceCents = totalCents;
     for (const payment of list) {
       const check = checkPayment(balanceCents, payment);
@@ -622,7 +629,8 @@ export class OrderService {
       }
       const { id, method, amountCents } = payment;
       tx.insert(payments).values({
-        id, orderId, ...station, kind: 'payment', method, amountCents, receivedCents: payment.receivedCents ?? null, operatorId: actor.id, createdAt: at,
+        id, orderId, ...station, cashSessionId, kind: 'payment', method, amountCents, receivedCents: payment.receivedCents ?? null,
+        operatorId: actor.id, createdAt: at,
       }).run();
       writeAudit(tx, {
         action: 'pago.registrado', operatorId: actor.id, entity: 'payments', entityId: id,
@@ -632,17 +640,26 @@ export class OrderService {
     }
   }
 
+  /** Devuelve varios pagos desde la caja abierta. El efectivo se revisa junto: o alcanza para todos, o no se devuelve ninguno. */
+  #insertRefunds(tx: Tx, orderId: string, list: readonly AskedRefund[], actor: CurrentOperator, station: Station, at: string): void {
+    if (list.length === 0) return;
+    const session = requireOpenCash(tx);
+    const cashCents = sumCents(list.filter(({ asked }) => asked.method === 'cash').map(({ cents }) => cents));
+    if (cashCents > 0) requireCash(tx, session, cashCents, can(actor, 'caja.verEsperado'));
+    for (const { payment, cents, asked } of list) this.#insertRefund(tx, orderId, payment.id, asked, cents, session.id, actor, station, at);
+  }
+
   /** Devuelve `amountCents` de un pago, por su método o en efectivo. El tope se lee de la base en esta misma transacción. */
   #insertRefund(
     tx: Tx, orderId: string, paymentId: string, { id, method }: { readonly id: string; readonly method: PaymentMethod },
-    amountCents: number, actor: CurrentOperator, station: Station, at: string,
+    amountCents: number, cashSessionId: string, actor: CurrentOperator, station: Station, at: string,
   ): void {
     const source = refundable(this.#payments(tx, orderId)).find(({ payment }) => payment.id === paymentId);
     if (!source || amountCents > source.cents) throw new PosError('CONFLICTO', 'Ese pago ya se devolvió.');
     if (method !== source.payment.method && method !== 'cash') throw new PosError('VALIDACION', 'Un pago se devuelve por su mismo método o en efectivo.');
     if (tx.select({ id: payments.id }).from(payments).where(eq(payments.id, id)).get()) throw new PosError('CONFLICTO', 'Ese reembolso ya está registrado.');
     tx.insert(payments).values({
-      id, orderId, ...station, kind: 'refund', method, amountCents, refundOf: paymentId, operatorId: actor.id, createdAt: at,
+      id, orderId, ...station, cashSessionId, kind: 'refund', method, amountCents, refundOf: paymentId, operatorId: actor.id, createdAt: at,
     }).run();
     writeAudit(tx, {
       action: 'pago.reembolsado', operatorId: actor.id, entity: 'payments', entityId: id,

@@ -7,6 +7,7 @@ import type { HandlerMap } from './ipc';
 import { showMessage, showOpenFolder } from './dialogs';
 import type { AppServices } from './services';
 import type { BackupService } from './services/backup';
+import type { CashService } from './services/cash';
 import type { PrintingService } from './services/printing';
 import type { SaleService } from './services/sale';
 
@@ -16,7 +17,8 @@ export interface AppFlags {
 }
 
 export function buildHandlers(
-  flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printing: PrintingService, sale: SaleService, backup: BackupService,
+  flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printing: PrintingService, sale: SaleService,
+  cash: CashService, backup: BackupService,
 ): HandlerMap {
   return {
     'app.info': {
@@ -72,6 +74,13 @@ export function buildHandlers(
     'sale.keepEdit': { run: (edit) => { sale.keepEdit(edit); return null; } },
     'sale.minDeposit': { run: () => s.minDeposit() },
     'sale.setMinDeposit': { permission: 'config.admin', run: ({ cents }) => s.setMinDeposit(cents) },
+
+    'cash.status': { run: () => cash.status() },
+    // Sin `caja.verEsperado` responde sin importes: lo recorta CashService.
+    'cash.cut': { run: () => cash.cut() },
+    'cash.open': { permission: 'caja.abrir', run: (input) => cash.open(input) },
+    'cash.moveIn': { permission: 'caja.entrada', run: (input) => cash.moveIn(input) },
+    'cash.moveOut': { permission: 'caja.salida', run: (input) => cash.moveOut(input) },
 
     // Ver el estado y cancelar, cualquiera con sesión: el ticket atorado lo resuelve quien está cobrando.
     'printer.status': { run: () => printing.status() },

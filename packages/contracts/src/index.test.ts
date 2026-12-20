@@ -20,7 +20,7 @@ describe('contrato IPC', () => {
     const empty = CHANNELS.filter((c) => contract[c].input.safeParse(undefined).success);
     // Si un canal nuevo no recibe entrada, debe aparecer aquí: así ninguno queda fuera de la prueba sin querer.
     expect(empty.sort()).toEqual([
-      'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'backup.now', 'backup.pickFolder', 'backup.status', 'backup.useDefaultFolder', 'catalog.get', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printSample', 'diag.printerFlags',
+      'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'backup.now', 'backup.pickFolder', 'backup.status', 'backup.useDefaultFolder', 'cash.cut', 'cash.status', 'catalog.get', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printSample', 'diag.printerFlags',
       'orders.list', 'printer.cancelPending', 'printer.dismissNotice', 'printer.list', 'printer.status', 'sale.get', 'sale.minDeposit', 'setup.status', 'users.list',
     ]);
     for (const c of empty) {
@@ -33,6 +33,27 @@ describe('contrato IPC', () => {
     const withInput = CHANNELS.filter((c) => !contract[c].input.safeParse(undefined).success);
     expect(withInput.length).toBeGreaterThan(0);
     for (const c of withInput) expect(contract[c].input.safeParse({}).success, c).toBe(false);
+  });
+});
+
+describe('caja', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+
+  it('el fondo puede ser $0.00; una entrada o salida, no', () => {
+    const open = contract['cash.open'].input;
+    expect(open.safeParse({ id, openingCents: 0 }).success).toBe(true);
+    for (const openingCents of [-1, 10.5, 10_000_000]) expect(open.safeParse({ id, openingCents }).success, String(openingCents)).toBe(false);
+    for (const amountCents of [0, -1, 10.5, 10_000_000]) {
+      expect(contract['cash.moveIn'].input.safeParse({ id, amountCents, reason: 'Cambio' }).success, String(amountCents)).toBe(false);
+    }
+  });
+
+  it('el motivo es obligatorio y la salida dice su tipo', () => {
+    const out = contract['cash.moveOut'].input;
+    const base = { id, amountCents: 35_000, kind: 'gasto', reason: 'Gas' };
+    expect(out.safeParse(base).success).toBe(true);
+    for (const bad of [{ reason: '  ' }, { reason: 'x'.repeat(121) }, { kind: 'otro' }, { kind: undefined }]) expect(out.safeParse({ ...base, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    expect(contract['cash.moveIn'].input.safeParse(base).success, 'una entrada no lleva tipo').toBe(false);
   });
 });
 

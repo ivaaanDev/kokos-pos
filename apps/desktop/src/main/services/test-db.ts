@@ -7,11 +7,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeText, type DeliveryMode, type Role } from '@pos/core';
 import { openDatabase, type OpenedDatabase } from '../db';
-import { branches, categories, deliveryZones, modifierGroups, modifiers, operators, products } from '../db/schema';
+import { branches, cashSessions, categories, deliveryZones, modifierGroups, modifiers, operators, products } from '../db/schema';
 import type { Audit, AuditEntry } from './audit';
 import { hashPassword } from './password';
 import { setSetting } from './settings';
-import { ensureDeviceId, type Station } from './station';
+import { ensureDeviceId, requireStation, type Station } from './station';
 
 export const MIGRATIONS = fileURLToPath(new URL('../../../drizzle', import.meta.url));
 
@@ -91,6 +91,15 @@ export function seedBranch(db: OpenedDatabase['db'], name = 'Centro'): Station {
   db.insert(branches).values({ id: branchId, name, nameKey: normalizeText(name), createdAt: at, updatedAt: at }).run();
   setSetting(db, 'branch_id', branchId, at);
   return { branchId, deviceId: ensureDeviceId(db) };
+}
+
+/** Deja la caja abierta, sin pasar por el servicio ni escribir en la bitácora. El fondo alcanza para cualquier reembolso. */
+export function seedCash(db: OpenedDatabase['db'], openingCents = 1_000_000): string {
+  const id = crypto.randomUUID();
+  db.insert(cashSessions).values({
+    id, ...requireStation(db), businessDate: '2026-12-01', openingCents, openedBy: 'rosa', openedAt: '2026-12-01T12:00:00.000Z',
+  }).run();
+  return id;
 }
 
 let counter = 0;

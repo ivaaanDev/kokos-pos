@@ -7,6 +7,7 @@ import type { Catalog, CurrentOperator, UpdatedOrder, UpdateInput } from '@pos/c
 import { Button, Dialog, type NoticeInput } from '@pos/ui';
 import { isDue, orderName } from '../comandas/lista';
 import { ReembolsoDialog } from '../comandas/ReembolsoDialog';
+import type { WhenOpen } from '../corte/useCaja';
 import { errorMessage } from '../lib/ipc';
 import { Captura } from './Captura';
 import { CobroDialog } from './CobroDialog';
@@ -28,13 +29,14 @@ export interface EditActions {
 
 const SAVE = 'Guardar cambios';
 
-export function Edicion({ catalog, editing, edit, operator, minDepositCents, actions, onReload }: {
+export function Edicion({ catalog, editing, edit, operator, minDepositCents, actions, whenOpen, onReload }: {
   readonly catalog: Catalog;
   readonly editing: Editing;
   readonly edit: Edit;
   readonly operator: CurrentOperator;
   readonly minDepositCents: number;
   readonly actions: EditActions;
+  readonly whenOpen: WhenOpen;
   /** Vuelve a leer el catálogo: main no aceptó algo. */
   readonly onReload: () => Promise<void>;
 }) {
@@ -63,7 +65,7 @@ export function Edicion({ catalog, editing, edit, operator, minDepositCents, act
   const save = (): void => {
     actions.onStay();
     if (isEmpty) actions.onWarn('El pedido no puede quedar vacío. Para quitar todo, cancélalo en Comandas.');
-    else if (view.giveBackCents > 0) setOpen('devolver');
+    else if (view.giveBackCents > 0) whenOpen(() => setOpen('devolver'));
     else commit().catch((err: unknown) => actions.onWarn(errorMessage(err)));
   };
 
@@ -87,7 +89,7 @@ export function Edicion({ catalog, editing, edit, operator, minDepositCents, act
           <output className={isEmpty ? 'k-total venta-order__zero' : 'k-total'}>{formatMXN(view.giveBackCents > 0 ? view.giveBackCents : view.owedCents)}</output>
         </div>
         {view.owedCents > 0 && can(operator, 'venta.cobrar') && (
-          <Button variant="primary" isDisabled={isEmpty || edit.isSaving} onPress={() => setOpen('cobro')}>{`Cobrar ${formatMXN(view.owedCents)}`}</Button>
+          <Button variant="primary" isDisabled={isEmpty || edit.isSaving} onPress={() => whenOpen(() => setOpen('cobro'))}>{`Cobrar ${formatMXN(view.owedCents)}`}</Button>
         )}
         <Button isDisabled={isEmpty || !isChanged} pendingLabel={edit.isSaving ? 'Guardando…' : undefined} onPress={save}>{SAVE}</Button>
       </>}

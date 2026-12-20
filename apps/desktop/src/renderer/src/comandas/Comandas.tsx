@@ -1,9 +1,10 @@
 // Comandas: una sola lista con las mesas, las comandas y los encargos abiertos; a la derecha, el detalle del elegido.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { can, formatMXN, sumCents } from '@pos/core';
+import { can, formatMXN, refundable, sumCents } from '@pos/core';
 import type { CurrentOperator, OrderDetail, OrderSummary } from '@pos/contracts';
 import { Bike, Chip, ChipGroup, ClipboardList, Icon, OrderRow, SearchField, ShoppingBag, Utensils, type NoticeInput } from '@pos/ui';
+import type { WhenOpen } from '../corte/useCaja';
 import { call, errorMessage } from '../lib/ipc';
 import { CobroDialog } from '../venta/CobroDialog';
 import { CancelarDialog } from './CancelarDialog';
@@ -30,9 +31,11 @@ function useNow(): string {
 /** El pedido que se acaba de editar, con el cambio si se cobró. */
 export interface Landing { readonly id: string; readonly changeCents: number | null }
 
-export function Comandas({ operator, landing, onEdit, show, dismiss }: {
+export function Comandas({ operator, landing, whenOpen, onEdit, show, dismiss }: {
   readonly operator: CurrentOperator;
   readonly landing: Landing | null;
+  /** Cobrar y devolver piden la caja abierta: si no lo está, ofrece abrirla y luego sigue. */
+  readonly whenOpen: WhenOpen;
   readonly onEdit: (detail: OrderDetail) => void;
   readonly show: (notice: NoticeInput) => number;
   readonly dismiss: (id: number) => void;
@@ -133,8 +136,12 @@ export function Comandas({ operator, landing, onEdit, show, dismiss }: {
           detail={detail} operator={operator} nowIso={nowIso} changeCents={change?.id === detail.order.id ? change.cents : null} isBusy={isBusy}
           actions={{
             onEdit: () => onEdit(detail),
-            onCollect: () => setOpen({ dialog: 'cobro', id: detail.order.id }),
-            onCancel: () => setOpen({ dialog: 'cancelar', id: detail.order.id }),
+            onCollect: () => whenOpen(() => setOpen({ dialog: 'cobro', id: detail.order.id })),
+            onCancel: () => {
+              const ask = (): void => setOpen({ dialog: 'cancelar', id: detail.order.id });
+              if (refundable(detail.order.payments).length > 0) whenOpen(ask);
+              else ask(); // sin nada que devolver, no toca la caja
+            },
             onDeliver: () => void act(async () => {
               const { order } = detail;
               await call('orders.setDelivered', { id: order.id, delivered: true });

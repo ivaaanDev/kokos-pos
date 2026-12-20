@@ -1,14 +1,17 @@
 // El marco de la caja: barra lateral, pantalla, barra de estado y avisos (DISENO, «Marco de la caja»).
 // Los avisos salen abajo, sobre el catálogo: nunca sobre el pedido, y nunca quitan el foco.
 
-import { useEffect, useState, type ReactNode } from 'react';
-import { APP_NAME, can, formatDate, formatTime } from '@pos/core';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { APP_NAME, can, formatDate, formatTime, type Permission } from '@pos/core';
 import type { AppInfo, CurrentOperator, PrinterStatus } from '@pos/contracts';
 import {
-  BookOpen, ClipboardList, KeyRound, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
+  BookOpen, Calculator, ClipboardList, KeyRound, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
 } from '@pos/ui';
 import logoUrl from '@pos/ui/logo.svg';
 import { Comandas, type Landing } from './comandas/Comandas';
+import { AbrirCajaDialog } from './corte/AbrirCaja';
+import { Corte } from './corte/Corte';
+import { useCaja } from './corte/useCaja';
 import { call, errorMessage, onEvent } from './lib/ipc';
 import { Ajustes } from './screens/Ajustes';
 import { CambiarContrasena } from './screens/CambiarContrasena';
@@ -21,12 +24,15 @@ import { useEdit } from './venta/useEdit';
 import { useSale } from './venta/useSale';
 import { Venta } from './venta/Venta';
 
-type View = 'venta' | 'comandas' | 'menu' | 'ajustes' | 'usuarios' | 'diagnostico' | 'respaldos' | 'contrasena';
+type View = 'venta' | 'comandas' | 'corte' | 'menu' | 'ajustes' | 'usuarios' | 'diagnostico' | 'respaldos' | 'contrasena';
 
 /** Ids de los avisos que no son de `useNotices`, que cuenta desde 1. */
 const STUCK = -1;
 const FAILED = -2;
 const RECOVERED = -3;
+
+/** Con cualquiera de estos se entra a Corte: quien solo registra gastos también necesita dónde. */
+const CASH_PERMISSIONS: readonly Permission[] = ['caja.abrir', 'caja.entrada', 'caja.salida', 'caja.corte', 'caja.verEsperado'];
 
 const nowLabel = (): string => {
   const iso = new Date().toISOString();
@@ -58,7 +64,8 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   /** Se quiso salir de una edición con cambios: Venta pregunta antes. */
   const [isLeaving, setLeaving] = useState(false);
   const [landing, setLanding] = useState<Landing | null>(null);
-  const fail = (err: unknown): void => { show({ kind: 'error', text: errorMessage(err) }); };
+  const fail = useCallback((err: unknown): void => { show({ kind: 'error', text: errorMessage(err) }); }, [show]);
+  const caja = useCaja(fail);
 
   useEffect(() => {
     const off = onEvent('printer.changed', setPrinter);
@@ -69,11 +76,13 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
 
   // Qué pestañas salen es solo una pista: quien decide es main, en cada canal.
   const canOrders = can(operator, 'comanda.crear') || can(operator, 'venta.cobrar');
+  const canCash = CASH_PERMISSIONS.some((permission) => can(operator, permission));
   const canMenu = can(operator, 'catalogo.editar');
   const canUsers = can(operator, 'usuarios.admin');
   const canConfig = can(operator, 'config.admin');
 
   const isOrders = view === 'comandas' && canOrders;
+  const branch = /^sucursal\b/i.test(branchName) ? branchName : `Sucursal ${branchName}`;
 
   // Ctrl+Shift+D abre Diagnóstico o regresa a Venta.
   useEffect(() => {
@@ -126,7 +135,9 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
 
   // Venta y Comandas van de orilla a orilla, con su panel a la derecha; las demás pantallas llevan margen.
   let screen: ReactNode;
-  if (view === 'menu' && canMenu) screen = <Menu onBack={() => setView('venta')} />;
+  if (view === 'corte' && canCash) {
+    screen = <Corte operator={operator} branch={branch} caja={caja} show={show} onError={fail} onOrders={canOrders ? openOrders : null} />;
+  } else if (view === 'menu' && canMenu) screen = <Menu onBack={() => setView('venta')} />;
   else if (view === 'usuarios' && canUsers) screen = <Usuarios operator={operator} onBack={() => setView('ajustes')} />;
   else if (view === 'diagnostico' && canConfig) screen = <Diagnostico canCrash={info !== null && !info.isPackaged} />;
   else if (view === 'respaldos' && canConfig) screen = <Respaldos onBack={() => setView('ajustes')} show={show} />;
@@ -148,6 +159,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
       >
         <NavTab icon={ShoppingBag} isActive={screen === null && !isOrders} onPress={() => setView('venta')}>Venta</NavTab>
         {canOrders ? <NavTab icon={ClipboardList} isActive={isOrders} onPress={openOrders}>Comandas</NavTab> : null}
+        {canCash ? <NavTab icon={Calculator} isActive={view === 'corte'} onPress={() => setView('corte')}>Corte</NavTab> : null}
         {canMenu ? <NavTab icon={BookOpen} isActive={view === 'menu'} onPress={() => setView('menu')}>Menú</NavTab> : null}
         {canUsers || canConfig
           ? <NavTab icon={Settings} isActive={view === 'ajustes' || view === 'usuarios' || view === 'diagnostico' || view === 'respaldos'} onPress={() => setView('ajustes')}>Ajustes</NavTab>
@@ -156,12 +168,12 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
       <main className={screen ? 'marco__screen' : 'marco__sale'}>
         {screen ?? (isOrders ? (
           <Comandas
-            operator={operator} landing={landing} show={show} dismiss={dismiss}
+            operator={operator} landing={landing} show={show} dismiss={dismiss} whenOpen={caja.whenOpen}
             onEdit={(detail) => { edit.start(detail); setView('venta'); }}
           />
         ) : (
           <Venta
-            operator={operator} sale={sale} edit={edit}
+            operator={operator} sale={sale} edit={edit} whenOpen={caja.whenOpen}
             editActions={{
               isLeaving, onLeave: openOrders, onStay: () => setLeaving(false), onWarn: sale.warn, onCalm: sale.calm,
               onDiscard: () => {
@@ -182,10 +194,11 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
           />
         ))}
       </main>
+      {caja.isAsking && <AbrirCajaDialog operator={operator} show={show} onOpened={caja.opened} onClose={caja.cancel} />}
       <div className="marco__notices"><NoticeRegion notices={shown} onDismiss={onDismiss} /></div>
       <div className="marco__status">
         <StatusBar
-          branch={/^sucursal\b/i.test(branchName) ? branchName : `Sucursal ${branchName}`}
+          branch={branch}
           printer={printer?.state ?? 'checking'} printerDetail={printer?.detail ?? null} clock={<Reloj />}
         />
       </div>

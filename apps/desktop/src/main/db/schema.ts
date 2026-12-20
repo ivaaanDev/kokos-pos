@@ -7,7 +7,7 @@
 
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
-import { PAYMENT_KINDS, PAYMENT_METHODS, SERVICE_TYPES } from '@pos/core';
+import { CASH_MOVEMENT_TYPES, OUTFLOW_KINDS, PAYMENT_KINDS, PAYMENT_METHODS, SERVICE_TYPES } from '@pos/core';
 
 /** Configuración de la pizzería y de esta PC (clave → valor). Nunca guarda contraseñas ni hashes. */
 export const settings = sqliteTable('settings', {
@@ -296,6 +296,65 @@ export const orderItemModifiers = sqliteTable(
   ],
 );
 
+/**
+ * Una caja abierta, de que se abre a que se cierra su corte. No es un día: puede pasar de medianoche o haber varias en uno.
+ * Una sola abierta por equipo. Cerrada ya no cambia: lo cuidan los triggers de la migración 0008, que no están en el snapshot
+ * de Drizzle (TRAMPAS).
+ */
+export const cashSessions = sqliteTable(
+  'cash_sessions',
+  {
+    id: text().primaryKey(),
+    branchId: text().notNull().references(() => branches.id),
+    deviceId: text().notNull(),
+    /** Día en que se abrió, en la hora de la pizzería (AAAA-MM-DD). */
+    businessDate: text().notNull(),
+    /** Lo que se contó al abrir. Puede ser 0. */
+    openingCents: integer().notNull(),
+    openedBy: text().notNull(),
+    openedAt: text().notNull(),
+    closedBy: text(),
+    closedAt: text(),
+    countedCents: integer(),
+    expectedCents: integer(),
+    /** La foto del corte, completa. No se recalcula. */
+    cutSummary: text({ mode: 'json' }).$type<unknown>(),
+  },
+  (t) => [
+    uniqueIndex('cash_sessions_one_open_uq').on(t.deviceId).where(sql`closed_at IS NULL`),
+    check('cash_sessions_opening_ck', nonNegativeInt('opening_cents')),
+    check('cash_sessions_closed_ck', sql`(
+      closed_at IS NULL AND closed_by IS NULL AND counted_cents IS NULL AND expected_cents IS NULL AND cut_summary IS NULL
+    ) OR (
+      closed_at IS NOT NULL AND closed_by IS NOT NULL AND ${nonNegativeInt('counted_cents')} AND typeof(expected_cents) = 'integer' AND cut_summary IS NOT NULL
+    )`),
+  ],
+);
+
+/** Entradas y salidas de efectivo que no son ventas. Solo se agregan (triggers de la 0008): un error se corrige con el movimiento contrario. */
+export const cashMovements = sqliteTable(
+  'cash_movements',
+  {
+    id: text().primaryKey(),
+    cashSessionId: text().notNull().references(() => cashSessions.id),
+    branchId: text().notNull().references(() => branches.id),
+    deviceId: text().notNull(),
+    type: text({ enum: CASH_MOVEMENT_TYPES }).notNull(),
+    /** Solo en salidas. */
+    kind: text({ enum: OUTFLOW_KINDS }),
+    amountCents: integer().notNull(),
+    reason: text().notNull(),
+    operatorId: text().notNull(),
+    createdAt: text().notNull(),
+  },
+  (t) => [
+    index('cash_movements_session_idx').on(t.cashSessionId, t.createdAt),
+    check('cash_movements_kind_ck', sql`(type = 'entrada' AND kind IS NULL) OR (type = 'salida' AND kind IS NOT NULL AND kind IN ('gasto', 'sueldo', 'retiro'))`),
+    check('cash_movements_amount_ck', sql`typeof(amount_cents) = 'integer' AND amount_cents > 0`),
+    check('cash_movements_reason_ck', sql`length(reason) BETWEEN 1 AND 120`),
+  ],
+);
+
 /** Pagos y reembolsos de un pedido, de 0 a n. El importe siempre es positivo; `kind` dice si entra o sale. */
 export const payments = sqliteTable(
   'payments',
@@ -314,6 +373,8 @@ export const payments = sqliteTable(
      * dentro de la transacción.
      */
     refundOf: text().references((): AnySQLiteColumn => payments.id),
+    /** La caja abierta en que entró o salió. Solo es null en los anteriores a la migración 0008: no cuentan en ningún corte. */
+    cashSessionId: text().references(() => cashSessions.id),
     /** Quién lo cobró. */
     operatorId: text().notNull(),
     createdAt: text().notNull(),
@@ -321,6 +382,7 @@ export const payments = sqliteTable(
   (t) => [
     index('payments_order_idx').on(t.orderId),
     index('payments_created_at_idx').on(t.createdAt),
+    index('payments_cash_session_idx').on(t.cashSessionId),
     check('payments_kind_ck', sql`kind IN ('payment', 'refund')`),
     check('payments_method_ck', sql`method IN ('cash', 'card', 'transfer')`),
     check('payments_amount_ck', sql`typeof(amount_cents) = 'integer' AND amount_cents > 0`),

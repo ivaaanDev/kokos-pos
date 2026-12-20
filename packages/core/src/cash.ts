@@ -1,0 +1,104 @@
+// Cuentas de la caja abierta. Funciones puras, todo en centavos enteros: las llama main y la ventana solo las muestra.
+// De Mostrador (cash.ts), con las reglas de Koko's (REGLAS-NEGOCIO, «Caja y corte»):
+//   - efectivo esperado = fondo inicial + cobrado en efectivo − reembolsos en efectivo + entradas − salidas;
+//   - tarjeta y transferencia cuentan en lo cobrado, nunca en el cajón;
+//   - un reembolso resta en la caja donde se registra, aunque el pago sea de otra;
+//   - lo que falta por cobrar va aparte y no se suma a nada.
+
+import { formatMXN, type Cents } from './money';
+import type { PaymentKind, PaymentMethod } from './order';
+
+export const CASH_MOVEMENT_TYPES = ['entrada', 'salida'] as const;
+export type CashMovementType = (typeof CASH_MOVEMENT_TYPES)[number];
+
+/** Para qué sale el efectivo. «Retiro» es el dinero que se lleva el dueño: no es un gasto. */
+export const OUTFLOW_KINDS = ['gasto', 'sueldo', 'retiro'] as const;
+export type OutflowKind = (typeof OUTFLOW_KINDS)[number];
+
+/** Motivo de una entrada o salida: obligatorio. */
+export const CASH_REASON_MAX = 120;
+
+export interface CashMovementView {
+  readonly id: string;
+  readonly type: CashMovementType;
+  /** Solo en salidas. */
+  readonly kind: OutflowKind | null;
+  readonly amountCents: Cents;
+  readonly reason: string;
+  readonly operatorName: string;
+  /** ISO en UTC. */
+  readonly createdAt: string;
+}
+
+export type ByMethod = Readonly<Record<PaymentMethod, Cents>>;
+
+/** Las cuentas de una caja. */
+export interface CashCut {
+  readonly openingCents: Cents;
+  /** Todo lo que entró por pagos, también de pedidos que después se cancelaron. */
+  readonly collected: ByMethod;
+  /** Lo que se devolvió en esta caja, sin signo. */
+  readonly refunded: ByMethod;
+  /** Cobrado menos reembolsos, de todos los métodos. */
+  readonly netCents: Cents;
+  readonly inflowsCents: Cents;
+  readonly outflowsCents: Cents;
+  /** El efectivo que debe haber en el cajón. */
+  readonly expectedCents: Cents;
+  /** Del más viejo al más nuevo. */
+  readonly movements: readonly CashMovementView[];
+}
+
+export interface BuildCashCutInput {
+  readonly openingCents: Cents;
+  readonly movements: readonly CashMovementView[];
+  /** Pagos y reembolsos registrados en esta caja, uno por uno o ya sumados por tipo y método. */
+  readonly payments: ReadonlyArray<{ readonly kind: PaymentKind; readonly method: PaymentMethod; readonly amountCents: Cents }>;
+}
+
+export function buildCashCut({ openingCents, movements, payments }: BuildCashCutInput): CashCut {
+  const collected = { cash: 0, card: 0, transfer: 0 };
+  const refunded = { cash: 0, card: 0, transfer: 0 };
+  for (const { kind, method, amountCents } of payments) (kind === 'refund' ? refunded : collected)[method] += amountCents;
+
+  let inflowsCents = 0;
+  let outflowsCents = 0;
+  for (const { type, amountCents } of movements) {
+    if (type === 'entrada') inflowsCents += amountCents;
+    else outflowsCents += amountCents;
+  }
+
+  const total = (by: ByMethod): Cents => by.cash + by.card + by.transfer;
+  return {
+    openingCents,
+    collected,
+    refunded,
+    netCents: total(collected) - total(refunded),
+    inflowsCents,
+    outflowsCents,
+    expectedCents: openingCents + collected.cash - refunded.cash + inflowsCents - outflowsCents,
+    movements,
+  };
+}
+
+/** Las cuentas como las ve alguien. Sin `caja.verEsperado`, `cut` y el importe por cobrar llegan en null. */
+export interface CashCutView {
+  readonly cut: CashCut | null;
+  /** Pedidos con saldo. No son ingreso: pasan a la siguiente caja. */
+  readonly receivables: { readonly count: number; readonly amountCents: Cents | null };
+}
+
+/** Corte ciego: quita todo lo que deja deducir lo esperado. Se aplica en main, antes de responder o imprimir. */
+export function redactCashCut(view: CashCutView, canSeeExpected: boolean): CashCutView {
+  return canSeeExpected ? view : { cut: null, receivables: { count: view.receivables.count, amountCents: null } };
+}
+
+/**
+ * ¿Se puede sacar este efectivo del cajón, por una salida o un reembolso? Devuelve el mensaje de error, o null si se puede.
+ * Cuánto hay solo lo dice a quien puede ver lo esperado.
+ */
+export function withdrawalCheck(expectedCents: Cents, amountCents: Cents, canSeeExpected: boolean): string | null {
+  if (amountCents <= expectedCents) return null;
+  const known = canSeeExpected ? `: debe haber ${formatMXN(expectedCents)}` : '';
+  return `No hay tanto efectivo registrado en la caja${known}. Si alguien puso dinero, registra primero una entrada.`;
+}
