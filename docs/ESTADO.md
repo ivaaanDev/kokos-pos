@@ -4,7 +4,7 @@
 
 **Último commit en develop:** feat(desktop): caja abierta, entradas y salidas (E3a) (#19).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E3b hecha en `feat/e3b-corte`; falta que Ivan la pruebe a mano y mezclarla a `develop`.
+**Tarea en curso:** E3b hecha y probada a mano, con PR de `feat/e3b-corte` a `develop`; falta mezclarla.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
