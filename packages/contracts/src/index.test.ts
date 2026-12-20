@@ -20,7 +20,7 @@ describe('contrato IPC', () => {
     const empty = CHANNELS.filter((c) => contract[c].input.safeParse(undefined).success);
     // Si un canal nuevo no recibe entrada, debe aparecer aquí: así ninguno queda fuera de la prueba sin querer.
     expect(empty.sort()).toEqual([
-      'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'backup.now', 'backup.pickFolder', 'backup.status', 'backup.useDefaultFolder', 'cash.cut', 'cash.status', 'catalog.get', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printSample', 'diag.printerFlags',
+      'app.info', 'auth.current', 'auth.logout', 'auth.operators', 'backup.now', 'backup.pickFolder', 'backup.status', 'backup.useDefaultFolder', 'cash.cut', 'cash.history', 'cash.status', 'catalog.get', 'diag.crashRenderer', 'diag.nativeDialog', 'diag.printSample', 'diag.printerFlags',
       'orders.list', 'printer.cancelPending', 'printer.dismissNotice', 'printer.list', 'printer.status', 'sale.get', 'sale.minDeposit', 'setup.status', 'users.list',
     ]);
     for (const c of empty) {
@@ -54,6 +54,14 @@ describe('caja', () => {
     expect(out.safeParse(base).success).toBe(true);
     for (const bad of [{ reason: '  ' }, { reason: 'x'.repeat(121) }, { kind: 'otro' }, { kind: undefined }]) expect(out.safeParse({ ...base, ...bad }).success, JSON.stringify(bad)).toBe(false);
     expect(contract['cash.moveIn'].input.safeParse(base).success, 'una entrada no lleva tipo').toBe(false);
+  });
+
+  it('al cerrar viaja solo lo contado, que puede ser $0.00; lo esperado nunca', () => {
+    const close = contract['cash.close'].input;
+    expect(close.safeParse({ id, countedCents: 0 }).success).toBe(true);
+    for (const bad of [{ countedCents: -1 }, { countedCents: 10.5 }, { countedCents: undefined }, { expectedCents: 100 }]) {
+      expect(close.safeParse({ id, countedCents: 100, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
   });
 });
 

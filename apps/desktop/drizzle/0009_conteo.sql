@@ -1,0 +1,1 @@
+ALTER TABLE `cash_sessions` ADD `count_started_at` text;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCashCut, redactCashCut, withdrawalCheck, type CashCutView, type CashMovementView } from './cash';
+import { buildCashCut, cashDifference, compareCash, redactCashCut, redactSnapshot, withdrawalCheck, type CashCutView, type CashMovementView, type CashSnapshot } from './cash';
 
 const move = (type: 'entrada' | 'salida', amountCents: number): CashMovementView => ({
   id: `${type}-${amountCents}`, type, kind: type === 'salida' ? 'gasto' : null, amountCents, reason: 'prueba', operatorName: 'Rosa', createdAt: '2026-12-14T18:00:00.000Z',
@@ -61,5 +61,30 @@ describe('withdrawalCheck', () => {
 
   it('sin permiso no dice cuánto hay', () => {
     expect(withdrawalCheck(10_000, 10_001, false)).not.toMatch(/\d/);
+  });
+});
+
+describe('cierre', () => {
+  it('contado menos esperado: faltan, sobran o cuadra', () => {
+    expect([[406_000, 408_000], [410_000, 408_000], [408_000, 408_000]].map(([counted, expected]) => [cashDifference(counted!, expected!), compareCash(cashDifference(counted!, expected!))]))
+      .toEqual([[-2_000, 'faltan'], [2_000, 'sobran'], [0, 'cuadra']]);
+  });
+
+  const photo: CashSnapshot = {
+    openedAt: '2026-12-13T20:00:00.000Z', openedByName: 'Ana', closedAt: '2026-12-14T05:00:00.000Z', closedByName: 'Rosa',
+    cut: buildCashCut({ openingCents: 50_000, movements: [move('salida', 5_000)], payments: [pay('cash', 10_000)] }), countedCents: 54_000, differenceCents: -1_000,
+    receivables: [{ folio: 3, createdAt: '2026-12-13T21:00:00.000Z', customerName: 'Mesa 3', balanceCents: 18_000 }, { folio: 4, createdAt: '2026-12-13T21:00:00.000Z', customerName: 'Laura', balanceCents: 2_000 }],
+  };
+
+  it('con permiso, la foto completa con lo que falta por cobrar sumado', () => {
+    const { receivables, ...rest } = photo;
+    expect(redactSnapshot(photo, true)).toEqual({ ...rest, receivables: { count: 2, amountCents: 20_000, orders: receivables } });
+  });
+
+  it('sin permiso, el único importe es lo contado', () => {
+    const { openedAt, openedByName, closedAt, closedByName, countedCents } = photo;
+    expect(redactSnapshot(photo, false)).toEqual({
+      openedAt, openedByName, closedAt, closedByName, countedCents, cut: null, differenceCents: null, receivables: { count: 2, amountCents: null, orders: null },
+    });
   });
 });

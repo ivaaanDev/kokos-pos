@@ -125,6 +125,7 @@ if (!app.requestSingleInstanceLock()) {
     const sale = new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit, log, onOrdersChanged });
     const cash = new CashService({
       db: database.db, session: services.auth, orders: services.orders, printer: printing, log, onChanged: () => emit('cash.changed', null),
+      onClosed: () => backup?.afterCorte(),
     });
 
     backup = new BackupService({

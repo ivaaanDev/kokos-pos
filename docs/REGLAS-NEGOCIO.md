@@ -126,7 +126,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - **Cobro:** si lleva al menos un pago en efectivo, aunque sea mixto, con o sin ticket. Con tarjeta o transferencia solas, no. Un encargo con anticipo en efectivo y sin ticket no saca papel, pero sí abre el cajón.
   - **También** con un reembolso en efectivo y con entradas y salidas de efectivo.
   - **Al abrir la caja,** si el fondo es mayor que $0.00: entra el fondo. Con $0.00, no.
-  - **Al empezar a contar en el cierre** («Cuenta el efectivo», con `caja.corte`): una sola vez por caja abierta, con su bitácora (`corte.contar`). Repetirlo no lo vuelve a abrir. El papel del cierre sale sin cajón, porque ya se abrió al contar (E3b).
+  - **Al empezar a contar en el cierre** («Cuenta el efectivo», con `caja.corte`): una sola vez por caja abierta, con su bitácora (`corte.contar`). Repetirlo no lo vuelve a abrir. El papel del cierre sale sin cajón, porque ya se abrió al contar.
   - **Nunca** con un pedido guardado sin cobrar, una cuenta o una reimpresión, tampoco la de un corte.
   - **No hay «Abrir cajón» sin venta:** se abre con la llave del dueño. Los casos de arriba no lo son: en todos entra o sale efectivo, o se cuenta para el corte.
   - Depende de la impresora: apagada, no abre, y sin papel abre hasta que se le pone. Mientras, hace falta la llave, que tiene el dueño. Si el trabajo esperó más de 14 segundos, sale sin abrirlo.
@@ -143,7 +143,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Pedido cancelado:** cualquiera de sus papeles dice «CANCELADO» y no pide cobrar.
 - **Editar una comanda o mesa:** la v2 reimprime en cocina la comanda **completa**. **Cambia:** cocina recibe solo lo nuevo o lo cambiado, marcado en grande «AGREGADO» o «QUITADO», con el folio y la mesa o el cliente, para que no se cocine dos veces. Si solo cambian los datos (mesa, entrega, hora o nota), sale «CAMBIO». En un domicilio ya mandado, si cambió lo que resta, sale otro ticket. «Reimprimir cocina» sigue sacando el pedido completo. Cobrar una mesa o comanda con cambios sin guardar también los guarda y manda a cocina lo agregado; salir con cambios sin guardar pregunta antes.
 - **Una sola impresora:** hoy el ticket del cliente y la orden de cocina salen en la misma térmica de 80 mm, en un trabajo con dos cortes (sin ticket, solo cocina y un corte).
-- **Corte (E3b):** se imprime con espacio para las firmas de quien entrega y quien recibe. No abre el cajón: ya se abrió al contar.
+- **Corte:** se imprime con espacio para las firmas de quien entrega y quien recibe. No abre el cajón: ya se abrió al contar.
 
 ## Caja y corte
 
@@ -159,8 +159,12 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Entradas y salidas:** monto mayor que $0.00 y motivo obligatorio (hasta 120 caracteres). Una salida lleva además su tipo: Gasto, Sueldo o Retiro. No se editan ni se borran: un error se corrige con el movimiento contrario.
 - **No sale más efectivo del que debe haber:** una salida o un reembolso en efectivo mayor que lo esperado se rechaza y pide registrar primero una entrada. Cuánto hay solo lo ve quien tiene `caja.verEsperado`.
 - **Pagos de antes de la E3a:** no tienen caja y no cuentan en ningún corte. Si se devuelve uno, ese reembolso sí va en la caja abierta.
-- **Cierre (E3b):** efectivo contado, diferencia y una foto que no cambia después.
-- **Corte ciego (opcional, para personal):** quien tiene `caja.corte` pero no `caja.verEsperado` captura el efectivo contado sin ver lo esperado ni la diferencia; esos los ve quien sí tiene el permiso. En la pestaña Corte tampoco ve lo cobrado, los movimientos ni el importe por cobrar: solo cuántos pedidos faltan. A la familia no se le aplica.
+- **Cierre:** se cuenta el efectivo, la caja dice cuánto falta o sobra y pide confirmar. Cerrado ya no cambia: queda una foto con lo cobrado por método, el efectivo, las entradas y salidas, y cada pedido por cobrar con su saldo.
+  - Cancelar después un pedido ya cortado no toca esa foto: el reembolso resta en la caja abierta de ese momento.
+  - Al cerrar sale el papel y se hace un respaldo. Si alguno falla, el corte sigue cerrado y la caja lo avisa.
+  - Cerrar no obliga a abrir otra caja: se abre cuando haga falta.
+- **Cortes anteriores** (`caja.verEsperado`): los últimos 60, con su detalle y «Reimprimir», que dice «REIMPRESIÓN» y no abre el cajón.
+- **Corte ciego (opcional, para personal):** quien tiene `caja.corte` pero no `caja.verEsperado` captura el efectivo contado sin ver lo esperado ni la diferencia; esos los ve quien sí tiene el permiso. En la pestaña Corte tampoco ve lo cobrado, los movimientos ni el importe por cobrar: solo cuántos pedidos faltan. Su papel sale igual: lo contado, cuántos pedidos faltan por cobrar y las firmas. A la familia no se le aplica.
 - **Corregir el método de pago:** en la v2 se cambia desde el historial con un clic. **Cambia:** pide permiso y queda en la bitácora.
 
 ## Usuarios y permisos

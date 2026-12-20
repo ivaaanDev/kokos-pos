@@ -46,7 +46,7 @@ export function Respaldos({ onBack, show }: { onBack: () => void; show: (notice:
         <h2 id="respaldos-title" className="k-title">Respaldos</h2>
         <Button variant="ghost" onPress={onBack}>Volver</Button>
       </div>
-      <p>La caja guarda una copia de sus datos cada día, al abrirse. En cada carpeta se quedan las últimas 30.</p>
+      <p>La caja guarda una copia de sus datos cada día, al abrirse, y cada vez que se cierra el corte. En cada carpeta se quedan las últimas 30.</p>
 
       <div role="status">
         {status?.warning ? <p className="backup-warning"><strong>Aviso:</strong> {status.warning}</p> : null}
