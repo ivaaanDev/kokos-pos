@@ -6,11 +6,13 @@ import type { Catalog, ProductView } from '@pos/contracts';
 import { Button, Dialog, ModifierTile, Quantity, TextField } from '@pos/ui';
 import { itemAmount, optionDetail, optionGroups, specialtyCounter, type DraftItem } from './draft';
 
-export function ProductoDialog({ catalog, product, item, onClose, onSave, onRemove }: {
+export function ProductoDialog({ catalog, product, item, savedIds = [], onClose, onSave, onRemove }: {
   readonly catalog: Catalog;
   readonly product: ProductView;
   /** El renglón que se edita, o null si es nuevo. */
   readonly item: DraftItem | null;
+  /** Las opciones que ya tenía al guardarse: aunque se hayan desactivado, se pueden quedar. */
+  readonly savedIds?: readonly string[];
   readonly onClose: () => void;
   readonly onSave: (item: DraftItem) => void;
   readonly onRemove: () => void;
@@ -71,7 +73,7 @@ export function ProductoDialog({ catalog, product, item, onClose, onSave, onRemo
           <div className="venta-options__grid">
             {gone.map((modifier) => {
               const isSelected = modifierIds.includes(modifier.id);
-              return <ModifierTile key={modifier.id} name={modifier.name} detail="Quítala para guardar" isSelected={isSelected} isDisabled={!isSelected} onChange={(next) => toggle(modifier.id, next)} />;
+              return <ModifierTile key={modifier.id} name={modifier.name} detail={savedIds.includes(modifier.id) ? 'Ya estaba en el pedido' : 'Quítala para guardar'} isSelected={isSelected} isDisabled={!isSelected} onChange={(next) => toggle(modifier.id, next)} />;
             })}
           </div>
         </section>

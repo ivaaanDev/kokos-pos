@@ -7,6 +7,7 @@ import { lineView, paymentView, type LineView } from './textos';
 import { deliveryLabel, folioLabel, needsKitchen, serviceLabel } from './lista';
 
 export interface DetailActions {
+  readonly onEdit: () => void;
   readonly onCollect: () => void;
   readonly onDeliver: () => void;
   readonly onSendKitchen: () => void;
@@ -34,9 +35,10 @@ export function Detalle({ detail, operator, nowIso, changeCents, isBusy, actions
   // Qué botones salen es solo una pista: quien decide es main, en cada canal.
   const canTake = can(operator, 'comanda.crear');
   const canCancel = can(operator, cancelPermission(totalCents, order.payments));
+  const canReprint = can(operator, 'venta.reimprimir');
   const prints: MenuAction[] = [
     ...(canTake ? [{ id: 'cuenta', label: 'Imprimir cuenta', icon: ReceiptText, onPress: actions.onPrintBill }] : []),
-    ...(kitchen === 'out' && can(operator, 'venta.reimprimir') ? [{ id: 'cocina', label: 'Reimprimir cocina', icon: Printer, onPress: actions.onReprintKitchen }] : []),
+    ...((kitchen === 'out' || kitchen === 'outdated') && canReprint ? [{ id: 'cocina', label: 'Reimprimir cocina', icon: Printer, onPress: actions.onReprintKitchen }] : []),
   ];
   const row = ({ key, quantity, name, details, amount }: LineView) => (
     <OrderLine key={key} {...(quantity === undefined ? {} : { quantity })} name={name} details={details} amount={amount} />
@@ -60,6 +62,13 @@ export function Detalle({ detail, operator, nowIso, changeCents, isBusy, actions
           <Icon icon={TriangleAlert} />
           <span>Falta en cocina</span>
           {canTake && <Button isDisabled={isBusy} onPress={actions.onSendKitchen}>Mandar a cocina</Button>}
+        </div>
+      )}
+      {kitchen === 'outdated' && (
+        <div className="comandas-detail__band comandas-detail__band--warning">
+          <Icon icon={TriangleAlert} />
+          <span>A cocina le falta el último cambio</span>
+          {canReprint && <Button isDisabled={isBusy} onPress={actions.onReprintKitchen}>Reimprimir cocina</Button>}
         </div>
       )}
       {kitchen === 'pending' && <p className="comandas-detail__band" role="status">La orden de cocina está en espera de la impresora.</p>}
@@ -88,7 +97,12 @@ export function Detalle({ detail, operator, nowIso, changeCents, isBusy, actions
         {balanceCents > 0
           ? can(operator, 'venta.cobrar') && <Button variant="primary" isDisabled={isBusy} onPress={actions.onCollect}>{`Cobrar ${formatMXN(balanceCents)}`}</Button>
           : scheduledFor !== null && canTake && <Button variant="primary" isDisabled={isBusy} onPress={actions.onDeliver}>Marcar entregado</Button>}
-        {prints.length > 0 && <MenuButton isDisabled={isBusy} items={prints}>Imprimir</MenuButton>}
+        {(canTake || prints.length > 0) && (
+          <div className="comandas-detail__more">
+            {canTake && <Button isDisabled={isBusy} onPress={actions.onEdit}>Editar</Button>}
+            {prints.length > 0 && <MenuButton isDisabled={isBusy} items={prints}>Imprimir</MenuButton>}
+          </div>
+        )}
       </footer>
     </section>
   );

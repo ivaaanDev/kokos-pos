@@ -91,7 +91,9 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - **Método del reembolso:** se elige al cancelar, entre el método original del pago y efectivo (por omisión, el original). Solo un reembolso en efectivo resta del efectivo del cajón; los de tarjeta o transferencia se hacen fuera del sistema y aquí quedan registrados. Uno en efectivo se devuelve en efectivo.
   - **Cada reembolso dice qué pago devuelve** y nunca pasa de lo que queda de él. Repetir la misma cancelación no devuelve dos veces.
   - **Avisa a cocina** con un papel «CANCELADO» si la orden ya salió o está en espera. Si nunca salió, o si el encargo ya se entregó, no se imprime nada. Una mesa no tiene «entregado»: el papel sale aunque ya se haya servido.
-- **Editar un pedido con pagos:** si el nuevo total queda por debajo de lo pagado, la diferencia se devuelve como reembolso, con la misma regla: mismo permiso que cancelar y motivo obligatorio (E2b).
+- **Editar un pedido con pagos:** si el nuevo total queda por debajo de lo pagado, la diferencia se devuelve como reembolso, con la misma regla: mismo permiso que cancelar y motivo obligatorio. Se devuelve del último pago hacia atrás, y cada pago elige su método o efectivo.
+- **Precios al editar:** lo guardado conserva sus precios, aunque cambie su cantidad o el producto ya esté desactivado; la zona, también. Lo nuevo, sea producto, opción o zona, usa los de hoy. Tocar un producto agrega un renglón; no suma al guardado.
+- **No se puede dejar un pedido sin renglones:** se cancela.
 - **Corte:**
   - Cada pago cuenta en la caja y el día en que entró, por método. Un anticipo del lunes cuenta el lunes, aunque el encargo sea del sábado.
   - Los pedidos con saldo pasan a la siguiente caja. El corte los lista como «Por cobrar», sin contarlos como ingreso.

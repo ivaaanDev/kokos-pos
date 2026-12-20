@@ -8,8 +8,9 @@
 //   - Pedido, pagos y bitácora van en una sola transacción: queda todo o nada.
 //   - Cobrar el saldo, entregar y cancelar también se pueden repetir: la misma petición no cobra ni devuelve dos veces.
 //   - De un pago nunca se devuelve más que su monto.
-// Los permisos (`comanda.crear`, `venta.cobrar`) los exige el canal IPC (handlers.ts). El de cancelar depende de lo pagado
-// y se revisa aquí.
+//   - Editar: un renglón guardado conserva sus precios aunque cambie; lo nuevo entra con los de hoy.
+// Los permisos (`comanda.crear`, `venta.cobrar`) los exige el canal IPC (handlers.ts). El de cancelar, y los
+// de cobrar o devolver al editar, dependen de la petición y se revisan aquí.
 
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
@@ -23,19 +24,27 @@ import {
   formatMXN,
   isBelowMinDeposit,
   isSellable,
+  kitchenDiff,
   orderBalance,
+  orderStatus,
   orderTotal,
   paymentStatus,
   priceItem,
   refundable,
+  splitRefund,
   sumCents,
+  type DeliveryLine,
+  type KitchenItem,
   type Order,
   type OrderLine,
+  type OrderModifier,
   type Payment,
   type PaymentMethod,
+  type ProductLine,
+  type Refundable,
   type ServiceType,
 } from '@pos/core';
-import type { CancelInput, CollectInput, CurrentOperator, OrderSummary } from '@pos/contracts';
+import type { CancelInput, CollectInput, CurrentOperator, OrderSummary, RefundInput, UpdateInput } from '@pos/contracts';
 import type { Db } from '../db';
 import { categories, deliveryZones, modifierGroups, modifiers, operators, orderItemModifiers, orderItems, orders, payments, products } from '../db/schema';
 import type { TicketLine } from '../devices/escpos';
@@ -97,6 +106,13 @@ export interface ChangedOrder {
   readonly isNew: boolean;
 }
 
+/** Un pedido editado. `before`: como estaba. */
+export interface EditedOrder extends ChangedOrder {
+  readonly before: Order;
+  /** Al editarlo quedó como encargo con menos del anticipo mínimo. */
+  readonly missingDepositCents: number | null;
+}
+
 const clean = (text: string | undefined): string | null => text?.trim() || null;
 
 const samePayment = (saved: Payment, asked: PaymentInput): boolean =>
@@ -112,27 +128,43 @@ function isSameCancel(saved: Order, input: CancelInput): boolean {
     && key(cancelRefunds(saved).map((p) => [p.id, p.refundOf, p.method])) === key(input.refunds.map((r) => [r.id, r.paymentId, r.method]));
 }
 
+type Content = Pick<OrderInput, 'serviceType' | 'customerName' | 'zoneId' | 'deliveryAddress' | 'note' | 'scheduledFor'>;
+
+/** Lo que se captura de un pedido, para comparar lo pedido con lo guardado. */
+const askedInfo = (input: Content): unknown[] => [
+  input.serviceType, clean(input.customerName) ?? DEFAULT_CUSTOMER, input.zoneId ?? null, clean(input.deliveryAddress), clean(input.note),
+  input.scheduledFor === undefined ? null : Date.parse(input.scheduledFor),
+];
+const savedInfo = (saved: Order): unknown[] => [
+  saved.serviceType, saved.customerName, saved.lines.find((line) => line.kind === 'delivery')?.zoneId ?? null, saved.deliveryAddress, saved.note,
+  saved.scheduledFor === null ? null : Date.parse(saved.scheduledFor),
+];
+const productLines = (order: Order): ProductLine[] => order.lines.filter((line) => line.kind === 'product');
+
+/** ¿El pedido ya quedó como lo pide esta edición, con sus pagos y reembolsos? */
+function isSameEdit(saved: Order, { order, payment, refund }: UpdateInput): boolean {
+  const asked = [askedInfo(order), order.items.map((item) => [item.id, item.productId, item.quantity, clean(item.note), ...item.modifierIds])];
+  const kept = [savedInfo(saved), productLines(saved).map((line) => [line.id, line.productId, line.quantity, line.note, ...line.modifiers.map((m) => m.modifierId)])];
+  return JSON.stringify(asked) === JSON.stringify(kept)
+    && (payment?.payments ?? []).every((p) => saved.payments.some((s) => s.id === p.id && samePayment(s, p)))
+    && (refund?.refunds ?? []).every((r) => saved.payments.some((s) => s.id === r.id && s.kind === 'refund' && s.refundOf === r.paymentId && s.method === r.method));
+}
+
+const isSameTime = (asked: string | undefined, saved: string | null): boolean => asked !== undefined && saved !== null && Date.parse(asked) === Date.parse(saved);
+
+/** Para la bitácora: «2 x Pizza grande». */
+const describeItems = (items: readonly KitchenItem[]): string[] => items.map((item) => `${item.quantity} x ${item.name}`);
+
 /** ¿El pedido guardado es el que pide esta petición? Compara solo lo que manda quien llama, no los precios congelados. */
 function isSameRequest(saved: Order, input: OrderInput): boolean {
   const asked = {
-    serviceType: input.serviceType,
-    customerName: clean(input.customerName) ?? DEFAULT_CUSTOMER,
-    zoneId: input.zoneId ?? null,
-    deliveryAddress: clean(input.deliveryAddress),
-    note: clean(input.note),
-    scheduledFor: input.scheduledFor === undefined ? null : Date.parse(input.scheduledFor),
+    info: askedInfo(input),
     items: input.items.map((item) => [item.productId, item.quantity, clean(item.note), ...item.modifierIds]),
     payments: input.payments.map((p) => [p.id, p.method, p.amountCents, p.receivedCents ?? null]),
   };
-  const delivery = saved.lines.find((line) => line.kind === 'delivery');
   const kept: typeof asked = {
-    serviceType: saved.serviceType,
-    customerName: saved.customerName,
-    zoneId: delivery?.zoneId ?? null,
-    deliveryAddress: saved.deliveryAddress,
-    note: saved.note,
-    scheduledFor: saved.scheduledFor === null ? null : Date.parse(saved.scheduledFor),
-    items: saved.lines.filter((line) => line.kind === 'product').map((line) => [line.productId, line.quantity, line.note, ...line.modifiers.map((m) => m.modifierId)]),
+    info: savedInfo(saved),
+    items: productLines(saved).map((line) => [line.productId, line.quantity, line.note, ...line.modifiers.map((m) => m.modifierId)]),
     // Solo los pagos con los que nació: uno cobrado después no es parte de esta petición.
     payments: saved.payments.filter((p) => p.createdAt === saved.createdAt).map((p) => [p.id, p.method, p.amountCents, p.receivedCents]),
   };
@@ -208,10 +240,7 @@ export class OrderService {
       const created = this.#find(tx, order.id)!;
       const missingDepositCents = missingDeposit(created, getMinDeposit(tx));
       if (missingDepositCents !== null) {
-        writeAudit(tx, {
-          action: 'anticipo.menosDelMinimo', operatorId: actor.id, entity: 'orders', entityId: order.id,
-          data: { folio: order.folio, minimo: missingDepositCents, pagado: orderBalance(totalCents, created.payments).paidCents },
-        }, at);
+        this.#auditMissingDeposit(tx, created, missingDepositCents, actor, at);
       }
       return { order: created, isNew: true, missingDepositCents };
     });
@@ -240,6 +269,75 @@ export class OrderService {
       tx.update(orders).set({ updatedAt: at }).where(eq(orders.id, saved.id)).run();
       if (input.markDelivered && saved.deliveredAt === null) this.#setDelivered(tx, saved, at, actor, at);
       return { order: this.#require(tx, saved.id), isNew: true };
+    }, { behavior: 'immediate' });
+  }
+
+  /**
+   * Guarda la edición de un pedido abierto y, en la misma transacción, cobra o devuelve. `version` es la que se abrió: si el
+   * pedido cambió desde entonces, CONFLICTO.
+   */
+  update(input: UpdateInput): EditedOrder {
+    const actor = this.#actor();
+    const at = new Date(this.now()).toISOString();
+    const { order: asked, payment, refund } = input;
+    return this.db.transaction((tx) => {
+      const { order: before, version } = this.#requireVersioned(tx, asked.id);
+      if (isSameEdit(before, input)) return { before, order: before, isNew: false, missingDepositCents: null };
+      this.#notCancelled(before);
+      if (orderStatus(before) !== 'open') throw new PosError('CONFLICTO', `El pedido ${before.folio} ya está cerrado: no se puede editar.`);
+      if (version !== input.version) throw new PosError('CONFLICTO', `El pedido ${before.folio} cambió mientras lo editabas. Descarta los cambios y ábrelo otra vez.`);
+      if (payment && refund) throw new PosError('VALIDACION', 'No se puede cobrar y devolver a la vez.');
+      if (payment && !can(actor, 'venta.cobrar')) throw new PosError('SIN_PERMISO', 'Tu usuario no tiene permiso para cobrar.');
+
+      const station = requireStation(tx);
+      const lines = this.#editedLines(tx, before, asked.items);
+      const delivery = this.#deliveryLine(tx, asked, lines, station, before.lines.find((line) => line.kind === 'delivery'));
+      const totalCents = orderTotal(delivery ? [...lines, delivery] : lines);
+      const { paidCents, balanceCents } = orderBalance(totalCents, before.payments);
+      const incomingCents = sumCents((payment?.payments ?? []).map((p) => p.amountCents));
+      if (payment?.paysInFull && incomingCents !== balanceCents) {
+        throw new PosError('CONFLICTO', `Lo que resta cambió: ahora es ${formatMXN(balanceCents)}. Revisa el pago.`);
+      }
+      if (asked.serviceType === 'dine_in' && clean(asked.customerName) === null && balanceCents > incomingCents) {
+        throw new PosError('VALIDACION', 'Escribe la mesa o el nombre.');
+      }
+      if (payment?.markDelivered && (asked.scheduledFor === undefined || incomingCents !== balanceCents)) {
+        throw new PosError('VALIDACION', 'Solo un encargo pagado completo se marca como entregado.');
+      }
+      const giveBack = this.#editRefunds(before, Math.max(0, -balanceCents), refund, actor);
+
+      const changed = {
+        serviceType: asked.serviceType,
+        customerName: clean(asked.customerName) ?? DEFAULT_CUSTOMER,
+        deliveryAddress: clean(asked.deliveryAddress),
+        note: clean(asked.note),
+        scheduledFor: isSameTime(asked.scheduledFor, before.scheduledFor) ? before.scheduledFor : this.#scheduledFor(asked.scheduledFor),
+        lines: delivery ? [...lines, delivery] : lines,
+      };
+      const diff = kitchenDiff(before, changed);
+      const { lines: newLines, ...info } = changed;
+      tx.update(orders).set({ ...info, kitchenRevision: (before.kitchenRevision ?? 0) + (diff.isEmpty ? 0 : 1), updatedAt: at }).where(eq(orders.id, before.id)).run();
+      this.#replaceLines(tx, before, newLines, station);
+      if (JSON.stringify([askedInfo(asked), newLines]) !== JSON.stringify([savedInfo(before), before.lines])) {
+        // De los datos del cliente solo se dice cuáles cambiaron.
+        writeAudit(tx, {
+          action: 'pedido.editado', operatorId: actor.id, entity: 'orders', entityId: before.id,
+          data: {
+            folio: before.folio, total: totalCents, anterior: orderTotal(before.lines),
+            agregado: describeItems(diff.added), quitado: describeItems(diff.removed), datos: diff.info,
+            ...(refund && giveBack.length > 0 ? { motivo: clean(refund.reason), devuelto: paidCents - totalCents } : {}),
+          },
+        }, at);
+      }
+      if (payment) this.#insertPayments(tx, before.id, balanceCents, payment.payments, actor, station, at);
+      for (const { payment: source, cents, asked: how } of giveBack) this.#insertRefund(tx, before.id, source.id, how, cents, actor, station, at);
+      if (payment?.markDelivered) this.#setDelivered(tx, before, at, actor, at);
+
+      const order = this.#require(tx, before.id);
+      const minCents = getMinDeposit(tx);
+      const missingDepositCents = before.scheduledFor === null ? missingDeposit(order, minCents) : null;
+      if (missingDepositCents !== null) this.#auditMissingDeposit(tx, order, missingDepositCents, actor, at);
+      return { before, order, isNew: true, missingDepositCents };
     }, { behavior: 'immediate' });
   }
 
@@ -293,6 +391,11 @@ export class OrderService {
   get(id: string): Order {
     // En una transacción: renglones y pagos son del mismo momento.
     return this.db.transaction((tx) => this.#require(tx, id));
+  }
+
+  /** El pedido y su versión, del mismo momento: la pide `update`. */
+  getVersioned(id: string): { readonly order: Order; readonly version: string } {
+    return this.db.transaction((tx) => this.#requireVersioned(tx, id));
   }
 
   /**
@@ -353,6 +456,69 @@ export class OrderService {
     }, at);
   }
 
+  #auditMissingDeposit(tx: Tx, order: Order, minimo: number, actor: CurrentOperator, at: string): void {
+    writeAudit(tx, {
+      action: 'anticipo.menosDelMinimo', operatorId: actor.id, entity: 'orders', entityId: order.id,
+      data: { folio: order.folio, minimo, pagado: orderBalance(orderTotal(order.lines), order.payments).paidCents },
+    }, at);
+  }
+
+  /** Qué se devuelve al bajar el total, del último pago hacia atrás, y cómo. La petición debe traer justo esos pagos. */
+  #editRefunds(
+    before: Order, cents: number, refund: RefundInput | null, actor: CurrentOperator,
+  ): Array<Refundable<Payment> & { readonly asked: RefundInput['refunds'][number] }> {
+    if (cents === 0) {
+      if (refund) throw new PosError('CONFLICTO', 'Ya no hay nada que devolver. Revisa el pedido.');
+      return [];
+    }
+    if (!can(actor, cancelPermission(orderTotal(before.lines), before.payments))) {
+      throw new PosError('SIN_PERMISO', 'Tu usuario no tiene permiso para devolver un pago.');
+    }
+    if (!refund) throw new PosError('CONFLICTO', `Hay que devolver ${formatMXN(cents)}. Revisa el pedido.`);
+    if (clean(refund.reason) === null) throw new PosError('VALIDACION', 'Escribe el motivo.');
+    const parts = splitRefund(before.payments, cents);
+    const asked = new Map(refund.refunds.map((r) => [r.paymentId, r]));
+    if (asked.size !== refund.refunds.length || asked.size !== parts.length || parts.some((part) => !asked.has(part.payment.id))) {
+      throw new PosError('CONFLICTO', `Lo que se devuelve cambió: ahora son ${formatMXN(cents)}. Revisa cómo se devuelve.`);
+    }
+    return parts.map((part) => ({ ...part, asked: asked.get(part.payment.id)! }));
+  }
+
+  /** Los renglones de la edición, en su orden. Los que ya estaban conservan su id y sus precios. */
+  #editedLines(tx: Reader, before: Order, items: UpdateInput['order']['items']): ProductLine[] {
+    if (items.length === 0) throw new PosError('VALIDACION', 'El pedido no puede quedar vacío. Para quitar todo, cancélalo.');
+    if (new Set(items.map((item) => item.id)).size !== items.length) throw new PosError('VALIDACION', 'Hay un renglón repetido.');
+    const saved = new Map(productLines(before).map((line) => [line.id, line]));
+    return items.map((item) => {
+      const line = saved.get(item.id);
+      if (line) return this.#keptLine(tx, line, item);
+      if (tx.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.id, item.id)).get()) throw new PosError('CONFLICTO', 'Ese renglón es de otro pedido.');
+      return { ...this.#productLine(tx, item), id: item.id };
+    });
+  }
+
+  /** Un renglón guardado, quizá con otra cantidad, nota u opciones. Solo una opción nueva se busca en el catálogo. */
+  #keptLine(tx: Reader, line: ProductLine, item: OrderItemInput): ProductLine {
+    if (item.productId !== line.productId) throw new PosError('VALIDACION', 'Un renglón guardado no cambia de producto.');
+    const note = clean(item.note);
+    const kept = line.modifiers.map((m) => m.modifierId);
+    if (JSON.stringify(kept) === JSON.stringify(item.modifierIds)) {
+      if (item.quantity === line.quantity) return { ...line, note };
+    } else this.#noRepeats(line.name, item.modifierIds);
+    this.#quantity(item.quantity);
+    const chosen = item.modifierIds.map((id) => line.modifiers.find((m) => m.modifierId === id) ?? this.#modifier(tx, id, line));
+    const { modifiers: priced, amountCents } = priceItem({ ...line, priceCents: line.unitPriceCents }, chosen, item.quantity);
+    return { ...line, quantity: item.quantity, modifiers: priced, amountCents, note };
+  }
+
+  #replaceLines(tx: Tx, before: Order, lines: readonly OrderLine[], station: Station): void {
+    if (JSON.stringify(lines) === JSON.stringify(before.lines)) return;
+    const old = before.lines.map((line) => line.id);
+    tx.delete(orderItemModifiers).where(inArray(orderItemModifiers.itemId, old)).run();
+    tx.delete(orderItems).where(eq(orderItems.orderId, before.id)).run();
+    lines.forEach((line, position) => this.#insertLine(tx, before.id, line, position, station));
+  }
+
   #scheduledFor(value: string | undefined): string | null {
     if (value === undefined) return null;
     const time = Date.parse(value);
@@ -361,26 +527,36 @@ export class OrderService {
     return new Date(time).toISOString();
   }
 
-  #productLine(tx: Reader, item: OrderItemInput): OrderLine {
-    if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) throw new PosError('VALIDACION', 'La cantidad debe ser de 1 o más.');
+  #quantity(value: number): void {
+    if (!Number.isSafeInteger(value) || value < 1) throw new PosError('VALIDACION', 'La cantidad debe ser de 1 o más.');
+  }
+
+  #noRepeats(name: string, modifierIds: readonly string[]): void {
+    if (new Set(modifierIds).size !== modifierIds.length) throw new PosError('VALIDACION', `«${name}» tiene una opción repetida.`);
+  }
+
+  /** Una opción del catálogo de hoy, para ese producto. */
+  #modifier(tx: Reader, id: string, { productId, name }: { readonly productId: string; readonly name: string }): OrderModifier {
+    const row = tx.select({ modifier: modifiers, group: modifierGroups }).from(modifiers)
+      .innerJoin(modifierGroups, eq(modifiers.groupId, modifierGroups.id)).where(eq(modifiers.id, id)).get();
+    if (!row) throw new PosError('NO_ENCONTRADO', 'Esa opción no existe.');
+    const { modifier, group } = row;
+    const categoryId = tx.select({ categoryId: products.categoryId }).from(products).where(eq(products.id, productId)).get()?.categoryId;
+    if (group.categoryId !== categoryId) throw new PosError('VALIDACION', `«${modifier.name}» no aplica a «${name}».`);
+    if (!modifier.active || !group.active) throw new PosError('CONFLICTO', `«${modifier.name}» está desactivado.`);
+    return { modifierId: modifier.id, name: modifier.name, isSpecialty: group.isSpecialty, priceCents: modifier.priceCents };
+  }
+
+  #productLine(tx: Reader, item: OrderItemInput): ProductLine {
+    this.#quantity(item.quantity);
     const found = tx.select({ product: products, category: categories }).from(products)
       .innerJoin(categories, eq(products.categoryId, categories.id)).where(eq(products.id, item.productId)).get();
     if (!found) throw new PosError('NO_ENCONTRADO', 'Ese producto no existe.');
     const { product, category } = found;
     if (!isSellable(product, category)) throw new PosError('CONFLICTO', `«${product.name}» está desactivado.`);
 
-    if (new Set(item.modifierIds).size !== item.modifierIds.length) {
-      throw new PosError('VALIDACION', `«${product.name}» tiene una opción repetida.`);
-    }
-    const chosen = item.modifierIds.map((id) => {
-      const row = tx.select({ modifier: modifiers, group: modifierGroups }).from(modifiers)
-        .innerJoin(modifierGroups, eq(modifiers.groupId, modifierGroups.id)).where(eq(modifiers.id, id)).get();
-      if (!row) throw new PosError('NO_ENCONTRADO', 'Esa opción no existe.');
-      const { modifier, group } = row;
-      if (group.categoryId !== product.categoryId) throw new PosError('VALIDACION', `«${modifier.name}» no aplica a «${product.name}».`);
-      if (!modifier.active || !group.active) throw new PosError('CONFLICTO', `«${modifier.name}» está desactivado.`);
-      return { modifierId: modifier.id, name: modifier.name, isSpecialty: group.isSpecialty, priceCents: modifier.priceCents };
-    });
+    this.#noRepeats(product.name, item.modifierIds);
+    const chosen = item.modifierIds.map((id) => this.#modifier(tx, id, { productId: product.id, name: product.name }));
     const priced = priceItem(product, chosen, item.quantity);
     return {
       kind: 'product',
@@ -398,13 +574,18 @@ export class OrderService {
     };
   }
 
-  /** El renglón de envío, solo en domicilio. La zona es de esta sucursal: la de otra, para esta caja, no existe. */
-  #deliveryLine(tx: Reader, input: OrderInput, lines: readonly OrderLine[], { branchId }: Station): OrderLine | null {
+  /**
+   * El renglón de envío, solo en domicilio. La zona es de esta sucursal: la de otra, para esta caja, no existe. `kept` es el que
+   * ya tenía: si la zona es la misma, conserva su costo aunque hoy cueste otra cosa o esté desactivada.
+   */
+  #deliveryLine(tx: Reader, input: Content, lines: readonly OrderLine[], { branchId }: Station, kept?: DeliveryLine): DeliveryLine | null {
     if (input.serviceType !== 'delivery') {
       if (input.zoneId !== undefined || clean(input.deliveryAddress)) throw new PosError('VALIDACION', 'Solo un pedido a domicilio lleva zona y dirección.');
       return null;
     }
     if (input.zoneId === undefined) throw new PosError('VALIDACION', 'Elige la zona de envío.');
+    const items = lines.filter((line) => line.kind === 'product');
+    if (kept?.zoneId === input.zoneId) return { ...kept, ...deliveryCharge({ costCents: kept.unitPriceCents, chargeMode: kept.chargeMode }, items) };
     const zone = tx.select().from(deliveryZones).where(and(eq(deliveryZones.id, input.zoneId), eq(deliveryZones.branchId, branchId))).get();
     if (!zone) throw new PosError('NO_ENCONTRADO', 'Esa zona no existe.');
     if (!zone.active) throw new PosError('CONFLICTO', `La zona «${zone.name}» está desactivada.`);
@@ -415,7 +596,7 @@ export class OrderService {
       name: zone.name,
       chargeMode: zone.chargeMode,
       unitPriceCents: zone.costCents,
-      ...deliveryCharge(zone, lines.filter((line) => line.kind === 'product')),
+      ...deliveryCharge(zone, items),
     };
   }
 
@@ -475,6 +656,11 @@ export class OrderService {
     const order = this.#find(tx, id);
     if (!order) throw new PosError('NO_ENCONTRADO', 'Ese pedido no existe.');
     return order;
+  }
+
+  #requireVersioned(tx: Reader, id: string): { readonly order: Order; readonly version: string } {
+    const order = this.#require(tx, id);
+    return { order, version: tx.select({ updatedAt: orders.updatedAt }).from(orders).where(eq(orders.id, id)).get()!.updatedAt };
   }
 
   #find(tx: Reader, id: string): Order | null {

@@ -16,9 +16,10 @@ export interface OpenOrders {
   readonly reload: () => Promise<boolean>;
 }
 
-export function useComandas(onError: (err: unknown) => void): OpenOrders {
+/** `initialId`: el que se ve al entrar, por ejemplo el que se acaba de editar. */
+export function useComandas(onError: (err: unknown) => void, initialId: string | null = null): OpenOrders {
   const [data, setData] = useState<{ readonly orders: readonly OrderSummary[]; readonly detail: OrderDetail | null } | null>(null);
-  const [selectedId, select] = useState<string | null>(null);
+  const [selectedId, select] = useState<string | null>(initialId);
   /** Solo cuenta la última lectura: una anterior puede contestar después. */
   const latest = useRef(0);
 

@@ -112,9 +112,7 @@ export const CollectRequest = z.strictObject({
 });
 export type CollectInput = z.input<typeof CollectRequest>;
 
-/** Cancelar un pedido. Qué se devuelve lo calcula main; la ventana solo dice cómo se devuelve cada pago. */
-export const CancelRequest = z.strictObject({
-  id: Id,
+const RefundFields = {
   reason: z.string().trim().min(1, 'Escribe el motivo.').max(ORDER_LIMITS.cancelReason, `El motivo: máximo ${ORDER_LIMITS.cancelReason} caracteres.`),
   /** Uno por cada pago con algo por devolver. */
   refunds: z.array(z.strictObject({
@@ -124,8 +122,32 @@ export const CancelRequest = z.strictObject({
     /** El método del pago, o efectivo. */
     method: z.enum(PAYMENT_METHODS),
   })).max(200),
-});
+};
+/** Cómo se devuelve cada pago y por qué. Cuánto se devuelve lo calcula main. */
+const RefundRequest = z.strictObject(RefundFields);
+export type RefundInput = z.input<typeof RefundRequest>;
+/** Cancelar un pedido. */
+export const CancelRequest = z.strictObject({ id: Id, ...RefundFields });
 export type CancelInput = z.input<typeof CancelRequest>;
+
+/** Cada renglón lleva su id: con el de uno guardado conserva sus precios; con uno nuevo, entra con los de hoy. */
+const EditItems = z.array(DraftItem.extend({ id: Id })).max(ORDER_LIMITS.items, `Máximo ${ORDER_LIMITS.items} renglones por pedido.`);
+/** Un pedido guardado que se está editando. */
+export const EditDraft = z.strictObject({
+  /** El de `OrderDetail` al abrirlo. Si el pedido cambió desde entonces, CONFLICTO. */
+  version: z.string().min(1).max(40),
+  order: OrderDraft.extend({ items: EditItems }),
+});
+export type EditDraftInput = z.input<typeof EditDraft>;
+/** Guardar la edición. Se cobra o se devuelve en el mismo paso, nunca las dos cosas. */
+export const UpdateRequest = z.strictObject({
+  version: EditDraft.shape.version,
+  order: OrderDraft.extend({ items: EditItems.min(1, 'El pedido no puede quedar vacío. Para quitar todo, cancélalo.') }),
+  payment: CollectRequest.omit({ id: true }).nullable(),
+  /** Obligatorio si el total nuevo queda por debajo de lo pagado. */
+  refund: RefundRequest.nullable(),
+});
+export type UpdateInput = z.input<typeof UpdateRequest>;
 
 // ---------------------------------------------------------------- tipos de salida
 
@@ -287,8 +309,11 @@ export interface ChargedOrder extends SavedOrder {
   readonly changeCents: number | null;
 }
 
-/** La orden de cocina de un pedido: `pending` espera su turno o está atorada; `out` ya salió, o no se sabe; `never`, no ha salido. */
-export type KitchenState = 'pending' | 'out' | 'never';
+/**
+ * La orden de cocina de un pedido: `pending` espera su turno o está atorada; `out` ya salió, o no se sabe; `outdated`, salió pero
+ * le falta un cambio; `never`, no ha salido.
+ */
+export type KitchenState = 'pending' | 'out' | 'outdated' | 'never';
 
 /** Un pedido abierto, para la lista de Comandas. Los importes los calcula main. */
 export interface OrderSummary {
@@ -309,6 +334,8 @@ export interface OrderSummary {
 }
 
 export interface OrderDetail {
+  /** Cambia con cada cambio del pedido. Viaja de regreso al editarlo. */
+  readonly version: string;
   readonly order: Order;
   readonly totalCents: number;
   readonly paidCents: number;
@@ -326,6 +353,21 @@ export interface CollectedOrder {
   /** Como en `ChargedOrder`. */
   readonly changeCents: number | null;
   readonly isDelivered: boolean;
+}
+
+export interface UpdatedOrder {
+  readonly folio: number;
+  readonly papers: PaperStatus;
+  /** Qué se mandó a cocina: solo el cambio, la orden completa o nada. `papers` dice si se pudo. */
+  readonly kitchen: 'change' | 'full' | 'none';
+  /** Al editarlo quedó como encargo con menos del anticipo mínimo: cuánto era. Si no, null. */
+  readonly missingDepositCents: number | null;
+  readonly balanceCents: number;
+  /** Como en `ChargedOrder`. */
+  readonly changeCents: number | null;
+  readonly isDelivered: boolean;
+  /** Lo que hay que sacar del cajón. */
+  readonly cashCents: number;
 }
 
 export interface CancelledOrder {
@@ -347,6 +389,8 @@ export interface SaleState {
   readonly draft: OrderDraftInput | null;
   /** El folio del último pedido guardado desde que se abrió la app. */
   readonly lastFolio: number | null;
+  /** El pedido guardado que se estaba editando, si hay. */
+  readonly edit?: EditDraftInput;
 }
 
 export interface ProductSaveResult {
@@ -427,6 +471,11 @@ export const contract = {
   'orders.get': channel<OrderDetail>()(z.object({ id: Id })),
   /** Cobra el saldo de un pedido guardado, todo o nada. Pide `venta.cobrar`. Repetir los mismos pagos no cobra ni imprime otra vez. */
   'orders.collect': channel<CollectedOrder>()(CollectRequest),
+  /**
+   * Guarda la edición de un pedido abierto y manda a cocina lo que cambió. Pide `comanda.crear`; con cobro, también
+   * `venta.cobrar`, y si hay que devolver, el mismo permiso que cancelar. Repetir la misma petición responde lo guardado.
+   */
+  'orders.update': channel<UpdatedOrder>()(UpdateRequest),
   /** Marca un encargo pagado como entregado, o lo deshace. Pide `comanda.crear`. Repetirlo no cambia nada. */
   'orders.setDelivered': channel<null>()(z.object({ id: Id, delivered: z.boolean() })),
   /**
@@ -443,6 +492,8 @@ export const contract = {
   /** El pedido en curso vive en main (ADR-004): si la ventana se cae o cambia el usuario, sigue. */
   'sale.get': channel<SaleState>()(Empty),
   'sale.keep': channel<null>()(OrderDraft),
+  /** La edición a medias, aparte del pedido en curso. null: se terminó o se descartó. */
+  'sale.keepEdit': channel<null>()(EditDraft.nullable()),
   'sale.minDeposit': channel<MinDeposit>()(Empty),
   /** Pide `config.admin`. Con $0.00 no hay mínimo. */
   'sale.setMinDeposit': channel<MinDeposit>()(z.object({ cents: Cents })),

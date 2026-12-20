@@ -217,6 +217,8 @@ export const orders = sqliteTable(
     cancelReason: text(),
     /** Quién tomó la orden. */
     operatorId: text().notNull(),
+    /** Sube con cada edición que cocina debe conocer. */
+    kitchenRevision: integer().notNull().default(0),
     createdAt: text().notNull(),
     updatedAt: text().notNull(),
   },
@@ -339,6 +341,10 @@ export const orderPrints = sqliteTable(
     deviceId: text().notNull(),
     paper: text({ enum: ['ticket', 'kitchen'] }).notNull(),
     isReprint: integer({ mode: 'boolean' }).notNull(),
+    /** El `kitchen_revision` del pedido cuando se armó el papel, no cuando salió. */
+    revision: integer().notNull().default(0),
+    /** Solo lleva lo que cambió («AGREGADO», «QUITADO» o «CAMBIO»): sirve si cocina tiene todo lo anterior. */
+    isChange: integer({ mode: 'boolean' }).notNull().default(false),
     sentAt: text().notNull(),
     result: text({ enum: ['printed', 'unknown', 'failed', 'cancelled'] }),
     /** Cuándo se supo el resultado: con `printed`, la hora en que salió de la cola de Windows. */

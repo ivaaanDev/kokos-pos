@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CancelInput, ChargeInput, CollectInput, OrderDraftInput } from '@pos/contracts';
+import type { CancelInput, ChargeInput, CollectInput, EditDraftInput, OrderDraftInput, UpdateInput } from '@pos/contracts';
 import { operators, orders, payments } from '../db/schema';
 import { layout } from '../devices/escpos';
 import type { KitchenState, PrintJob } from '../devices/printer';
@@ -40,7 +40,7 @@ afterEach(() => t.cleanup());
 describe('qué sale al guardar sin cobrar', () => {
   it.each<[string, Partial<OrderDraftInput>]>([['una mesa', { serviceType: 'dine_in', customerName: 'Mesa 3' }], ['uno que pasa a recoger', {}]])('%s: solo cocina', (_name, patch) => {
     expect(sale.save(draft(patch))).toEqual({ folio: 1, papers: 'queued', missingDepositCents: null });
-    expect(jobs).toEqual([{ label: 'Pedido 1', ticket: null, kitchen: expect.any(Array), drawer: false, order: { id: expect.any(String), isReprint: false } }]);
+    expect(jobs).toEqual([{ label: 'Pedido 1', ticket: null, kitchen: expect.any(Array), drawer: false, order: { id: expect.any(String), isReprint: false, revision: 0 } }]);
   });
 
   it('un domicilio: cocina y ticket «POR COBRAR», sin cajón', () => {
@@ -332,6 +332,131 @@ describe('un pedido guardado', () => {
     printer.kitchenState.mockReturnValue('out');
     sale.reprintKitchen(id);
     expect(jobs[1]).toMatchObject({ ticket: null });
+  });
+
+  describe('editarlo', () => {
+    const editing = (id: string, quantity: number, patch: Partial<EditDraftInput['order']> = {}, extra: Partial<UpdateInput> = {}): UpdateInput => {
+      const { order, version } = sale.detail(id);
+      const line = order.lines[0]!;
+      const { customerName, serviceType, lines } = order;
+      return {
+        version, payment: null, refund: null, ...extra,
+        order: {
+          id, serviceType, customerName, scheduledFor: order.scheduledFor ?? undefined, zoneId: lines.find((l) => l.kind === 'delivery')?.zoneId,
+          items: [{ id: line.id, productId: pizza, quantity, modifierIds: [] }], ...patch,
+        },
+      };
+    };
+    const charging = (amountCents: number, printTicket = true) => ({ payments: [pay('cash', amountCents)], paysInFull: true, markDelivered: false, printTicket });
+
+    it.each(['out', 'pending'] as const)('con la orden «%s», cocina recibe solo lo que cambió, y el trabajo dice qué versión lleva', (state) => {
+      const id = saved({ serviceType: 'dine_in', customerName: 'Mesa 3' });
+      printer.kitchenState.mockReturnValue(state);
+      expect(sale.update(editing(id, 3))).toEqual({
+        folio: 1, papers: 'queued', kitchen: 'change', missingDepositCents: null, balanceCents: 54000, changeCents: null, isDelivered: false, cashCents: 0,
+      });
+      expect(jobs).toEqual([{ label: 'Pedido 1', ticket: null, kitchen: expect.any(Array), drawer: false, order: { id, isReprint: false, revision: 1, isChange: true } }]);
+      expect(text(jobs[0]!.kitchen)).toMatch(/AGREGADO[\s\S]*2 x PIZZA GRANDE/);
+      expect(text(jobs[0]!.kitchen)).not.toContain('QUITADO');
+      expect(changed).toHaveBeenCalledOnce();
+    });
+
+    it('si le falta un cambio anterior, completa con «REIMPRESIÓN»; si nunca salió, completa', () => {
+      const id = saved();
+      printer.kitchenState.mockReturnValue('outdated');
+      expect(sale.update(editing(id, 2)).kitchen).toBe('full');
+      expect(jobs[0]).toMatchObject({ order: { isReprint: true, revision: 1, isChange: false } });
+      expect(text(jobs[0]!.kitchen)).toMatch(/REIMPRESIÓN[\s\S]*2 x PIZZA GRANDE/);
+      const other = saved();
+      printer.kitchenState.mockReturnValue('never');
+      sale.update(editing(other, 2));
+      expect(text(jobs[0]!.kitchen)).toContain('2 x PIZZA GRANDE');
+      expect(text(jobs[0]!.kitchen)).not.toMatch(/REIMPRESIÓN|AGREGADO/);
+    });
+
+    it('un encargo que nunca se mandó no saca nada', () => {
+      const id = saved({ scheduledFor: ENTREGA });
+      expect(sale.update(editing(id, 2))).toMatchObject({ papers: 'none', kitchen: 'none' });
+      expect(jobs).toEqual([]);
+    });
+
+    it('un domicilio ya mandado saca otro ticket solo si cambió lo que resta', () => {
+      const id = saved({ serviceType: 'delivery', zoneId: centro, customerName: 'Laura' });
+      printer.kitchenState.mockReturnValue('out');
+      sale.update(editing(id, 1, { note: 'tocar fuerte' }));
+      expect(jobs[0]!.ticket).toBeNull();
+      expect(text(jobs[0]!.kitchen)).toContain('Nota: tocar fuerte');
+      jobs = [];
+      service = new OrderService(t.db, { current: () => toCurrentOperator(t.db.select().from(operators).get()!) }, () => Date.parse('2026-12-14T23:50:00.000Z'));
+      sale = new SaleService({ orders: service, printer, session: { current: () => ({ id: 'rosa' }) }, audit: t.audit, log });
+      sale.update(editing(id, 2, { note: 'tocar fuerte' }));
+      expect(text(jobs[0]!.ticket)).toMatch(/POR COBRAR\s+\$400\.00/);
+    });
+
+    it('cobrar con cambios: cocina, ticket y cajón en un trabajo; repetirlo no saca nada más', () => {
+      const id = saved({ serviceType: 'dine_in', customerName: 'Mesa 3' });
+      printer.kitchenState.mockReturnValue('out');
+      const request = editing(id, 2, {}, { payment: charging(36000) });
+      const first = sale.update(request);
+      expect(first).toMatchObject({ papers: 'queued', kitchen: 'change', balanceCents: 0, changeCents: 0 });
+      expect(jobs).toEqual([expect.objectContaining({ ticket: expect.any(Array), kitchen: expect.any(Array), drawer: true })]);
+      expect(sale.update(request)).toEqual({ ...first, papers: 'none', kitchen: 'none' });
+      expect(jobs).toHaveLength(1);
+      expect(changed).toHaveBeenCalledOnce();
+    });
+
+    it('cobrar sin cambios no manda nada a cocina', () => {
+      const id = saved();
+      printer.kitchenState.mockReturnValue('out');
+      expect(sale.update(editing(id, 1, {}, { payment: charging(18000) }))).toMatchObject({ papers: 'queued', kitchen: 'none' });
+      expect(jobs).toEqual([expect.objectContaining({ kitchen: null, drawer: true })]);
+    });
+
+    it('devolver en efectivo abre el cajón y dice cuánto sacar; sin permiso queda en la bitácora', () => {
+      const id = saved({ scheduledFor: ENTREGA, items: [{ productId: pizza, quantity: 2, modifierIds: [] }] });
+      collect(id, { payments: [pay('card', 36000)] });
+      jobs = [];
+      const { payments: [payment] } = service.get(id);
+      const request = editing(id, 1, {}, { refund: { reason: 'Ya no quiso una', refunds: [{ id: crypto.randomUUID(), paymentId: payment!.id, method: 'cash' }] } });
+      t.db.update(operators).set({ role: 'personal', permissions: ['comanda.crear', 'comanda.cancelar'] }).run();
+      t.audited.length = 0;
+      expect(() => sale.update(request)).toThrow('no tiene permiso para devolver');
+      expect(t.audited).toEqual([expect.objectContaining({ action: 'acceso.negado', entityId: id, data: { canal: 'orders.update' } })]);
+      t.db.update(operators).set({ role: 'admin' }).run();
+      expect(sale.update(request)).toMatchObject({ cashCents: 18000, kitchen: 'none', papers: 'queued', balanceCents: 0 });
+      expect(jobs).toEqual([expect.objectContaining({ ticket: null, kitchen: null, drawer: true })]);
+      expect(sale.update(request)).toMatchObject({ cashCents: 18000, papers: 'none' });
+    });
+
+    it('sin impresora la edición se guarda y lo dice', () => {
+      const id = saved();
+      printer.configured = false;
+      expect(sale.update(editing(id, 2))).toMatchObject({ papers: 'unconfigured', kitchen: 'full', balanceCents: 36000 });
+    });
+
+    it('si a cocina le falta un cambio, «Reimprimir cocina» saca la orden completa', () => {
+      const id = saved();
+      printer.kitchenState.mockReturnValue('outdated');
+      expect(() => sale.sendKitchen(id)).toThrow('Usa «Reimprimir cocina».');
+      sale.reprintKitchen(id);
+      expect(jobs[0]).toMatchObject({ order: { isReprint: true, revision: 0 } });
+    });
+
+    it('la edición a medias vive aparte del pedido en curso, hasta guardarla o descartarla', () => {
+      const id = saved();
+      const current = draft();
+      sale.keep(current);
+      const { version, order } = editing(id, 2);
+      sale.keepEdit({ version, order });
+      expect(sale.state()).toEqual({ draft: current, lastFolio: 1, edit: { version, order } });
+      expect(() => sale.update({ version: 'vieja', order, payment: null, refund: null })).toThrow();
+      expect(sale.state().edit).toEqual({ version, order });
+      sale.update({ version, order, payment: null, refund: null });
+      expect(sale.state()).toEqual({ draft: current, lastFolio: 1 });
+      sale.keepEdit({ version, order });
+      sale.keepEdit(null);
+      expect(sale.state().edit).toBeUndefined();
+    });
   });
 
   it('la lista y el detalle llevan el estado de cocina y los importes de main', () => {

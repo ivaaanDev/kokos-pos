@@ -229,3 +229,43 @@ it('la cocina nunca lleva importes, ni nombres largos que se salgan', () => {
   expect(text).not.toMatch(/Efectivo|TOTAL|Envío/);
   expect(text).toContain('#2 x PIZZA FAMILIAR');
 });
+
+describe('cambio a una orden', () => {
+  /** El pedido como estaba, y el papel de lo que le cambió. */
+  const change = (id: string, patch: Partial<Parameters<OrderService['update']>[0]['order']>): string => {
+    const { order: before, version } = service.getVersioned(id);
+    const items = before.lines.flatMap((l) => (l.kind === 'product' ? [{ id: l.id, productId: l.productId, quantity: l.quantity, modifierIds: l.modifiers.map((m) => m.modifierId), note: l.note ?? undefined }] : []));
+    const order = { id, serviceType: before.serviceType, customerName: before.customerName, note: before.note ?? undefined, items, ...patch };
+    clock += 1000;
+    service.update({ version, order, payment: null, refund: null });
+    return paper(id, { paper: 'cambio', before });
+  };
+
+  it('folio y mesa en grande, y solo lo que cambió, sin precios', () => {
+    const id = simple({ serviceType: 'dine_in', customerName: 'Mesa 3' });
+    expect(change(id, { items: [{ id: uuid(), productId: grande, quantity: 1, modifierIds: [specialties[0]!, orilla], note: 'bien cocida' }] })).toBe([
+      '               CAMBIO A UNA ORDEN',
+      '#        FOLIO 1',
+      '                   COMER AQUÍ',
+      DASH,
+      '#Mesa 3',
+      DASH,
+      '#        AGREGADO',
+      '#1 x PIZZA GRANDE',
+      '- Hawaiana',
+      '+ Orilla de queso',
+      '* NOTA: bien cocida',
+      DASH,
+      '#        QUITADO',
+      '#1 x REFRESCO 2 L',
+      DASH,
+    ].join('\n'));
+  });
+
+  it('solo cambian los datos: «CAMBIO», con lo nuevo y lo de antes', () => {
+    const id = simple({ serviceType: 'dine_in', customerName: 'Mesa 3' });
+    const printed = change(id, { customerName: 'Mesa 5', note: 'con prisa' });
+    expect(printed).toContain('Mesa o cliente: Mesa 5\nAntes: Mesa 3\nNota: con prisa\nAntes: ninguna');
+    expect(printed).not.toMatch(/AGREGADO|QUITADO|REFRESCO/);
+  });
+});

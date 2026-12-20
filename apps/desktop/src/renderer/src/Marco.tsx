@@ -8,7 +8,7 @@ import {
   BookOpen, ClipboardList, KeyRound, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
 } from '@pos/ui';
 import logoUrl from '@pos/ui/logo.svg';
-import { Comandas } from './comandas/Comandas';
+import { Comandas, type Landing } from './comandas/Comandas';
 import { call, errorMessage, onEvent } from './lib/ipc';
 import { Ajustes } from './screens/Ajustes';
 import { CambiarContrasena } from './screens/CambiarContrasena';
@@ -16,6 +16,8 @@ import { Diagnostico } from './screens/Diagnostico';
 import { Menu } from './screens/Menu';
 import { Respaldos } from './screens/Respaldos';
 import { Usuarios } from './screens/Usuarios';
+import { hasChanges } from './venta/edicion';
+import { useEdit } from './venta/useEdit';
 import { useSale } from './venta/useSale';
 import { Venta } from './venta/Venta';
 
@@ -52,6 +54,10 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   const [printer, setPrinter] = useState<PrinterStatus | null>(null);
   const { notices, show, dismiss } = useNotices();
   const sale = useSale(show, dismiss);
+  const edit = useEdit(sale.warn);
+  /** Se quiso salir de una edición con cambios: Venta pregunta antes. */
+  const [isLeaving, setLeaving] = useState(false);
+  const [landing, setLanding] = useState<Landing | null>(null);
   const fail = (err: unknown): void => { show({ kind: 'error', text: errorMessage(err) }); };
 
   useEffect(() => {
@@ -67,6 +73,8 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   const canUsers = can(operator, 'usuarios.admin');
   const canConfig = can(operator, 'config.admin');
 
+  const isOrders = view === 'comandas' && canOrders;
+
   // Ctrl+Shift+D abre Diagnóstico o regresa a Venta.
   useEffect(() => {
     if (!canConfig) return undefined;
@@ -81,6 +89,23 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   }, [canConfig]);
 
   const actOnPrinter = (channel: 'printer.cancelPending' | 'printer.dismissNotice'): void => { call(channel).then(setPrinter, fail); };
+
+  const toOrders = (next: Landing | null = null): void => { setLanding(next); setLeaving(false); setView('comandas'); };
+  /** A Comandas. Con una edición a medias, antes se termina: el pedido no puede verse de dos maneras. */
+  const openOrders = (): void => {
+    if (!edit.current) {
+      if (!isOrders) toOrders();
+    } else if (!edit.isSaving) {
+      const { order } = edit.current.detail;
+      if (hasChanges(order, edit.current.draft)) {
+        setView('venta');
+        setLeaving(true);
+      } else {
+        edit.discard();
+        toOrders({ id: order.id, changeCents: null });
+      }
+    }
+  };
   const logout = (): void => { call('auth.logout').catch(fail); };
 
   const shown: NoticeItem[] = [
@@ -100,7 +125,6 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   };
 
   // Venta y Comandas van de orilla a orilla, con su panel a la derecha; las demás pantallas llevan margen.
-  const isOrders = view === 'comandas' && canOrders;
   let screen: ReactNode;
   if (view === 'menu' && canMenu) screen = <Menu onBack={() => setView('venta')} />;
   else if (view === 'usuarios' && canUsers) screen = <Usuarios operator={operator} onBack={() => setView('ajustes')} />;
@@ -123,13 +147,41 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
         ]} />}
       >
         <NavTab icon={ShoppingBag} isActive={screen === null && !isOrders} onPress={() => setView('venta')}>Venta</NavTab>
-        {canOrders ? <NavTab icon={ClipboardList} isActive={isOrders} onPress={() => setView('comandas')}>Comandas</NavTab> : null}
+        {canOrders ? <NavTab icon={ClipboardList} isActive={isOrders} onPress={openOrders}>Comandas</NavTab> : null}
         {canMenu ? <NavTab icon={BookOpen} isActive={view === 'menu'} onPress={() => setView('menu')}>Menú</NavTab> : null}
         {canUsers || canConfig
           ? <NavTab icon={Settings} isActive={view === 'ajustes' || view === 'usuarios' || view === 'diagnostico' || view === 'respaldos'} onPress={() => setView('ajustes')}>Ajustes</NavTab>
           : null}
       </Sidebar>
-      <main className={screen ? 'marco__screen' : 'marco__sale'}>{screen ?? (isOrders ? <Comandas operator={operator} show={show} dismiss={dismiss} /> : <Venta operator={operator} sale={sale} />)}</main>
+      <main className={screen ? 'marco__screen' : 'marco__sale'}>
+        {screen ?? (isOrders ? (
+          <Comandas
+            operator={operator} landing={landing} show={show} dismiss={dismiss}
+            onEdit={(detail) => { edit.start(detail); setView('venta'); }}
+          />
+        ) : (
+          <Venta
+            operator={operator} sale={sale} edit={edit}
+            editActions={{
+              isLeaving, onLeave: openOrders, onStay: () => setLeaving(false), onWarn: sale.warn, onCalm: sale.calm,
+              onDiscard: () => {
+                const id = edit.current?.detail.order.id;
+                sale.calm();
+                edit.discard();
+                toOrders(id === undefined ? null : { id, changeCents: null });
+              },
+              onSaved: (id, updated, notice) => {
+                sale.calm();
+                show({
+                  ...notice,
+                  ...(updated.isDelivered ? { action: { label: 'Deshacer', onPress: () => { call('orders.setDelivered', { id, delivered: false }).catch(fail); } } } : {}),
+                });
+                toOrders({ id, changeCents: updated.changeCents });
+              },
+            }}
+          />
+        ))}
+      </main>
       <div className="marco__notices"><NoticeRegion notices={shown} onDismiss={onDismiss} /></div>
       <div className="marco__status">
         <StatusBar

@@ -186,7 +186,7 @@ describe('un pedido guardado', () => {
   const id = '6f9619ff-8b86-4d01-b42d-00cf4fc964ff';
   const collect = { id, payments: [{ id, method: 'card', amountCents: 100 }], paysInFull: true, markDelivered: false, printTicket: true };
   const cancel = { id, reason: 'Lo pidió el cliente', refunds: [{ id, paymentId: id, method: 'cash' }] };
-  const accepts = (channel: 'orders.collect' | 'orders.cancel', input: unknown) => contract[channel].input.safeParse(input).success;
+  const accepts = (channel: 'orders.collect' | 'orders.cancel' | 'orders.update' | 'sale.keepEdit', input: unknown) => contract[channel].input.safeParse(input).success;
 
   it('cobrar y cancelar no llevan ningún importe que calcule main', () => {
     expect(accepts('orders.collect', collect)).toBe(true);
@@ -194,6 +194,24 @@ describe('un pedido guardado', () => {
     expect(accepts('orders.cancel', { ...cancel, refunds: [] })).toBe(true); // sin pagos que devolver
     expect(accepts('orders.collect', { ...collect, balanceCents: 1 })).toBe(false);
     expect(accepts('orders.cancel', { ...cancel, refunds: [{ ...cancel.refunds[0], amountCents: 1 }] })).toBe(false);
+  });
+
+  it('editarlo lleva la versión y el id de cada renglón, nunca un importe; a medias puede estar vacío, al guardar no', () => {
+    const edited = { id, serviceType: 'pickup', items: [{ id, productId: id, quantity: 1, modifierIds: [] }] };
+    const update = { version: 'v1', order: edited, payment: null, refund: null };
+    const { id: _id, ...payment } = collect;
+    const { id: _other, ...refund } = cancel;
+    expect(accepts('orders.update', update)).toBe(true);
+    expect(accepts('orders.update', { ...update, payment })).toBe(true);
+    expect(accepts('orders.update', { ...update, refund })).toBe(true);
+    for (const bad of [
+      { version: undefined }, { payment: undefined }, { order: { ...edited, items: [] } }, { order: { ...edited, totalCents: 1 } },
+      { order: { ...edited, items: [{ ...edited.items[0], id: undefined }] } }, { order: { ...edited, items: [{ ...edited.items[0], unitPriceCents: 1 }] } },
+      { refund: { ...refund, reason: ' ' } }, { refund: { ...refund, cents: 1 } },
+    ]) expect(accepts('orders.update', { ...update, ...bad }), JSON.stringify(bad)).toBe(false);
+    expect(accepts('sale.keepEdit', { version: 'v1', order: { ...edited, items: [] } })).toBe(true);
+    expect(accepts('sale.keepEdit', null)).toBe(true);
+    expect(accepts('sale.keepEdit', { version: 'v1', order: { ...edited, items: [{ ...edited.items[0], priceCents: 1 }] } })).toBe(false);
   });
 
   it('rechaza lo incompleto', () => {

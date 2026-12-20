@@ -13,7 +13,14 @@ export interface PrintJob {
   readonly kitchen: readonly TicketLine[] | null;
   readonly drawer: boolean;
   /** De qué pedido son los papeles, para anotar si salieron. null: no se anota (el de ejemplo y la cuenta). */
-  readonly order: { readonly id: string; readonly isReprint: boolean } | null;
+  readonly order: {
+    readonly id: string;
+    readonly isReprint: boolean;
+    /** Qué versión del pedido lleva la orden de cocina. Sin ella, 0. */
+    readonly revision?: number | undefined;
+    /** La orden de cocina solo trae lo que cambió. */
+    readonly isChange?: boolean;
+  } | null;
 }
 
 export type { KitchenState };

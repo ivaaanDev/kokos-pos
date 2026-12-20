@@ -82,7 +82,7 @@ Los datos sucios del catálogo («gd promo», «PIzza Personal», «jamon», «P
 - **Cobrar el saldo** trae la casilla «Marcar como entregado», marcada si la entrega es hoy o ya pasó. Se desactiva si el pago no cubre todo. Si no se ha mandado a cocina, el diálogo lo avisa. El aviso del cobro trae «Deshacer» para la entrega.
 - **Cambio:** tras cobrar un saldo en efectivo, queda en grande en el panel hasta elegir otro pedido.
 - **Orden en espera o atorada:** el detalle lo dice y no ofrece ningún botón de cocina.
-- **Editar un pedido guardado:** cocina recibe solo lo que cambió, marcado «AGREGADO» o «QUITADO». Cobrar sin guardar también guarda y manda a cocina lo agregado. «Volver» con cambios pregunta «Tienes cambios sin guardar»: «Guardar y mandar a cocina» o «Descartar cambios».
+- **Editar un pedido guardado:** cocina recibe solo lo que cambió, marcado «AGREGADO» o «QUITADO». Cobrar sin guardar también guarda y manda a cocina lo agregado. «Volver» con cambios pregunta «Tienes cambios sin guardar»: «Guardar y mandar a cocina» o «Descartar cambios». La pestaña «Comandas» pregunta lo mismo; las demás no pierden la edición. Lo nuevo dice «Agregado, sin mandar a cocina» y lo cambiado, «Cambiado, sin mandar a cocina». Si el papel del cambio no salió, el detalle dice «A cocina le falta el último cambio», con «Reimprimir cocina».
 - **Cancelar con pagos:** se elige cómo devolver, por el método original (por omisión) o en efectivo. Si es en efectivo, el aviso dice «Saca $X del cajón» y se queda hasta cerrarlo. El motivo es obligatorio. «Se restan del corte de hoy» sale hasta la E3, cuando haya corte.
 
 ### Caja abierta y corte

@@ -1,21 +1,22 @@
 // La venta en la caja: el pedido en curso, guardarlo o cobrarlo, y lo que le pasa a uno guardado: cobrar su saldo,
-// entregarlo, cancelarlo y sus papeles. Une OrderService con la impresora.
-// El pedido en curso vive aquí, en memoria (ADR-004): si la ventana se cae o cambia el usuario, sigue. Si se cierra la
-// app o se va la luz, se pierde (TRAMPAS).
+// editarlo, entregarlo, cancelarlo y sus papeles. Une OrderService con la impresora.
+// El pedido en curso y la edición a medias de uno guardado viven aquí, en memoria (ADR-004): si la ventana se cae o cambia el
+// usuario, siguen. Si se cierra la app o se va la luz, se pierden (TRAMPAS).
 
 import type {
-  CancelInput, CancelledOrder, ChargedOrder, ChargeInput, CollectedOrder, CollectInput, OrderDetail, OrderDraftInput, OrderSummary, PaperStatus, SavedOrder, SaleState,
+  CancelInput, CancelledOrder, ChargedOrder, ChargeInput, CollectedOrder, CollectInput, EditDraftInput, OrderDetail, OrderDraftInput, OrderSummary,
+  PaperStatus, SavedOrder, SaleState, UpdatedOrder, UpdateInput,
 } from '@pos/contracts';
 import { orderBalance, orderTotal, paymentStatus, sumCents, type Order } from '@pos/core';
 import type { Printer, PrintJob } from '../devices/printer';
 import { PosError } from '../errors';
 import type { Logger } from '../log';
 import type { Audit } from './audit';
-import { billJob, cancelledJob, collectedJob, kitchenJob, newOrderJob, savedOrderJob } from './order-job';
-import { cancelRefunds, type ChangedOrder, type CreatedOrder, type OrderInput, type OrderService } from './orders';
+import { billJob, cancelledJob, collectedJob, editedJob, kitchenJob, newOrderJob, savedOrderJob } from './order-job';
+import { cancelRefunds, type CreatedOrder, type OrderInput, type OrderService } from './orders';
 
 export interface SaleDeps {
-  readonly orders: Pick<OrderService, 'create' | 'get' | 'collect' | 'setDelivered' | 'cancel' | 'listOpen' | 'operatorNames'>;
+  readonly orders: Pick<OrderService, 'create' | 'get' | 'getVersioned' | 'collect' | 'update' | 'setDelivered' | 'cancel' | 'listOpen' | 'operatorNames'>;
   readonly printer: Printer;
   readonly session: { current(): { readonly id: string } | null };
   readonly audit: Audit;
@@ -26,12 +27,17 @@ export interface SaleDeps {
 
 export class SaleService {
   #draft: OrderDraftInput | null = null;
+  #edit: EditDraftInput | null = null;
   #lastFolio: number | null = null;
 
   constructor(private readonly deps: SaleDeps) {}
 
   state(): SaleState {
-    return { draft: this.#draft, lastFolio: this.#lastFolio };
+    return { draft: this.#draft, lastFolio: this.#lastFolio, ...(this.#edit ? { edit: this.#edit } : {}) };
+  }
+
+  keepEdit(edit: EditDraftInput | null): void {
+    this.#edit = edit;
   }
 
   keep(draft: OrderDraftInput): void {
@@ -63,10 +69,10 @@ export class SaleService {
   }
 
   detail(id: string): OrderDetail {
-    const order = this.deps.orders.get(id);
+    const { order, version } = this.deps.orders.getVersioned(id);
     const totalCents = orderTotal(order.lines);
     return {
-      order, totalCents, ...orderBalance(totalCents, order.payments), paymentStatus: paymentStatus(totalCents, order.payments),
+      version, order, totalCents, ...orderBalance(totalCents, order.payments), paymentStatus: paymentStatus(totalCents, order.payments),
       kitchen: this.deps.printer.kitchenState(id), operators: this.deps.orders.operatorNames(order),
     };
   }
@@ -82,6 +88,32 @@ export class SaleService {
     };
   }
 
+  /**
+   * Guarda la edición y manda a cocina lo que cambió, con el ticket y el cajón en el mismo trabajo. Un reintento responde lo
+   * guardado, sin otro papel.
+   */
+  update(input: UpdateInput): UpdatedOrder {
+    const state = this.deps.printer.kitchenState(input.order.id); // antes de guardar: después, el cambio ya cuenta como faltante
+    const { before, order, isNew, missingDepositCents } = this.#auditDenied('orders.update', input.order.id, () => this.deps.orders.update(input));
+    if (this.#edit?.order.id === order.id) this.#edit = null;
+    const changeCents = changeOf(order, input.payment?.payments ?? []);
+    const refundIds = input.refund?.refunds.map(({ id }) => id) ?? [];
+    const cashCents = sumCents(order.payments.filter((p) => p.method === 'cash' && refundIds.includes(p.id)).map((p) => p.amountCents));
+    let kitchen: UpdatedOrder['kitchen'] = 'none';
+    const papers = isNew
+      ? this.#print(order, (saved) => {
+          const edited = editedJob(before, saved, { state, printTicket: input.payment?.printTicket ?? null, hasCash: changeCents !== null || cashCents > 0 });
+          kitchen = edited.kitchen;
+          return edited.job;
+        })
+      : 'none';
+    if (isNew) this.#changed();
+    return {
+      folio: order.folio, papers, kitchen, missingDepositCents, balanceCents: orderBalance(orderTotal(order.lines), order.payments).balanceCents,
+      changeCents, isDelivered: order.deliveredAt !== null, cashCents,
+    };
+  }
+
   setDelivered(id: string, delivered: boolean): void {
     if (this.deps.orders.setDelivered(id, delivered).isNew) this.#changed();
   }
@@ -91,7 +123,7 @@ export class SaleService {
    * Uno ya entregado no se avisa. Un reintento responde lo mismo, sin otro papel ni cajón.
    */
   cancel(input: CancelInput): CancelledOrder {
-    const { order, isNew } = this.#cancelOrder(input);
+    const { order, isNew } = this.#auditDenied('orders.cancel', input.id, () => this.deps.orders.cancel(input));
     const refunds = cancelRefunds(order).map(({ method, amountCents }) => ({ method, amountCents }));
     const cashCents = sumCents(refunds.filter((r) => r.method === 'cash').map((r) => r.amountCents));
     const papers = isNew
@@ -116,7 +148,7 @@ export class SaleService {
   sendKitchen(id: string): void {
     const order = this.#kitchenOrder(id);
     if (order.cancelledAt !== null) throw new PosError('CONFLICTO', `El pedido ${order.folio} está cancelado.`);
-    if (this.deps.printer.kitchenState(id) === 'out') {
+    if (this.deps.printer.kitchenState(id) !== 'never') {
       throw new PosError('CONFLICTO', `La orden de cocina del pedido ${order.folio} ya salió. Usa «Reimprimir cocina».`);
     }
     this.#printKitchen(order, false);
@@ -158,12 +190,12 @@ export class SaleService {
   }
 
   /** El permiso depende del pedido, así que el canal no puede exigirlo: el intento negado se anota aquí, como en los demás. */
-  #cancelOrder(input: CancelInput): ChangedOrder {
+  #auditDenied<T>(canal: string, entityId: string, run: () => T): T {
     try {
-      return this.deps.orders.cancel(input);
+      return run();
     } catch (err) {
       if (err instanceof PosError && err.code === 'SIN_PERMISO') {
-        this.deps.audit({ action: 'acceso.negado', operatorId: this.deps.session.current()?.id ?? null, entity: 'orders', entityId: input.id, data: { canal: 'orders.cancel' } });
+        this.deps.audit({ action: 'acceso.negado', operatorId: this.deps.session.current()?.id ?? null, entity: 'orders', entityId, data: { canal } });
       }
       throw err;
     }
