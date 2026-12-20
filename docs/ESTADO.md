@@ -4,7 +4,7 @@
 
 **Último commit en develop:** feat(desktop): editar un pedido guardado y avisar el cambio a cocina (E2b) (#18).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E3a hecha en `feat/e3-corte`; falta que Ivan la pruebe a mano y mezclarla a `develop`.
+**Tarea en curso:** E3a hecha y probada a mano, con PR de `feat/e3-corte` a `develop`; falta mezclarla.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
