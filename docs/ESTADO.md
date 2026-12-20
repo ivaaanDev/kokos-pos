@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): editar un pedido guardado y avisar el cambio a cocina (E2b) (#18).
+**Último commit en develop:** feat(desktop): caja abierta, entradas y salidas (E3a) (#19).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E3a hecha y probada a mano, con PR de `feat/e3-corte` a `develop`; falta mezclarla.
+**Tarea en curso:** E3b hecha y probada a mano, con PR de `feat/e3b-corte` a `develop`; falta mezclarla.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -99,7 +99,7 @@
 
 - **E5 · Respaldos**. Desde Mostrador F2, adaptado:
   - **`BackupService`** (`services/backup.ts`): `.backup()` a un `.tmp`, `integrity_check`, renombrado y copia externa. Un solo archivo, 30 por carpeta, sin tocar otros. Si OneDrive o el antivirus tienen el archivo, reintenta 3 veces.
-  - **Cuándo:** uno por día de negocio (al abrir y cada 30 minutos revisa si falta) y a mano. Uno a mano cuenta como el del día: si ya hay uno de hoy, al reabrir no sale el automático, aunque haya ventas después. Sin sucursal no hay automático.
+  - **Cuándo:** uno por día de negocio (al abrir y cada 30 minutos revisa si falta), al cerrar el corte (E3b) y a mano. Uno a mano cuenta como el del día: si ya hay uno de hoy, al reabrir no sale el automático, aunque haya ventas después. Sin sucursal no hay automático.
   - **Dónde:** `<datos>\respaldos` y, afuera, la carpeta elegida o `Documentos\KokosPOS\Respaldos`. Si la elegida no está, usa la de por omisión con aviso y no la recrea.
   - **Permiso `config.admin`:** canales `backup.status`, `backup.now`, `backup.pickFolder` y `backup.useDefaultFolder`, pantalla Respaldos y evento `backup.changed` (no se manda a otra sesión: trae rutas).
   - **Bitácora:** `respaldo.manual` y `respaldo.carpeta`, sin rutas. El log tampoco las lleva en lo de respaldos.
@@ -149,7 +149,7 @@
   - **Ventana** (`venta/`): `Captura` es lo común a vender y editar; `Edicion`, `editar.ts` (funciones puras) y `useEdit`. La edición a medias vive en main, aparte del pedido en curso. `ReembolsoDialog` sirve para cancelar y para editar.
   - **Pruebas:** unitarias de cada parte (`edit-order.test.ts`) y e2e `editar.spec.ts`; `ventana-caida.spec.ts` revisa que la edición vuelva.
 
-- **E3a · Caja abierta** (rama `feat/e3-corte`; ADR-017). Todavía no se puede cerrar la caja: llega en la E3b.
+- **E3a · Caja abierta** (rama `feat/e3-corte`; ADR-017).
   - **Canales:** `cash.status` y `cash.cut` (con sesión; sin `caja.verEsperado`, `cash.cut` no trae importes), `cash.open` (`caja.abrir`), `cash.moveIn` (`caja.entrada`) y `cash.moveOut` (`caja.salida`). Evento `cash.changed`, sin datos.
   - **Migración `0008_caja`:** `cash_sessions`, `cash_movements` y `payments.cash_session_id`, con seis triggers escritos a mano (TRAMPAS). Ya trae las columnas del cierre.
   - **`@pos/core`:** `cash.ts` (`buildCashCut`, `redactCashCut`, `withdrawalCheck`).
@@ -157,9 +157,18 @@
   - **Ventana** (`corte/`): `Corte`, `AbrirCaja`, `MovimientoDialog`, `cuentas.ts` (funciones puras) y `useCaja`. Su `whenOpen` ofrece abrir la caja antes de cobrar o devolver.
   - **Pruebas:** unitarias de cada parte (`cash.test.ts`, con la migración sobre una base de la E2b) y e2e `caja-abierta.spec.ts`. Las que cobran abren la caja en su preparación (`seedCash`, `abrirCaja`).
 
+- **E3b · Cierre del corte** (rama `feat/e3b-corte`; ADR-017):
+  - **Canales:** `cash.count` y `cash.close` (`caja.corte`); `cash.history`, `cash.historyDetail` y `cash.reprint` (`caja.verEsperado`).
+  - **Migración `0009_conteo`:** `cash_sessions.count_started_at`, para que el cajón abra una sola vez al contar aunque la app se reinicie.
+  - **`@pos/core`:** `cashDifference`, `compareCash`, la foto (`CashSnapshot`) y `redactSnapshot`, que la recorta en el corte ciego.
+  - **`CashService`:** `count`, `close`, `history`, `historyDetail` y `reprint`. `onClosed` llama a `backup.afterCorte()`.
+  - **Papel:** `buildCutReceipt` (`services/cut-receipt.ts`), función pura sobre la foto ya recortada.
+  - **Ventana** (`corte/`): `ContarPanel`, `CortesAnteriores` y `Tarjetas`, las cuentas que comparten la caja abierta y un corte anterior.
+  - **Pruebas:** unitarias de cada parte (`cut-receipt.test.ts`, el papel renglón por renglón) y e2e `corte.spec.ts`, con corte ciego y un cierre brusco después de cortar.
+
 ## Siguiente
 
-- E3b, cierre del corte (ver su fila en PLAN, el ADR-017 y sus pendientes abajo), en `feat/e3b-corte` desde `develop` con la E3a mezclada.
+- E4, ventas del día (ver su fila en PLAN y sus pendientes abajo), desde `develop` con la E3b mezclada.
 
 ## Pendientes
 
@@ -178,12 +187,11 @@
 - **Cancelar (E2a):** con efectivo por devolver, que salga «CANCELADO» y abra el cajón; y con la impresora apagada al cancelar, que al prenderla salga la orden y detrás «CANCELADO».
 - **Editar (E2b):** que el papel «CAMBIO A UNA ORDEN» se lea bien en la cocina; y con la impresora apagada al guardar, que «Cancelar impresión» deje «A cocina le falta el último cambio».
 - **Caja (E3a):** que el cajón abra al abrir la caja con fondo, y con una entrada y una salida.
+- **Corte (E3b):** que el cajón abra al empezar a contar, que el papel se lea bien y que haya espacio para firmar.
 
 **Técnicos:**
-- **E3b:** llamar `backup.afterCorte()` justo después de confirmar la transacción del corte, sin esperarla. Mientras tanto, lo vendido hoy se respalda hasta mañana, salvo que se haga uno a mano. Cambiar también el texto de la pantalla Respaldos.
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
 - **E4:** los botones de cocina en el historial; `orders.get` ya trae el estado (`kitchen`).
-- **E3b:** «Cuenta el efectivo» abre el cajón una sola vez por caja abierta, con `corte.contar` en la bitácora; el papel del cierre sale sin cajón (ADR-017).
 - **E4:** corregir el método de un pago cuyo corte ya se cerró no puede cambiar la foto.
 - **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código. En la caja, quitar «Cerrar sesión» del menú de usuario.
 - **Pantallas viejas** (Sucursal, Configuración, Entrar, Menú, Usuarios y Diagnóstico): rediseñarlas con `@pos/ui`.

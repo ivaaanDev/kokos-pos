@@ -77,7 +77,7 @@ export class BackupService {
   }
 
   /**
-   * Para la E3: se llama justo después de confirmar la transacción del corte, sin esperarla. Nunca lanza.
+   * Se llama justo después de confirmar la transacción del corte, sin esperarla. Nunca lanza.
    * Si ya hay un respaldo en curso, espera y hace otro: ese pudo empezar antes del corte.
    */
   afterCorte(): void {

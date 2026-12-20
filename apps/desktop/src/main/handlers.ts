@@ -81,6 +81,11 @@ export function buildHandlers(
     'cash.open': { permission: 'caja.abrir', run: (input) => cash.open(input) },
     'cash.moveIn': { permission: 'caja.entrada', run: (input) => cash.moveIn(input) },
     'cash.moveOut': { permission: 'caja.salida', run: (input) => cash.moveOut(input) },
+    'cash.count': { permission: 'caja.corte', run: ({ id }) => cash.count(id) },
+    'cash.close': { permission: 'caja.corte', run: (input) => cash.close(input) },
+    'cash.history': { permission: 'caja.verEsperado', run: () => cash.history() },
+    'cash.historyDetail': { permission: 'caja.verEsperado', run: ({ id }) => cash.historyDetail(id) },
+    'cash.reprint': { permission: 'caja.verEsperado', run: ({ id }) => cash.reprint(id) },
 
     // Ver el estado y cancelar, cualquiera con sesión: el ticket atorado lo resuelve quien está cobrando.
     'printer.status': { run: () => printing.status() },

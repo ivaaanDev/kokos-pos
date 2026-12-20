@@ -7,7 +7,7 @@
 
 import { sql } from 'drizzle-orm';
 import { check, index, integer, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
-import { CASH_MOVEMENT_TYPES, OUTFLOW_KINDS, PAYMENT_KINDS, PAYMENT_METHODS, SERVICE_TYPES } from '@pos/core';
+import { CASH_MOVEMENT_TYPES, OUTFLOW_KINDS, PAYMENT_KINDS, PAYMENT_METHODS, SERVICE_TYPES, type CashSnapshot } from '@pos/core';
 
 /** Configuración de la pizzería y de esta PC (clave → valor). Nunca guarda contraseñas ni hashes. */
 export const settings = sqliteTable('settings', {
@@ -313,12 +313,14 @@ export const cashSessions = sqliteTable(
     openingCents: integer().notNull(),
     openedBy: text().notNull(),
     openedAt: text().notNull(),
+    /** Cuándo se empezó a contar para cerrarla. El cajón se abre solo esa vez. */
+    countStartedAt: text(),
     closedBy: text(),
     closedAt: text(),
     countedCents: integer(),
     expectedCents: integer(),
     /** La foto del corte, completa. No se recalcula. */
-    cutSummary: text({ mode: 'json' }).$type<unknown>(),
+    cutSummary: text({ mode: 'json' }).$type<CashSnapshot>(),
   },
   (t) => [
     uniqueIndex('cash_sessions_one_open_uq').on(t.deviceId).where(sql`closed_at IS NULL`),

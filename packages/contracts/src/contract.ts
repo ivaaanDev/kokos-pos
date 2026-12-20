@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import {
   CASH_REASON_MAX, DELIVERY_MODES, FOOD_EMOJI, ORDER_LIMITS, OUTFLOW_KINDS, PAYMENT_METHODS, ROLES, SERVICE_TYPES,
-  type CashCutView, type DeliveryMode, type Order, type PaymentMethod, type PaymentStatus, type Role, type ServiceType,
+  type CashCutView, type ClosedCutView, type DeliveryMode, type Order, type PaymentMethod, type PaymentStatus, type Role, type ServiceType,
 } from '@pos/core';
 import type { Channel, EventName } from './channels';
 
@@ -170,6 +170,10 @@ export type MoveInInput = z.input<typeof MoveInRequest>;
 /** Efectivo que sale sin ser un reembolso. */
 export const MoveOutRequest = MoveInRequest.extend({ kind: z.enum(OUTFLOW_KINDS, { error: 'Elige si es gasto, sueldo o retiro.' }) });
 export type MoveOutInput = z.input<typeof MoveOutRequest>;
+
+/** Cerrar el corte: qué caja se contó y cuánto había. Lo esperado y la diferencia los calcula main. */
+export const CloseCashRequest = z.strictObject({ id: Id, countedCents: Cents });
+export type CloseCashInput = z.input<typeof CloseCashRequest>;
 
 // ---------------------------------------------------------------- tipos de salida
 
@@ -406,11 +410,32 @@ export interface CashSessionSummary {
   readonly id: string;
   readonly openedAt: string;
   readonly openedByName: string;
+  /** Ya se empezó a contar para cerrarla: el cajón no se vuelve a abrir. */
+  readonly isCounting: boolean;
 }
 
 export interface CashDone {
   /** El cajón. `none`: no se movió efectivo (fondo de $0.00), o es un reintento. */
   readonly drawer: PaperStatus;
+}
+
+export interface ClosedCash {
+  readonly countedCents: number;
+  /** Contado menos esperado. null sin `caja.verEsperado`. */
+  readonly differenceCents: number | null;
+  /** El papel del corte. `none`: es un reintento. */
+  readonly papers: PaperStatus;
+}
+
+/** Un renglón de «Cortes anteriores». */
+export interface ClosedCashSummary {
+  readonly id: string;
+  readonly openedAt: string;
+  readonly closedAt: string;
+  readonly closedByName: string;
+  readonly expectedCents: number;
+  readonly countedCents: number;
+  readonly differenceCents: number;
 }
 
 /** Desde cuánto se acepta el anticipo de un encargo sin avisar. */
@@ -541,6 +566,14 @@ export const contract = {
   /** Piden `caja.entrada` y `caja.salida`. Abren el cajón. Sin caja abierta, o sin tanto efectivo en ella, CONFLICTO. */
   'cash.moveIn': channel<CashDone>()(MoveInRequest),
   'cash.moveOut': channel<CashDone>()(MoveOutRequest),
+  /** Pide `caja.corte`. Empezar a contar abre el cajón una sola vez por caja abierta. */
+  'cash.count': channel<CashDone>()(z.strictObject({ id: Id })),
+  /** Pide `caja.corte`. Guarda la foto, imprime y respalda. Repetirlo con lo mismo contado responde lo guardado; con otro, CONFLICTO. */
+  'cash.close': channel<ClosedCash>()(CloseCashRequest),
+  /** Piden `caja.verEsperado`. Los últimos cortes, del más nuevo al más viejo, leídos de su foto. */
+  'cash.history': channel<ClosedCashSummary[]>()(Empty),
+  'cash.historyDetail': channel<ClosedCutView>()(z.strictObject({ id: Id })),
+  'cash.reprint': channel<{ readonly papers: PaperStatus }>()(z.strictObject({ id: Id })),
 
   /** Con sesión: cualquiera ve el estado de la impresora y puede cancelar lo que no salió. */
   'printer.status': channel<PrinterStatus>()(Empty),

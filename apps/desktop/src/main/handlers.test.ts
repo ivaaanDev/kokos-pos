@@ -115,7 +115,7 @@ describe('candado de la sucursal en todos los canales', () => {
   });
 
   it('los demás canales sin entrada responden CONFLICTO antes de pedir sesión', async () => {
-    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'orders.list', 'sale.get', 'sale.minDeposit', 'cash.status', 'cash.cut', 'printer.status', 'printer.cancelPending', 'printer.list', 'backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder', 'diag.nativeDialog', 'diag.crashRenderer']) {
+    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'orders.list', 'sale.get', 'sale.minDeposit', 'cash.status', 'cash.cut', 'cash.history', 'printer.status', 'printer.cancelPending', 'printer.list', 'backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder', 'diag.nativeDialog', 'diag.crashRenderer']) {
       expect(await call(c), c).toEqual(NO_BRANCH);
     }
     expect(await call('app.info')).toMatchObject({ ok: true, data: { version: '1.2.3' } });
@@ -293,6 +293,27 @@ describe('permisos del catálogo', () => {
     await login(ANA);
     expect(await call('cash.status')).toMatchObject({ ok: true, data: { id: open.id, openedByName: 'Dora' } });
     expect(await call('cash.cut')).toMatchObject({ ok: true, data: { cut: { openingCents: 50000, outflowsCents: 10000, expectedCents: 40000 } } });
+  });
+
+  it('corte: contar y cerrar piden caja.corte; los anteriores, caja.verEsperado', async () => {
+    const EVA = '55555555-5555-4555-8555-555555555555';
+    await addPersonal(EVA, 'Eva', ['caja.corte']);
+    const id = seedCash(opened.db, 50000);
+    const close = { id, countedCents: 49000 };
+
+    await login(CARLA); // solo `catalogo.editar`
+    expect(await call('cash.count', { id })).toEqual(DENIED);
+    expect(await call('cash.close', close)).toEqual(DENIED);
+
+    await login(EVA); // corte ciego
+    expect(await call('cash.count', { id })).toEqual({ ok: true, data: { drawer: 'unconfigured' } });
+    expect(await call('cash.close', close)).toEqual({ ok: true, data: { countedCents: 49000, differenceCents: null, papers: 'unconfigured' } });
+    expect(await call('cash.history')).toEqual(DENIED);
+    for (const channel of ['cash.historyDetail', 'cash.reprint']) expect(await call(channel, { id }), channel).toEqual(DENIED);
+
+    await login(ANA);
+    expect(await call('cash.history')).toMatchObject({ ok: true, data: [{ id, closedByName: 'Eva', expectedCents: 50000, differenceCents: -1000 }] });
+    expect(await call('cash.reprint', { id })).toEqual({ ok: true, data: { papers: 'unconfigured' } });
   });
 
   it('respaldos: solo con config.admin, y la bitácora dice quién respaldó', async () => {

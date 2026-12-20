@@ -82,6 +82,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   const canConfig = can(operator, 'config.admin');
 
   const isOrders = view === 'comandas' && canOrders;
+  const isCash = view === 'corte' && canCash;
   const branch = /^sucursal\b/i.test(branchName) ? branchName : `Sucursal ${branchName}`;
 
   // Ctrl+Shift+D abre Diagnóstico o regresa a Venta.
@@ -133,9 +134,9 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
     else if (id > 0) dismiss(id);
   };
 
-  // Venta y Comandas van de orilla a orilla, con su panel a la derecha; las demás pantallas llevan margen.
+  // Venta, Comandas y Corte van de orilla a orilla, con su panel a la derecha; las demás pantallas llevan margen.
   let screen: ReactNode;
-  if (view === 'corte' && canCash) {
+  if (isCash) {
     screen = <Corte operator={operator} branch={branch} caja={caja} show={show} onError={fail} onOrders={canOrders ? openOrders : null} />;
   } else if (view === 'menu' && canMenu) screen = <Menu onBack={() => setView('venta')} />;
   else if (view === 'usuarios' && canUsers) screen = <Usuarios operator={operator} onBack={() => setView('ajustes')} />;
@@ -148,7 +149,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   } else screen = null;
 
   return (
-    <div className={screen ? 'marco' : 'marco marco--panel'}>
+    <div className={screen && !(isCash && caja.session && can(operator, 'caja.corte')) ? 'marco' : 'marco marco--panel'}>
       <h1 className="marco__name">{APP_NAME}</h1>
       <Sidebar
         logoUrl={logoUrl} logoLabel="Koko's Pizza"
@@ -165,7 +166,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
           ? <NavTab icon={Settings} isActive={view === 'ajustes' || view === 'usuarios' || view === 'diagnostico' || view === 'respaldos'} onPress={() => setView('ajustes')}>Ajustes</NavTab>
           : null}
       </Sidebar>
-      <main className={screen ? 'marco__screen' : 'marco__sale'}>
+      <main className={screen && !isCash ? 'marco__screen' : 'marco__sale'}>
         {screen ?? (isOrders ? (
           <Comandas
             operator={operator} landing={landing} show={show} dismiss={dismiss} whenOpen={caja.whenOpen}

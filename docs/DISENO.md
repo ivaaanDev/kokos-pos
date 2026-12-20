@@ -91,7 +91,9 @@ Los datos sucios del catálogo («gd promo», «PIzza Personal», «jamon», «P
   - **Cambia frente a Figma (E3a):** no tapa Venta al empezar, porque tomar pedidos no mueve dinero. Con la caja cerrada sale al tocar «Cobrar» o al devolver, en un diálogo que luego sigue con el cobro, y como tarjeta en la pestaña Corte.
 - **Pestaña «Corte»:** sale con cualquier permiso `caja.*`, para que quien solo registra gastos tenga dónde. Bajo la fecha dice quién abrió la caja y a qué hora. Si quedó abierta de otro día, «Cobrado hoy» pasa a «Cobrado desde el sáb 12 dic».
 - **Entradas y salidas:** el tipo de salida es «Gasto», «Sueldo» o «Retiro»; «Gasto» viene elegido. Debajo de las tarjetas hay una lista con lo registrado, que Figma no tiene, para ver si un gasto ya se anotó.
-- **«Cortes anteriores» (E3b):** tampoco está en Figma. Los últimos 60, con su detalle y «Reimprimir», solo con `caja.verEsperado`.
+- **«Cuenta el efectivo»:** empieza con el botón «Empezar a contar», que abre el cajón; después sale el campo. Figma no tiene ese paso: ahí el cajón abría al cerrar, y hacía falta la llave para contar (ADR-017). Por eso la confirmación ya no dice «se abre el cajón».
+- **Diferencia:** «Faltan» en `danger`, «Sobran» en `warning` y «Cuadra» en `success`, cada uno con su ícono. Al cerrar, el aviso la repite y se queda hasta cerrarlo, salvo que cuadre.
+- **«Cortes anteriores»:** tampoco está en Figma. Es un botón en el encabezado de Corte, solo con `caja.verEsperado`. Los últimos 60; al tocar uno sale su detalle en un diálogo, con «Reimprimir».
 - **«Por cobrar»** va aparte y nunca se suma al ingreso.
 - **Corte ciego:** solo lo contado y «La diferencia la revisa quien tenga permiso», también al confirmar el cierre.
 

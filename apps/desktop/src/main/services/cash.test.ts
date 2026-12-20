@@ -1,16 +1,16 @@
-// La caja abierta (E3a) sobre una base real: abrir, entradas y salidas, y a qué caja va cada pago y cada reembolso.
+// La caja sobre una base real: abrir, entradas y salidas, a qué caja va cada pago y cada reembolso, contar y cerrar.
 // Parte de corte.test.ts de Mostrador, con las reglas de Koko's.
 
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PaymentMethod } from '@pos/core';
+import type { CashSnapshot, PaymentMethod } from '@pos/core';
 import type { CancelInput, CurrentOperator } from '@pos/contracts';
 import { openDatabase } from '../db';
 import { auditLog, cashMovements, cashSessions, orders, payments } from '../db/schema';
 import type { PrintJob } from '../devices/printer';
 import { toCurrentOperator } from './auth';
-import { CashService } from './cash';
+import { CashService, MAX_HISTORY } from './cash';
 import { openCash } from './cash-session';
 import { OrderService, type OrderInput } from './orders';
 import type { Station } from './station';
@@ -31,6 +31,7 @@ let jobs: PrintJob[];
 const printer = { configured: true, print: vi.fn() };
 const log = { error: vi.fn() };
 const changed = vi.fn();
+const closed = vi.fn();
 
 const pay = (method: PaymentMethod, amountCents: number) => ({ id: uuid(), method, amountCents });
 const create = (patch: Partial<OrderInput> = {}) =>
@@ -40,9 +41,9 @@ const cancelling = (id: string, method?: PaymentMethod): CancelInput => ({
 });
 const open = (openingCents = 50_000, id = uuid()) => { cash.open({ id, openingCents }); return id; };
 const gasto = (amountCents: number, patch = {}) => ({ id: uuid(), amountCents, kind: 'gasto' as const, reason: 'Gas', ...patch });
-/** Cierra la caja abierta directo en la base: el cierre llega en la E3b. */
+/** Cierra la caja abierta directo en la base, sin papel ni bitácora. */
 const closeNow = () => t.db.update(cashSessions)
-  .set({ closedAt: '2026-12-15T05:00:00.000Z', closedBy: actor.id, countedCents: 0, expectedCents: 0, cutSummary: {} }).where(eq(cashSessions.id, openCash(t.db)!.id)).run();
+  .set({ closedAt: '2026-12-15T05:00:00.000Z', closedBy: actor.id, countedCents: 0, expectedCents: 0, cutSummary: {} as CashSnapshot }).where(eq(cashSessions.id, openCash(t.db)!.id)).run();
 const rows = () => Object.fromEntries(Object.entries({ cashSessions, cashMovements, orders, payments, auditLog }).map(([name, table]) => [name, t.db.select().from(table).all().length]));
 const audited = (action: string) => t.db.select().from(auditLog).all().filter((row) => row.action === action);
 const asPersonal = (...permissions: string[]) => { actor = { ...actor, role: 'personal', permissions }; };
@@ -57,10 +58,11 @@ beforeEach(async () => {
   service = new OrderService(t.db, session, now);
   jobs = [];
   changed.mockReset();
+  closed.mockReset();
   log.error.mockReset();
   printer.configured = true;
   printer.print.mockReset().mockImplementation((job: PrintJob) => { jobs.push(job); return Promise.resolve({ result: 'printed', message: '' }); });
-  cash = new CashService({ db: t.db, session, orders: service, printer, log, onChanged: changed, now });
+  cash = new CashService({ db: t.db, session, orders: service, printer, log, onChanged: changed, onClosed: closed, now });
   pizza = seedProduct(t.db, { categoryId: seedCategory(t.db, { name: 'Pizzas' }).id, name: 'Pizza', priceCents: 20_000 }).id;
 });
 afterEach(() => t.cleanup());
@@ -241,7 +243,125 @@ describe('por cobrar y corte ciego', () => {
     cash.moveOut(gasto(100));
     asPersonal('caja.corte', 'caja.salida');
     expect(cash.cut()).toEqual({ cut: null, receivables: { count: 1, amountCents: null } });
-    expect(Object.keys(cash.status()!).sort()).toEqual(['id', 'openedAt', 'openedByName']);
+    expect(Object.keys(cash.status()!).sort()).toEqual(['id', 'isCounting', 'openedAt', 'openedByName']);
+  });
+});
+
+describe('contar y cerrar', () => {
+  const paperText = (job: PrintJob) => job.ticket!.map((line) => ('text' in line ? line.text : 'left' in line ? `${line.left} ${line.right}` : '-')).join('\n');
+  const snapshotOf = (id: string) => t.db.select().from(cashSessions).where(eq(cashSessions.id, id)).get()!.cutSummary;
+
+  it('empezar a contar abre el cajón una sola vez, también después de reiniciar, y queda en la bitácora', () => {
+    const id = open(0);
+    expect(cash.status()).toMatchObject({ isCounting: false });
+    expect(cash.count(id)).toEqual({ drawer: 'queued' });
+    expect(jobs).toEqual([{ label: 'Contar el efectivo', ticket: null, kitchen: null, drawer: true, order: null }]);
+    expect(cash.status()).toMatchObject({ isCounting: true });
+    const restarted = new CashService({ db: t.db, session: { current: () => actor }, orders: service, printer, log });
+    expect(restarted.count(id)).toEqual({ drawer: 'none' });
+    expect(jobs).toHaveLength(1);
+    expect(audited('corte.contar')).toMatchObject([{ operatorId: actor.id, entityId: id }]);
+    closeNow();
+    expect(() => cash.count(id)).toThrow(CONFLICTO);
+    expect(cash.count(open(0)), 'cada caja abierta cuenta una vez').toEqual({ drawer: 'queued' });
+  });
+
+  it('cerrar guarda la foto completa, imprime sin abrir el cajón y respalda', () => {
+    const id = open(50_000);
+    create({ payments: [pay('cash', 20_000)] });
+    create({ payments: [pay('card', 20_000)] });
+    create({ customerName: 'Mesa 3', serviceType: 'dine_in', payments: [pay('cash', 5_000)] });
+    cash.moveOut(gasto(15_000));
+    jobs = [];
+    expect(cash.close({ id, countedCents: 58_000 })).toEqual({ countedCents: 58_000, differenceCents: -2_000, papers: 'queued' });
+    expect(cash.status()).toBeNull();
+    expect(t.db.select().from(cashSessions).all()).toMatchObject([{ closedBy: actor.id, countedCents: 58_000, expectedCents: 60_000 }]);
+    expect(snapshotOf(id)).toMatchObject({
+      openedByName: 'Rosa', closedByName: 'Rosa', countedCents: 58_000, differenceCents: -2_000,
+      cut: { netCents: 45_000, expectedCents: 60_000, movements: [{ reason: 'Gas' }] }, receivables: [{ folio: 3, customerName: 'Mesa 3', balanceCents: 15_000 }],
+    });
+    expect(jobs).toMatchObject([{ label: 'Corte del lun 14 dic 2026', kitchen: null, drawer: false, order: null }]);
+    expect(paperText(jobs[0]!)).toContain('FALTAN $20.00');
+    expect(audited('caja.cerrada')).toMatchObject([{ entityId: id, data: { esperado: 60_000, contado: 58_000, diferencia: -2_000, porCobrar: 1 } }]);
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it('cerrar dos veces deja un corte, un papel y un respaldo; con otra cantidad, CONFLICTO', () => {
+    const id = open(0);
+    cash.close({ id, countedCents: 100 });
+    const before = [rows(), snapshotOf(id)];
+    expect(cash.close({ id, countedCents: 100 })).toEqual({ countedCents: 100, differenceCents: 100, papers: 'none' });
+    expect(() => cash.close({ id, countedCents: 101 })).toThrow(CONFLICTO);
+    expect(() => cash.close({ id: uuid(), countedCents: 0 })).toThrow(expect.objectContaining({ code: 'NO_ENCONTRADO' }));
+    expect([rows(), snapshotOf(id)]).toEqual(before);
+    expect(jobs).toHaveLength(1);
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it('la foto no cambia al cancelar un pedido ya cortado: el reembolso resta en la caja siguiente', () => {
+    const id = open(0);
+    const { id: order } = create({ payments: [pay('cash', 20_000)] });
+    const { id: owed } = create();
+    cash.close({ id, countedCents: 20_000 });
+    const photo = JSON.stringify(snapshotOf(id));
+    const detail = cash.historyDetail(id);
+    open(30_000);
+    service.cancel(cancelling(order));
+    service.collect({ id: owed, payments: [pay('cash', 20_000)], paysInFull: true, markDelivered: false });
+    expect(JSON.stringify(snapshotOf(id))).toBe(photo);
+    expect(cash.historyDetail(id)).toEqual(detail);
+    expect(detail.receivables).toMatchObject({ count: 1, amountCents: 20_000 });
+    expect(cash.cut(), 'lo que faltaba se cobró en la siguiente').toMatchObject({ cut: { collected: { cash: 20_000 }, refunded: { cash: 20_000 }, expectedCents: 30_000 }, receivables: { count: 0 } });
+  });
+
+  it('corte ciego: ni la respuesta, ni el papel, ni los errores traen lo esperado; la foto sí, y quien tiene permiso la ve', () => {
+    const id = open(12_300);
+    create({ payments: [pay('card', 4_500)] });
+    asPersonal('caja.corte');
+    jobs = [];
+    const done = cash.close({ id, countedCents: 7_700 });
+    expect(done).toEqual({ countedCents: 7_700, differenceCents: null, papers: 'queued' });
+    expect(cash.close({ id, countedCents: 7_700 }), 'tampoco al repetir').toEqual({ ...done, papers: 'none' });
+    expect(paperText(jobs[0]!).match(/\$[\d,.]+/g)).toEqual(['$77.00']);
+    expect(() => cash.close({ id, countedCents: 1 })).toThrow(/^[^\d]*$/);
+    asPersonal('caja.verEsperado');
+    expect(cash.history()).toMatchObject([{ id, expectedCents: 12_300, countedCents: 7_700, differenceCents: -4_600 }]);
+    expect(cash.historyDetail(id)).toMatchObject({ differenceCents: -4_600, cut: { expectedCents: 12_300 } });
+  });
+
+  it('sin impresora, o si falla, el corte queda cerrado', async () => {
+    printer.configured = false;
+    expect(cash.close({ id: open(0), countedCents: 0 })).toMatchObject({ differenceCents: 0, papers: 'unconfigured' });
+    printer.configured = true;
+    printer.print.mockRejectedValue(new Error('rota'));
+    expect(cash.close({ id: open(0), countedCents: 0 })).toMatchObject({ papers: 'queued' });
+    await vi.waitFor(() => expect(log.error).toHaveBeenCalled());
+    expect(cash.status()).toBeNull();
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+
+  it('si la bitácora no se puede escribir, la caja sigue abierta, sin papel ni respaldo', () => {
+    const id = open(0);
+    t.sqlite.exec('DROP TABLE audit_log');
+    expect(() => cash.close({ id, countedCents: 0 })).toThrow();
+    expect(cash.status()).toMatchObject({ id });
+    expect(jobs).toEqual([]);
+    expect(closed).not.toHaveBeenCalled();
+  });
+
+  it('los anteriores salen del más nuevo al más viejo, hasta 60; reimprimir no abre el cajón', () => {
+    expect(() => cash.historyDetail(open(0))).toThrow('Ese corte no existe.');
+    cash.close({ id: openCash(t.db)!.id, countedCents: 0 });
+    for (let i = 1; i <= MAX_HISTORY; i++) cash.close({ id: open(0), countedCents: i });
+    const history = cash.history();
+    expect(history).toHaveLength(MAX_HISTORY);
+    expect(history.map((h) => h.countedCents).slice(0, 3)).toEqual([60, 59, 58]);
+    jobs = [];
+    expect(cash.reprint(history[0]!.id)).toEqual({ papers: 'queued' });
+    expect(jobs).toMatchObject([{ drawer: false, kitchen: null }]);
+    expect(paperText(jobs[0]!)).toContain('REIMPRESIÓN');
+    expect(audited('corte.reimpreso')).toMatchObject([{ entityId: history[0]!.id }]);
+    expect(closed).toHaveBeenCalledTimes(MAX_HISTORY + 1);
   });
 });
 
@@ -312,6 +432,30 @@ describe('migración 0008', () => {
       expect(oldCash.cut()).toMatchObject({ cut: { netCents: 0, expectedCents: 25_000 }, receivables: { count: 1, amountCents: 10_000 } });
       oldOrders.cancel({ id: 'pedido', reason: 'x', refunds: [{ id: uuid(), paymentId: 'pago', method: 'cash' }] });
       expect(oldCash.cut()!.cut).toMatchObject({ collected: { cash: 0 }, refunded: { cash: 20_000 }, expectedCents: 5_000 });
+    } finally {
+      upgraded.sqlite.close();
+      removeDir(folder);
+    }
+  });
+});
+
+describe('migración 0009', () => {
+  it('una base de la E3a con la caja abierta la conserva, y se puede contar y cerrar', () => {
+    const folder = join(t.root, 'e3a');
+    const old = openDatabase(join(folder, 'caja.db'), migrationsUpTo(9, t.root), join(folder, 'respaldos'));
+    const s = seedBranch(old.db, 'Centro');
+    old.sqlite.exec(`INSERT INTO cash_sessions (id, branch_id, device_id, business_date, opening_cents, opened_by, opened_at)
+      VALUES ('caja', '${s.branchId}', '${s.deviceId}', '2026-12-20', 50000, 'rosa', '2026-12-20T18:00:00.000Z')`);
+    old.sqlite.close();
+
+    const upgraded = openDatabase(join(folder, 'caja.db'), MIGRATIONS, join(folder, 'respaldos'));
+    try {
+      const session = { current: () => actor };
+      const oldCash = new CashService({ db: upgraded.db, session, orders: new OrderService(upgraded.db, session), printer, log });
+      expect(oldCash.status()).toMatchObject({ id: 'caja', isCounting: false });
+      expect(oldCash.count('caja')).toEqual({ drawer: 'queued' });
+      expect(oldCash.close({ id: 'caja', countedCents: 50_000 })).toMatchObject({ differenceCents: 0 });
+      expect(() => upgraded.db.update(cashSessions).set({ countedCents: 1 }).run(), 'los triggers siguen').toThrow(/no cambia/);
     } finally {
       upgraded.sqlite.close();
       removeDir(folder);

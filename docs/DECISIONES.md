@@ -312,7 +312,7 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 ## ADR-017 · Caja abierta y foto del corte
 
-> Aceptado. La caja abierta llegó en la E3a; contar, cerrar y la foto llegan en la E3b.
+> Aceptado. La caja abierta llegó en la E3a; contar, cerrar y la foto, en la E3b.
 
 **Contexto.** La v2 corta por día, sin fondo inicial ni efectivo contado. Aquí un anticipo entra un día y el pedido se entrega otro, un reembolso puede devolver un pago ya cortado, y la caja puede quedar abierta de un día para otro.
 
@@ -322,7 +322,9 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - **Sin caja abierta no se mueve dinero.** main lo revisa dentro de la transacción y responde `CONFLICTO`; la ventana ofrece abrirla y sigue con lo que se iba a hacer.
 - **Entradas y salidas solo se agregan** (`cash_movements`). Llevan un UUID que nace en la ventana: repetir la petición no duplica ni vuelve a abrir el cajón.
 - **Los triggers respaldan a main:** un pago o movimiento nuevo solo entra a la caja abierta de ese equipo, un movimiento no se edita ni se borra, y una caja cerrada no cambia.
-- **La foto (E3b)** se guarda completa al cerrar (`cut_summary`), y el papel y «Cortes anteriores» la leen. Cancelar después un pedido ya cortado no la cambia.
+- **La foto** se guarda completa al cerrar (`cut_summary`), con los nombres y los pedidos por cobrar de ese momento. El papel y «Cortes anteriores» solo leen de ella. Cancelar después un pedido ya cortado no la cambia.
+- **Cerrar es una transacción:** foto, cierre y bitácora (`caja.cerrada`). Después, fuera de ella, salen el papel y el respaldo (`backup.afterCorte()`): si fallan, el corte sigue cerrado. Repetir la petición con lo mismo contado responde lo guardado, sin otro papel ni respaldo; con otra cantidad, `CONFLICTO`.
+- **Que ya se empezó a contar se guarda en la caja** (`count_started_at`, migración `0009_conteo`), no en memoria: si la app se reinicia, el cajón no se abre otra vez.
 - **Corte ciego:** main recorta lo que manda según `caja.verEsperado`; la ventana no recibe lo que no debe enseñar.
 - **Cuándo abre el cajón:**
 
@@ -344,6 +346,7 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 **Consecuencias.**
 - Si el cajón no abre (impresora apagada o sin elegir), la caja queda abierta o el movimiento registrado, y un aviso pide usar la llave.
+- Si alguien empieza a contar por error a media tarde, en la noche hace falta la llave: el cajón ya se abrió para ese corte.
 - Un error en una entrada o salida se corrige con el movimiento contrario; los dos quedan a la vista.
 - Probando montos de salida se puede deducir lo esperado sin el permiso (TRAMPAS).
 - Corregir el método de un pago ya cortado (E4) no puede cambiar la foto de ese corte.
