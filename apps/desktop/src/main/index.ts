@@ -100,6 +100,7 @@ if (!app.requestSingleInstanceLock()) {
     const audit = createAudit(database.db, log);
     const services = createServices({ db: database.db, audit, emit });
 
+    const onOrdersChanged = (): void => emit('orders.changed', null);
     const fake = createFakePrinter(app.isPackaged, process.env);
     printing = new PrintingService({
       db: database.db,
@@ -107,6 +108,7 @@ if (!app.requestSingleInstanceLock()) {
       audit,
       log,
       emit: (status) => emit('printer.changed', status),
+      onOrdersChanged,
       driver: fake?.driver ?? createWindowsDriver({
         script: paths.rawPrintScript,
         tempDir: paths.printTemp,
@@ -119,7 +121,7 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
 
-    const sale = new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit, log });
+    const sale = new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit, log, onOrdersChanged });
 
     backup = new BackupService({
       sqlite: database.sqlite,

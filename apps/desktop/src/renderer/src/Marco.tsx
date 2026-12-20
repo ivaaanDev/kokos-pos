@@ -5,9 +5,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME, can, formatDate, formatTime } from '@pos/core';
 import type { AppInfo, CurrentOperator, PrinterStatus } from '@pos/contracts';
 import {
-  BookOpen, KeyRound, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
+  BookOpen, ClipboardList, KeyRound, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
 } from '@pos/ui';
 import logoUrl from '@pos/ui/logo.svg';
+import { Comandas } from './comandas/Comandas';
 import { call, errorMessage, onEvent } from './lib/ipc';
 import { Ajustes } from './screens/Ajustes';
 import { CambiarContrasena } from './screens/CambiarContrasena';
@@ -18,7 +19,7 @@ import { Usuarios } from './screens/Usuarios';
 import { useSale } from './venta/useSale';
 import { Venta } from './venta/Venta';
 
-type View = 'venta' | 'menu' | 'ajustes' | 'usuarios' | 'diagnostico' | 'respaldos' | 'contrasena';
+type View = 'venta' | 'comandas' | 'menu' | 'ajustes' | 'usuarios' | 'diagnostico' | 'respaldos' | 'contrasena';
 
 /** Ids de los avisos que no son de `useNotices`, que cuenta desde 1. */
 const STUCK = -1;
@@ -61,6 +62,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   }, [show]);
 
   // Qué pestañas salen es solo una pista: quien decide es main, en cada canal.
+  const canOrders = can(operator, 'comanda.crear') || can(operator, 'venta.cobrar');
   const canMenu = can(operator, 'catalogo.editar');
   const canUsers = can(operator, 'usuarios.admin');
   const canConfig = can(operator, 'config.admin');
@@ -97,6 +99,8 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
     else if (id > 0) dismiss(id);
   };
 
+  // Venta y Comandas van de orilla a orilla, con su panel a la derecha; las demás pantallas llevan margen.
+  const isOrders = view === 'comandas' && canOrders;
   let screen: ReactNode;
   if (view === 'menu' && canMenu) screen = <Menu onBack={() => setView('venta')} />;
   else if (view === 'usuarios' && canUsers) screen = <Usuarios operator={operator} onBack={() => setView('ajustes')} />;
@@ -109,7 +113,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   } else screen = null;
 
   return (
-    <div className={screen ? 'marco' : 'marco marco--venta'}>
+    <div className={screen ? 'marco' : 'marco marco--panel'}>
       <h1 className="marco__name">{APP_NAME}</h1>
       <Sidebar
         logoUrl={logoUrl} logoLabel="Koko's Pizza"
@@ -118,13 +122,14 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
           { id: 'contrasena', label: 'Cambiar contraseña', icon: KeyRound, onPress: () => setView('contrasena') },
         ]} />}
       >
-        <NavTab icon={ShoppingBag} isActive={screen === null} onPress={() => setView('venta')}>Venta</NavTab>
+        <NavTab icon={ShoppingBag} isActive={screen === null && !isOrders} onPress={() => setView('venta')}>Venta</NavTab>
+        {canOrders ? <NavTab icon={ClipboardList} isActive={isOrders} onPress={() => setView('comandas')}>Comandas</NavTab> : null}
         {canMenu ? <NavTab icon={BookOpen} isActive={view === 'menu'} onPress={() => setView('menu')}>Menú</NavTab> : null}
         {canUsers || canConfig
           ? <NavTab icon={Settings} isActive={view === 'ajustes' || view === 'usuarios' || view === 'diagnostico' || view === 'respaldos'} onPress={() => setView('ajustes')}>Ajustes</NavTab>
           : null}
       </Sidebar>
-      <main className={screen ? 'marco__screen' : 'marco__sale'}>{screen ?? <Venta operator={operator} sale={sale} />}</main>
+      <main className={screen ? 'marco__screen' : 'marco__sale'}>{screen ?? (isOrders ? <Comandas operator={operator} show={show} dismiss={dismiss} /> : <Venta operator={operator} sale={sale} />)}</main>
       <div className="marco__notices"><NoticeRegion notices={shown} onDismiss={onDismiss} /></div>
       <div className="marco__status">
         <StatusBar

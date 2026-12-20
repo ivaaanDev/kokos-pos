@@ -112,7 +112,7 @@ describe('candado de la sucursal en todos los canales', () => {
   });
 
   it('los demás canales sin entrada responden CONFLICTO antes de pedir sesión', async () => {
-    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'sale.get', 'sale.minDeposit', 'printer.status', 'printer.cancelPending', 'printer.list', 'backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder', 'diag.nativeDialog', 'diag.crashRenderer']) {
+    for (const c of ['auth.operators', 'auth.current', 'auth.logout', 'users.list', 'catalog.get', 'orders.list', 'sale.get', 'sale.minDeposit', 'printer.status', 'printer.cancelPending', 'printer.list', 'backup.status', 'backup.now', 'backup.pickFolder', 'backup.useDefaultFolder', 'diag.nativeDialog', 'diag.crashRenderer']) {
       expect(await call(c), c).toEqual(NO_BRANCH);
     }
     expect(await call('app.info')).toMatchObject({ ok: true, data: { version: '1.2.3' } });
@@ -226,6 +226,41 @@ describe('permisos del catálogo', () => {
 
     await call('auth.logout');
     expect(await call('sale.get')).toMatchObject({ ok: false, error: { code: 'SIN_SESION' } });
+  });
+
+  it('comandas: cada acción pide su permiso, y dos cancelaciones a la vez devuelven una sola', async () => {
+    await addPersonal('44444444-4444-4444-8444-444444444444', 'Dora', ['comanda.crear', 'comanda.cancelar']);
+    await login(ANA);
+    const category = await call('catalog.saveCategory', { name: 'Pizzas', emoji: '🍕' }) as { ok: true; data: { id: string } };
+    const saved = await call('catalog.saveProduct', {
+      categoryId: category.data.id, name: 'Grande', priceCents: 18000, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0,
+    }) as { ok: true; data: { product: { id: string } } };
+    const id = crypto.randomUUID();
+    const payment = { id: crypto.randomUUID(), method: 'cash', amountCents: 18000 };
+    const collect = { id, payments: [payment], paysInFull: true, markDelivered: false, printTicket: true };
+    const cancel = () => ({ id, reason: 'Lo pidió el cliente', refunds: [{ id: crypto.randomUUID(), paymentId: payment.id, method: 'cash' }] });
+    const draft = { id, serviceType: 'pickup', scheduledFor: '2099-12-19T20:30:00.000Z', items: [{ productId: saved.data.product.id, quantity: 1, modifierIds: [] }] };
+    expect(await call('orders.save', draft)).toMatchObject({ ok: true });
+
+    await login(CARLA); // solo `catalogo.editar`
+    expect(await call('orders.collect', collect)).toEqual(DENIED);
+    expect(await call('orders.setDelivered', { id, delivered: true })).toEqual(DENIED);
+    expect(await call('orders.printBill', { id })).toEqual(DENIED);
+    expect(await call('orders.cancel', { id, reason: 'x', refunds: [] })).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+
+    await login(BETO); // solo `venta.cobrar`
+    expect(await call('orders.list')).toMatchObject({ ok: true, data: [{ id, balanceCents: 18000, kitchen: 'never' }] });
+    expect(await call('orders.collect', { ...collect, totalCents: 1 })).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
+    expect(await call('orders.collect', collect)).toMatchObject({ ok: true, data: { balanceCents: 0 } });
+
+    await login('44444444-4444-4444-8444-444444444444'); // cancela abiertas, no pagadas
+    expect(await call('orders.cancel', cancel())).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+    expect(await call('orders.cancel', { ...cancel(), amountCents: 1 })).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
+
+    await login(ANA);
+    const answers = await Promise.all([call('orders.cancel', cancel()), call('orders.cancel', cancel())]);
+    expect(answers).toMatchObject([{ ok: true, data: { cashCents: 18000 } }, { ok: false, error: { code: 'CONFLICTO' } }]);
+    expect(opened.sqlite.prepare("SELECT count(*) AS n, sum(amount_cents) AS cents FROM payments WHERE kind = 'refund'").get()).toEqual({ n: 1, cents: 18000 });
   });
 
   it('respaldos: solo con config.admin, y la bitácora dice quién respaldó', async () => {

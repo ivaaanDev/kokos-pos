@@ -39,6 +39,8 @@ export interface PrintingDeps {
   readonly audit: Audit;
   readonly log: Pick<Logger, 'info' | 'warn' | 'error'>;
   readonly emit: (status: PrinterStatus) => void;
+  /** Cambió lo que se sabe de los papeles de un pedido. `emit` no lo dice: si todo sale bien, el estado es el mismo. */
+  readonly onOrdersChanged?: () => void;
   readonly driver: PrintDriver;
   readonly listPrinters: () => Promise<PrinterSummary[]>;
   readonly now?: () => number;
@@ -112,6 +114,7 @@ export class PrintingService implements Printer {
     return new Promise((resolve) => {
       this.#waiting.push({ job, requestedAt: this.#now(), resolve });
       this.#changed(); // si hay algo atorado, el aviso dice también qué está en espera
+      this.#ordersChanged();
       void this.#pump();
     });
   }
@@ -185,6 +188,7 @@ export class PrintingService implements Printer {
     const waiting = this.#waiting.splice(0);
     const discarded = waiting.map((entry) => describeJob(entry.job));
     for (const entry of waiting) entry.resolve({ result: 'cancelled', message: 'Se canceló antes de imprimir.' });
+    if (waiting.length > 0) this.#ordersChanged();
     let result: string;
     try {
       const { found, gone } = await this.deps.driver.cancel(name);
@@ -347,6 +351,11 @@ export class PrintingService implements Printer {
     } catch (err) {
       this.deps.log.error(`[impresión] no se pudo anotar el resultado: ${result}`, err);
     }
+    this.#ordersChanged();
+  }
+
+  #ordersChanged(): void {
+    if (!this.#stopped) this.deps.onOrdersChanged?.();
   }
 
   #read(reading: QueueReading): void {

@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): pantalla de venta y pedidos guardados (E1a) (#15).
+**Último commit en develop:** feat(desktop): cobro con varios pagos y registro de papeles (E1b) (#16).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E1b hecha en la rama `feat/e1b-cobro`, sin subir ni mezclar hasta el OK de Ivan.
+**Tarea en curso:** E2a hecha en la rama `feat/e2-comandas`, sin subir ni mezclar hasta el OK de Ivan.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -130,9 +130,18 @@
   - **`@pos/ui`:** `InlineMessage`, `AddedPayment`, etiqueta visible en `PaymentMethod`, `isDisabled` en `ChipGroup` y `selectOnFocus` en `TextField`.
   - **Pruebas:** unitarias de cada parte y e2e `cobro.spec.ts`, que también mata la app con un trabajo atorado.
 
+- **E2a · Comandas, cobro del saldo y cancelar** (rama `feat/e2-comandas`):
+  - **Canales:** `orders.list` y `orders.get` (con sesión), `orders.collect` (`venta.cobrar`), `orders.setDelivered` y `orders.printBill` (`comanda.crear`), y `orders.cancel`: su permiso depende de lo pagado, así que lo revisa `OrderService.cancel`. Evento `orders.changed`, sin datos.
+  - **Migración `0006_reembolsos`:** `payments.refund_of`, el pago que devuelve cada reembolso.
+  - **Repetir no duplica:** el UUID de cada reembolso nace al abrir el diálogo. La misma petición responde lo guardado, sin papel ni cajón; con otros ids sobre uno ya cancelado, `CONFLICTO`. Entregar y deshacer, igual. El tope de lo devuelto se lee dentro de la transacción.
+  - **Ventana** (`comandas/`): `lista.ts` y `detalle.ts` (funciones puras), `useComandas`, `Comandas`, `Detalle` y `CancelarDialog`. `CobroDialog` también cobra el saldo.
+  - **`@pos/ui`:** `MenuButton`, que comparte su menú con `UserMenu`.
+  - **Medido en Fedora:** `orders.list` detiene main ~40 ms con 20,000 pedidos.
+  - **Pruebas:** unitarias de cada parte (`saved-orders.test.ts`, con dos cancelaciones desde dos conexiones) y e2e `comandas.spec.ts`.
+
 ## Siguiente
 
-- E2 (ver su fila en PLAN y sus pendientes abajo).
+- E2b, editar un pedido guardado (ver su fila en PLAN y sus pendientes abajo), en `feat/e2b-editar` desde `develop`.
 
 ## Pendientes
 
@@ -143,19 +152,22 @@
 - Mesas con número fijo.
 - Fecha de la segunda sucursal (decide si entra antes o después del lanzamiento; el modelo va preparado en los dos casos).
 
+**Próxima visita a la caja:**
+- **Emoji:** revisar los 24 con Segoe UI Emoji.
+- **Respaldos (E5):** revisar si Documentos está en OneDrive (existe `C:\Users\Ivan\OneDrive`). Elegir una USB, escribir de inmediato al cerrar el diálogo, respaldar, desconectarla y respaldar otra vez. Restaurar un respaldo con los pasos de la E5. Medir `integrity_check`: el log dice «revisado en N ms».
+- **Impresora (C2):** cerrar y abrir la app con un trabajo atorado, escribir mientras sale el aviso y dejar la app abierta 5 minutos.
+- **Cajón (E1b):** con la POS80, que un cobro detrás de un trabajo lento abra el cajón dentro de los 14 s.
+- **Cancelar (E2a):** con efectivo por devolver, que salga «CANCELADO» y abra el cajón; y con la impresora apagada al cancelar, que al prenderla salga la orden y detrás «CANCELADO».
+
 **Técnicos:**
-- **Caja, próxima visita:** lo que faltó de la C2: cerrar y abrir la app con un trabajo atorado, escribir mientras sale el aviso y dejar la app abierta 5 minutos.
-- **Caja, próxima visita (E5):** revisar si Documentos está en OneDrive (existe `C:\Users\Ivan\OneDrive`). Elegir una USB, escribir de inmediato al cerrar el diálogo, respaldar, desconectarla y respaldar otra vez. Medir `integrity_check` ahí: el log dice «revisado en N ms».
 - **E3:** llamar `backup.afterCorte()` justo después de confirmar la transacción del corte, sin esperarla. Mientras tanto, lo vendido hoy se respalda hasta mañana, salvo que se haga uno a mano. Cambiar también el texto de la pantalla Respaldos.
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
-- **E2 y E4:** los botones «Mandar a cocina» y «Reimprimir cocina»; los canales ya están. Para saber cuál enseñar, main necesita exponer `printer.kitchenState(id)`.
-- **E2:** «Mandar a cocina» en un encargo a domicilio saca la orden y el ticket «POR COBRAR» juntos.
-- **E2:** editar, cobrar el saldo después, entregar, cancelar y reembolsar (la base ya lo admite, nadie lo escribe); columna de «Mandar a cocina»; papeles «AGREGADO» y «QUITADO» en `buildReceipt`.
-- **E3:** ligar cada pago a su corte.
+- **E4:** los botones de cocina en el historial; `orders.get` ya trae el estado (`kitchen`).
+- **E2b:** botón «Editar» en el detalle; papeles «AGREGADO», «QUITADO» y «CAMBIO» en `buildReceipt`; estado de cocina `outdated` si el papel del cambio no salió; reembolso parcial al bajar el total.
+- **E3:** ligar cada pago **y cada reembolso** a la caja abierta (columna nueva en `payments`). Mostrar «Se restan del corte de hoy» al cancelar.
 - **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código. En la caja, quitar «Cerrar sesión» del menú de usuario.
-- **Caja, próxima visita:** revisar los 24 emoji con Segoe UI Emoji.
 - **Pantallas viejas** (Sucursal, Configuración, Entrar, Menú, Usuarios y Diagnóstico): rediseñarlas con `@pos/ui`.
-- **E2 en adelante:** los demás componentes de Figma (comanda del monitor, conexión y opción de emoji) llegan con su pantalla.
+- **Después:** los demás componentes de Figma (comanda del monitor, conexión y opción de emoji) llegan con su pantalla.
 - **E:** lo que mueve dinero escribe la bitácora con `writeAudit(tx)`; la A3 todavía la escribe después del cambio y un apagón justo en medio pierde ese registro.
 - **F:** cambiar la contraseña pide internet (ADR-013). Hoy se cambia solo en la caja.
 - **F3:** adoptar o descartar lo creado en la caja; renombrar sucursales; fotos de productos.

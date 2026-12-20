@@ -252,6 +252,10 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
   - *No se sabe:* cuenta como que salió. Cocina se repite con «Reimprimir cocina», que dice «REIMPRESIÓN»: es mejor una hoja de más que cocinar doble.
   - *Al arrancar:* si sigue en la cola, está en espera y el aviso dice qué pedido es. Si ya no está, no se sabe. Al cambiar de impresora, tampoco.
   - Un trabajo que solo abre el cajón no se anota. Si no se puede anotar, se imprime igual y queda en el log.
+- **Cancelar un pedido (E2a):** si su orden ya salió, está en espera o no se sabe, sale «CANCELADO» en cocina, en un trabajo nuevo.
+  - Con la orden atorada o en espera no se saca de la cola: al volver la impresora sale la orden y, detrás, «CANCELADO». Cocina recibe los dos papeles juntos. Descartarla arriesga perder el aviso si ya había salido.
+  - En una mesa sale aunque ya se haya servido: la caja no lo sabe.
+- **Evento `orders.changed` (E2a):** sale cuando cambia un pedido o lo que se sabe de sus papeles. `printer.changed` no basta: no sale si un papel se imprime normal.
 - **Estado:** banderas de `GetPrinter`, leídas al abrir, con cada impresión y cada 60 s. La pantalla dice «Impresora conectada», no «lista»: no se sabe si tiene papel.
 
 **Lo que se midió** con la POS80 y su driver:

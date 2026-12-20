@@ -61,7 +61,8 @@ function chosen(catalog: Catalog, modifierIds: readonly string[]): Choice[] {
   });
 }
 
-const extra = (cents: number): string => (cents === 0 ? 'Gratis' : `+${formatMXN(cents)}`);
+/** Lo que cuesta una opción: «Gratis» o «+$20.00». */
+export const extra = (cents: number): string => (cents === 0 ? 'Gratis' : `+${formatMXN(cents)}`);
 
 export const itemAmount = (catalog: Catalog, product: ProductView, modifierIds: readonly string[], quantity: number): number =>
   priceItem(product, chosen(catalog, modifierIds), quantity).amountCents;

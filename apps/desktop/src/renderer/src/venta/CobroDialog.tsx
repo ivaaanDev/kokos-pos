@@ -14,17 +14,28 @@ const EXACT = 'exacto';
 
 const label = (id: SummaryLabel): string => (id === 'cash' || id === 'card' || id === 'transfer' ? paymentMethodOption(id).label : id);
 
-export function CobroDialog({ totalCents, scheduledFor, minDepositCents, onClose, onCharge }: {
-  /** Para mostrar. main calcula el suyo y, si no es el mismo, no cobra. */
+/** Lo que cambia al cobrar el saldo de un pedido ya guardado. */
+export interface SavedCheckout {
+  readonly paidCents: number;
+  /** En un encargo: si ya es su día y si cocina ya tiene su orden. En los demás, null. */
+  readonly delivery: { readonly isDue: boolean; readonly inKitchen: boolean } | null;
+}
+
+export function CobroDialog({ title = 'Cobrar pedido', totalCents, scheduledFor, minDepositCents, saved = null, onClose, onCharge }: {
+  readonly title?: string;
+  /** Para mostrar: el total o, en un pedido guardado, lo que resta. main calcula el suyo y, si no es el mismo, no cobra. */
   readonly totalCents: number;
   readonly scheduledFor: string | null;
   readonly minDepositCents: number;
+  /** null: un pedido nuevo. */
+  readonly saved?: SavedCheckout | null;
   readonly onClose: () => void;
   /** Lanza si main no lo aceptó. */
-  readonly onCharge: (payments: CheckoutPayments) => Promise<void>;
+  readonly onCharge: (payments: CheckoutPayments, options: { readonly markDelivered: boolean }) => Promise<void>;
 }) {
   const [checkout, setCheckout] = useState<Checkout>(() => startCheckout());
   const [printTicket, setPrintTicket] = useState(true);
+  const [wantsDelivered, setWantsDelivered] = useState(saved?.delivery?.isDue ?? false);
   const [needsLower, setNeedsLower] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isCharging, setCharging] = useState(false);
@@ -34,11 +45,13 @@ export function CobroDialog({ totalCents, scheduledFor, minDepositCents, onClose
   const [attempt, setAttempt] = useState(0);
 
   const isScheduled = scheduledFor !== null;
-  const viewOf = (current: Checkout): CheckoutView => checkoutView(current, { totalCents, isScheduled, minDepositCents });
+  const paidCents = saved?.paidCents ?? 0;
+  const viewOf = (current: Checkout): CheckoutView => checkoutView(current, { totalCents, paidCents, isScheduled, minDepositCents });
   const view = viewOf(checkout);
   const { capture, added } = checkout;
   const isCash = capture.method === 'cash';
   const isCovered = view.remainingCents <= 0;
+  const markDelivered = wantsDelivered && view.paysInFull;
 
   // Siempre sobre el estado vigente: al tocar otro método, el campo pierde el foco después del cambio, y con el `checkout`
   // de este dibujo lo desharía.
@@ -57,7 +70,7 @@ export function CobroDialog({ totalCents, scheduledFor, minDepositCents, onClose
     setCharging(true);
     setError(null);
     try {
-      await onCharge({ payments: [...view.payments], paysInFull: view.paysInFull, printTicket });
+      await onCharge({ payments: [...view.payments], paysInFull: view.paysInFull, printTicket }, { markDelivered });
       onClose();
     } catch (err) {
       setError(errorMessage(err));
@@ -73,22 +86,28 @@ export function CobroDialog({ totalCents, scheduledFor, minDepositCents, onClose
     else change((current) => addPayment(current, viewOf(current)));
   };
 
-  // En un encargo se elige cuánto deja; en los demás, con qué billete paga.
+  // En un encargo se elige cuánto deja; en los demás, o si ya solo falta liquidarlo, con qué billete paga.
+  const picksAmount = isScheduled && paidCents === 0 && !saved?.delivery?.isDue;
   const minimum = Math.min(minDepositCents, totalCents);
   const amountChips = [{ id: ALL, text: 'Todo' }, ...(added.length === 0 && minimum > 0 && minimum < totalCents ? [{ id: String(minimum), text: `Mínimo ${formatMXN(minimum)}` }] : [])];
   const cashChips = [{ id: EXACT, text: 'Exacto' }, ...quickCash(view.amountCents ?? 0).map((cents) => ({ id: String(cents), text: formatMXN(cents) }))];
-  const chips = isScheduled ? amountChips : cashChips;
-  const chosen = isScheduled
+  const chips = picksAmount ? amountChips : cashChips;
+  const chosen = picksAmount
     ? view.amountCents === view.remainingCents ? ALL : String(view.amountCents)
     : view.receivedCents === view.amountCents ? EXACT : String(view.receivedCents);
-  const pickChip = (id: string): void => capturing(isScheduled
+  const pickChip = (id: string): void => capturing(picksAmount
     ? { amountText: id === ALL ? null : formatMXN(Number(id)), receivedText: null }
     : { receivedText: id === EXACT ? null : formatMXN(Number(id)) });
 
   return (
     <Dialog
-      title="Cobrar pedido" isOpen wide onClose={() => { if (!charging.current) onClose(); }}
-      footerStart={<Checkbox isSelected={printTicket} isDisabled={isCharging} onChange={setPrintTicket}>Imprimir ticket</Checkbox>}
+      title={title} isOpen wide onClose={() => { if (!charging.current) onClose(); }}
+      footerStart={<>
+        <Checkbox isSelected={printTicket} isDisabled={isCharging} onChange={setPrintTicket}>Imprimir ticket</Checkbox>
+        {saved?.delivery && (
+          <Checkbox isSelected={markDelivered} isDisabled={isCharging || !view.paysInFull} onChange={setWantsDelivered}>Marcar como entregado</Checkbox>
+        )}
+      </>}
       actions={<>
         <Button variant="ghost" isDisabled={isCharging} onPress={onClose}>Volver</Button>
         <Button variant="primary" isDisabled={view.payments === null} pendingLabel={isCharging ? 'Cobrando…' : undefined} onPress={() => { void charge(); }}>
@@ -130,7 +149,7 @@ export function CobroDialog({ totalCents, scheduledFor, minDepositCents, onClose
                     />
                   )}
                 </div>
-                {(isScheduled || isCash) && (
+                {(picksAmount || isCash) && (
                   <ChipGroup label="Montos rápidos" value={chosen} isDisabled={isCharging} onChange={pickChip}>
                     {chips.map(({ id, text }) => <Chip key={id} id={id}>{text}</Chip>)}
                   </ChipGroup>
@@ -143,13 +162,17 @@ export function CobroDialog({ totalCents, scheduledFor, minDepositCents, onClose
           )}
           {view.remainingCents < 0 && <InlineMessage kind="error">{view.amountError ?? ''}</InlineMessage>}
           {view.isBelowMin && <InlineMessage kind="warning">{`Menos del mínimo de ${formatMXN(minimum)}. Puedes cobrarlo; queda registrado.`}</InlineMessage>}
+          {markDelivered && saved?.delivery?.inKitchen === false && (
+            <InlineMessage kind="warning">Todavía no se manda a cocina. Si lo marcas como entregado, sale de la lista.</InlineMessage>
+          )}
           {error !== null && <InlineMessage kind="error">{error}</InlineMessage>}
         </div>
 
         <section className="venta-cobro__summary" aria-label="Resumen">
           <div className="venta-cobro__figure">
-            <span>Total</span>
+            <span>{paidCents > 0 ? 'Resta' : 'Total'}</span>
             <output className="k-total">{formatMXN(totalCents)}</output>
+            {paidCents > 0 && <span className="k-detail k-num">{`Total ${formatMXN(paidCents + totalCents)} · Ya pagó ${formatMXN(paidCents)}`}</span>}
             {scheduledFor !== null && <span className="k-detail k-num">{`Encargo: ${formatDate(scheduledFor)}, ${formatTime(scheduledFor)}`}</span>}
           </div>
           <hr />

@@ -6,12 +6,17 @@
 //   - El UUID del pedido y de cada pago vienen de quien llama: repetir la misma petición no duplica nada, y el mismo
 //     UUID con otro contenido es CONFLICTO.
 //   - Pedido, pagos y bitácora van en una sola transacción: queda todo o nada.
-// Los permisos (`comanda.crear`, `venta.cobrar`) los exige el canal IPC (handlers.ts).
+//   - Cobrar el saldo, entregar y cancelar también se pueden repetir: la misma petición no cobra ni devuelve dos veces.
+//   - De un pago nunca se devuelve más que su monto.
+// Los permisos (`comanda.crear`, `venta.cobrar`) los exige el canal IPC (handlers.ts). El de cancelar depende de lo pagado
+// y se revisa aquí.
 
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, max, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
 import {
   businessDate,
+  can,
+  cancelPermission,
   checkPayment,
   DEFAULT_CUSTOMER,
   deliveryCharge,
@@ -20,7 +25,9 @@ import {
   isSellable,
   orderBalance,
   orderTotal,
+  paymentStatus,
   priceItem,
+  refundable,
   sumCents,
   type Order,
   type OrderLine,
@@ -28,9 +35,9 @@ import {
   type PaymentMethod,
   type ServiceType,
 } from '@pos/core';
-import type { CurrentOperator } from '@pos/contracts';
+import type { CancelInput, CollectInput, CurrentOperator, OrderSummary } from '@pos/contracts';
 import type { Db } from '../db';
-import { categories, deliveryZones, modifierGroups, modifiers, orderItemModifiers, orderItems, orders, payments, products } from '../db/schema';
+import { categories, deliveryZones, modifierGroups, modifiers, operators, orderItemModifiers, orderItems, orders, payments, products } from '../db/schema';
 import type { TicketLine } from '../devices/escpos';
 import { PosError } from '../errors';
 import { writeAudit } from './audit';
@@ -84,7 +91,26 @@ export interface CreatedOrder {
   readonly missingDepositCents: number | null;
 }
 
+/** Lo que hizo una petición sobre un pedido guardado. `isNew` es false si ya estaba hecho: no se imprime otra vez. */
+export interface ChangedOrder {
+  readonly order: Order;
+  readonly isNew: boolean;
+}
+
 const clean = (text: string | undefined): string | null => text?.trim() || null;
+
+const samePayment = (saved: Payment, asked: PaymentInput): boolean =>
+  saved.kind === 'payment' && saved.method === asked.method && saved.amountCents === asked.amountCents && saved.receivedCents === (asked.receivedCents ?? null);
+
+/** Los reembolsos que hizo la cancelación: llevan su misma hora. */
+export const cancelRefunds = (order: Order): Payment[] => order.payments.filter((p) => p.kind === 'refund' && p.createdAt === order.cancelledAt);
+
+/** ¿El pedido se canceló con esta misma petición? */
+function isSameCancel(saved: Order, input: CancelInput): boolean {
+  const key = (list: ReadonlyArray<readonly [string, string | undefined, string]>) => JSON.stringify([...list].sort(([a], [b]) => a.localeCompare(b)));
+  return saved.cancelReason === clean(input.reason)
+    && key(cancelRefunds(saved).map((p) => [p.id, p.refundOf, p.method])) === key(input.refunds.map((r) => [r.id, r.paymentId, r.method]));
+}
 
 /** ¿El pedido guardado es el que pide esta petición? Compara solo lo que manda quien llama, no los precios congelados. */
 function isSameRequest(saved: Order, input: OrderInput): boolean {
@@ -128,8 +154,7 @@ export class OrderService {
 
   /** Guarda un pedido nuevo con sus pagos (de 0 a n). Si esa misma petición ya está guardada, devuelve lo que hay. */
   create(input: OrderInput): CreatedOrder {
-    const actor = this.session.current();
-    if (!actor) throw new PosError('SIN_SESION', 'Inicia sesión para continuar.');
+    const actor = this.#actor();
     const at = new Date(this.now()).toISOString();
     return this.db.transaction((tx) => {
       const saved = this.#find(tx, input.id);
@@ -192,11 +217,116 @@ export class OrderService {
     });
   }
 
+  /** Cobra lo que resta de un pedido guardado, completo o en parte. */
+  collect(input: Omit<CollectInput, 'printTicket'>): ChangedOrder {
+    const actor = this.#actor();
+    const at = new Date(this.now()).toISOString();
+    return this.db.transaction((tx) => {
+      const saved = this.#require(tx, input.id);
+      const known = input.payments.map((asked) => ({ asked, kept: saved.payments.find((p) => p.id === asked.id) }));
+      if (known.every(({ asked, kept }) => kept && samePayment(kept, asked))) return { order: saved, isNew: false };
+      this.#notCancelled(saved);
+
+      const { balanceCents } = orderBalance(orderTotal(saved.lines), saved.payments);
+      const incomingCents = sumCents(input.payments.map((p) => p.amountCents));
+      if (balanceCents <= 0) throw new PosError('CONFLICTO', `El pedido ${saved.folio} ya está pagado.`);
+      if (input.paysInFull && incomingCents !== balanceCents) {
+        throw new PosError('CONFLICTO', `Lo que resta cambió: ahora es ${formatMXN(balanceCents)}. Revisa el pago.`);
+      }
+      if (input.markDelivered && (saved.scheduledFor === null || incomingCents !== balanceCents)) {
+        throw new PosError('VALIDACION', 'Solo un encargo pagado completo se marca como entregado.');
+      }
+      this.#insertPayments(tx, saved.id, balanceCents, input.payments, actor, requireStation(tx), at);
+      tx.update(orders).set({ updatedAt: at }).where(eq(orders.id, saved.id)).run();
+      if (input.markDelivered && saved.deliveredAt === null) this.#setDelivered(tx, saved, at, actor, at);
+      return { order: this.#require(tx, saved.id), isNew: true };
+    }, { behavior: 'immediate' });
+  }
+
+  /** Marca un encargo pagado como entregado, o lo deshace. Repetirlo no cambia nada. */
+  setDelivered(id: string, delivered: boolean): ChangedOrder {
+    const actor = this.#actor();
+    const at = new Date(this.now()).toISOString();
+    return this.db.transaction((tx) => {
+      const saved = this.#require(tx, id);
+      this.#notCancelled(saved);
+      if (saved.scheduledFor === null) throw new PosError('VALIDACION', 'Solo un encargo se marca como entregado.');
+      if ((saved.deliveredAt !== null) === delivered) return { order: saved, isNew: false };
+      const { balanceCents } = orderBalance(orderTotal(saved.lines), saved.payments);
+      if (delivered && balanceCents !== 0) throw new PosError('CONFLICTO', `Falta cobrar ${formatMXN(balanceCents)} antes de entregarlo.`);
+      this.#setDelivered(tx, saved, delivered ? at : null, actor, at);
+      return { order: this.#require(tx, id), isNew: true };
+    }, { behavior: 'immediate' });
+  }
+
+  /** Cancela con motivo y devuelve todo lo pagado. Cuánto se devuelve de cada pago lo dice la base, no la petición. */
+  cancel(input: CancelInput): ChangedOrder {
+    const actor = this.#actor();
+    const at = new Date(this.now()).toISOString();
+    const reason = clean(input.reason);
+    if (reason === null) throw new PosError('VALIDACION', 'Escribe el motivo.');
+    return this.db.transaction((tx) => {
+      const saved = this.#require(tx, input.id);
+      if (saved.cancelledAt !== null && isSameCancel(saved, input)) return { order: saved, isNew: false };
+      this.#notCancelled(saved);
+      const totalCents = orderTotal(saved.lines);
+      if (!can(actor, cancelPermission(totalCents, saved.payments))) {
+        throw new PosError('SIN_PERMISO', 'Tu usuario no tiene permiso para cancelar este pedido.');
+      }
+
+      const pending = refundable(saved.payments);
+      const asked = new Map(input.refunds.map((refund) => [refund.paymentId, refund]));
+      if (asked.size !== input.refunds.length || asked.size !== pending.length || pending.some(({ payment }) => !asked.has(payment.id))) {
+        throw new PosError('CONFLICTO', 'Los pagos de este pedido cambiaron. Revisa cómo se devuelve cada uno.');
+      }
+      const station = requireStation(tx);
+      for (const { payment, cents } of pending) this.#insertRefund(tx, saved.id, payment.id, asked.get(payment.id)!, cents, actor, station, at);
+      tx.update(orders).set({ cancelledAt: at, cancelReason: reason, updatedAt: at }).where(eq(orders.id, saved.id)).run();
+      writeAudit(tx, {
+        action: 'pedido.cancelado', operatorId: actor.id, entity: 'orders', entityId: saved.id,
+        data: { folio: saved.folio, motivo: reason, total: totalCents, devuelto: sumCents(pending.map(({ cents }) => cents)) },
+      }, at);
+      return { order: this.#require(tx, saved.id), isNew: true };
+    }, { behavior: 'immediate' });
+  }
+
   get(id: string): Order {
     // En una transacción: renglones y pagos son del mismo momento.
-    const order = this.db.transaction((tx) => this.#find(tx, id));
-    if (!order) throw new PosError('NO_ENCONTRADO', 'Ese pedido no existe.');
-    return order;
+    return this.db.transaction((tx) => this.#require(tx, id));
+  }
+
+  /**
+   * Los pedidos abiertos, del más viejo al más nuevo: con saldo, o encargos sin entregar. Es la misma regla de `orderStatus`
+   * (@pos/core), dicha en SQL para no leer todos los pedidos.
+   */
+  listOpen(): Array<Omit<OrderSummary, 'kitchen'>> {
+    // `orders.id` va literal: en un SELECT de una sola tabla, drizzle escribe las columnas sin su tabla y `id` sería la del subselect.
+    const totalCents = sql<number>`(SELECT coalesce(sum(i.amount_cents), 0) FROM order_items i WHERE i.order_id = orders.id)`;
+    const paidCents = sql<number>`(SELECT coalesce(sum(CASE p.kind WHEN 'refund' THEN -p.amount_cents ELSE p.amount_cents END), 0) FROM payments p WHERE p.order_id = orders.id)`;
+    return this.db.select({
+      id: orders.id,
+      folio: orders.folio,
+      businessDate: orders.businessDate,
+      createdAt: orders.createdAt,
+      customerName: orders.customerName,
+      serviceType: orders.serviceType,
+      scheduledFor: orders.scheduledFor,
+      zoneName: sql<string | null>`(SELECT i.name FROM order_items i WHERE i.order_id = orders.id AND i.kind = 'delivery')`,
+      totalCents,
+      paidCents,
+    }).from(orders)
+      .where(and(isNull(orders.cancelledAt), sql`((${orders.scheduledFor} IS NOT NULL AND ${orders.deliveredAt} IS NULL) OR ${totalCents} <> ${paidCents})`))
+      .orderBy(asc(orders.createdAt), asc(orders.folio)).all()
+      .map(({ paidCents: paid, ...row }) => {
+        const net = [{ kind: 'payment' as const, amountCents: paid }];
+        return { ...row, balanceCents: orderBalance(row.totalCents, net).balanceCents, paymentStatus: paymentStatus(row.totalCents, net) };
+      });
+  }
+
+  /** Nombre de quien tomó la orden y de quien registró cada pago. */
+  operatorNames(order: Order): Record<string, string> {
+    const ids = [...new Set([order.operatorId, ...order.payments.map((p) => p.operatorId)])];
+    return Object.fromEntries(this.db.select({ id: operators.id, name: operators.name }).from(operators).where(inArray(operators.id, ids)).all().map((o) => [o.id, o.name]));
   }
 
   /** El papel de un pedido, siempre desde la base. La venta original y cualquier reimpresión pasan por aquí. */
@@ -205,6 +335,23 @@ export class OrderService {
   }
 
   // ---------------------------------------------------------------- privados: escribir
+
+  #actor(): CurrentOperator {
+    const actor = this.session.current();
+    if (!actor) throw new PosError('SIN_SESION', 'Inicia sesión para continuar.');
+    return actor;
+  }
+
+  #notCancelled(order: Order): void {
+    if (order.cancelledAt !== null) throw new PosError('CONFLICTO', `El pedido ${order.folio} ya está cancelado.`);
+  }
+
+  #setDelivered(tx: Tx, order: Order, deliveredAt: string | null, actor: CurrentOperator, at: string): void {
+    tx.update(orders).set({ deliveredAt, updatedAt: at }).where(eq(orders.id, order.id)).run();
+    writeAudit(tx, {
+      action: deliveredAt === null ? 'encargo.entregaDeshecha' : 'encargo.entregado', operatorId: actor.id, entity: 'orders', entityId: order.id, data: { folio: order.folio },
+    }, at);
+  }
 
   #scheduledFor(value: string | undefined): string | null {
     if (value === undefined) return null;
@@ -304,7 +451,31 @@ export class OrderService {
     }
   }
 
+  /** Devuelve `amountCents` de un pago, por su método o en efectivo. El tope se lee de la base en esta misma transacción. */
+  #insertRefund(
+    tx: Tx, orderId: string, paymentId: string, { id, method }: { readonly id: string; readonly method: PaymentMethod },
+    amountCents: number, actor: CurrentOperator, station: Station, at: string,
+  ): void {
+    const source = refundable(this.#payments(tx, orderId)).find(({ payment }) => payment.id === paymentId);
+    if (!source || amountCents > source.cents) throw new PosError('CONFLICTO', 'Ese pago ya se devolvió.');
+    if (method !== source.payment.method && method !== 'cash') throw new PosError('VALIDACION', 'Un pago se devuelve por su mismo método o en efectivo.');
+    if (tx.select({ id: payments.id }).from(payments).where(eq(payments.id, id)).get()) throw new PosError('CONFLICTO', 'Ese reembolso ya está registrado.');
+    tx.insert(payments).values({
+      id, orderId, ...station, kind: 'refund', method, amountCents, refundOf: paymentId, operatorId: actor.id, createdAt: at,
+    }).run();
+    writeAudit(tx, {
+      action: 'pago.reembolsado', operatorId: actor.id, entity: 'payments', entityId: id,
+      data: { pedido: orderId, pago: paymentId, metodo: method, monto: amountCents },
+    }, at);
+  }
+
   // ---------------------------------------------------------------- privados: leer
+
+  #require(tx: Reader, id: string): Order {
+    const order = this.#find(tx, id);
+    if (!order) throw new PosError('NO_ENCONTRADO', 'Ese pedido no existe.');
+    return order;
+  }
 
   #find(tx: Reader, id: string): Order | null {
     const row = tx.select().from(orders).where(eq(orders.id, id)).get();
@@ -314,12 +485,17 @@ export class OrderService {
       ...order,
       lines: tx.select().from(orderItems).where(eq(orderItems.orderId, id)).orderBy(asc(orderItems.position)).all()
         .map((item) => this.#toLine(tx, item)),
-      // Los pagos de un mismo cobro tienen la misma hora: rowid conserva el orden en que se capturaron.
-      payments: tx.select().from(payments).where(eq(payments.orderId, id)).orderBy(asc(payments.createdAt), asc(sql`rowid`)).all()
-        .map((p): Payment => ({
-          id: p.id, kind: p.kind, method: p.method, amountCents: p.amountCents, receivedCents: p.receivedCents, createdAt: p.createdAt, operatorId: p.operatorId,
-        })),
+      payments: this.#payments(tx, id),
     };
+  }
+
+  #payments(tx: Reader, orderId: string): Payment[] {
+    // Los pagos de un mismo cobro tienen la misma hora: rowid conserva el orden en que se capturaron.
+    return tx.select().from(payments).where(eq(payments.orderId, orderId)).orderBy(asc(payments.createdAt), asc(sql`rowid`)).all()
+      .map((p): Payment => ({
+        id: p.id, kind: p.kind, method: p.method, amountCents: p.amountCents, receivedCents: p.receivedCents,
+        ...(p.refundOf === null ? {} : { refundOf: p.refundOf }), createdAt: p.createdAt, operatorId: p.operatorId,
+      }));
   }
 
   #toLine(tx: Reader, item: typeof orderItems.$inferSelect): OrderLine {

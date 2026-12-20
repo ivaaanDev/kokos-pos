@@ -1,4 +1,4 @@
-import { ChevronRight, Clock, type LucideIcon } from 'lucide-react';
+import { ChevronRight, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Button } from 'react-aria-components';
 import { Emoji } from './Emoji';
 import { Icon } from './Icon';
@@ -29,7 +29,7 @@ export function OrderRow({ icon, name, detail, status, amount, amountLabel, need
         <span className="k-row__name">{name}</span>
         <span className="k-detail k-num k-truncate">{detail}</span>
       </span>
-      {needsKitchen && <span className="k-row__kitchen"><Icon icon={Clock} small />Mandar a cocina</span>}
+      {needsKitchen && <span className="k-row__kitchen"><Icon icon={TriangleAlert} small />Mandar a cocina</span>}
       <span className="k-row__status"><StatusLabel status={status} /></span>
       <span className="k-row__balance">
         <span className="k-amount">{amount}</span>

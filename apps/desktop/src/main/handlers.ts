@@ -57,6 +57,13 @@ export function buildHandlers(
 
     'orders.save': { permission: 'comanda.crear', run: (input) => sale.save(input) },
     'orders.charge': { permission: 'venta.cobrar', run: (input) => sale.charge(input) },
+    'orders.list': { run: () => sale.list() },
+    'orders.get': { run: ({ id }) => sale.detail(id) },
+    'orders.collect': { permission: 'venta.cobrar', run: (input) => sale.collect(input) },
+    'orders.setDelivered': { permission: 'comanda.crear', run: ({ id, delivered }) => { sale.setDelivered(id, delivered); return null; } },
+    // El permiso depende de si ya estaba pagado: lo revisa OrderService.
+    'orders.cancel': { run: (input) => sale.cancel(input) },
+    'orders.printBill': { permission: 'comanda.crear', run: ({ id }) => { sale.printBill(id); return null; } },
     'orders.sendKitchen': { permission: 'comanda.crear', run: ({ id }) => { sale.sendKitchen(id); return null; } },
     'orders.reprintKitchen': { permission: 'venta.reimprimir', run: ({ id }) => { sale.reprintKitchen(id); return null; } },
     'sale.get': { run: () => sale.state() },

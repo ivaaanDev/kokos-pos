@@ -3,6 +3,7 @@
 
 import type { DeliveryMode } from './catalog';
 import { assertCents, formatMXN, sumCents, type Cents } from './money';
+import type { Permission } from './permissions';
 
 // ---------------------------------------------------------------- tipos
 
@@ -30,6 +31,7 @@ export const ORDER_LIMITS = {
   note: 200,
   itemNote: 120,
   payments: 10,
+  cancelReason: 120,
 } as const;
 
 /** Anticipo mínimo de un encargo mientras el admin no ponga otro: $100. */
@@ -82,6 +84,8 @@ export interface Payment {
   readonly amountCents: Cents;
   /** Con cuánto pagó, solo en efectivo. */
   readonly receivedCents: Cents | null;
+  /** Solo en un reembolso: el pago que devuelve. */
+  readonly refundOf?: string;
   readonly createdAt: string;
   readonly operatorId: string;
 }
@@ -222,6 +226,28 @@ export const isBelowMinDeposit = (
   order: { readonly scheduledFor: string | null; readonly totalCents: Cents; readonly paidCents: Cents },
   minCents: Cents,
 ): boolean => order.scheduledFor !== null && order.paidCents < Math.min(minCents, order.totalCents);
+
+// ---------------------------------------------------------------- reembolsos
+
+export interface Refundable<P> {
+  readonly payment: P;
+  /** Lo que queda por devolver: el pago menos lo que ya se devolvió de él. */
+  readonly cents: Cents;
+}
+
+/** Los pagos con algo por devolver, en el orden en que se cobraron. */
+export function refundable<P extends Pick<Payment, 'id' | 'kind' | 'amountCents' | 'refundOf'>>(payments: readonly P[]): Array<Refundable<P>> {
+  return payments.filter((p) => p.kind === 'payment').flatMap((payment) => {
+    const cents = payment.amountCents - sumCents(payments.filter((p) => p.kind === 'refund' && p.refundOf === payment.id).map((p) => p.amountCents));
+    return cents > 0 ? [{ payment, cents }] : [];
+  });
+}
+
+/** Cancelar un pedido ya pagado por completo pide más que cancelar uno abierto. Uno de $0.00 no tiene nada pagado. */
+export function cancelPermission(totalCents: Cents, payments: readonly Movement[]): Permission {
+  const { paidCents, balanceCents } = orderBalance(totalCents, payments);
+  return paidCents > 0 && balanceCents <= 0 ? 'venta.cancelar' : 'comanda.cancelar';
+}
 
 // ---------------------------------------------------------------- estado
 

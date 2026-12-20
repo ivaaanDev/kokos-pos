@@ -2,7 +2,7 @@
 // La forma sale de Mostrador (devices/printer.ts). La implementación real es `PrintingService` (services/printing.ts),
 // que manda los bytes por un `PrintDriver`: el de Windows (raw-print.ts) o el simulado (fake-printer.ts).
 
-import type { PrintOutcome } from '@pos/contracts';
+import type { KitchenState, PrintOutcome } from '@pos/contracts';
 import type { TicketLine } from './escpos';
 
 /** Lo que sale en UN envío a la impresora (ADR-014). Sin ningún papel y con `drawer`, solo abre el cajón. */
@@ -12,12 +12,11 @@ export interface PrintJob {
   readonly ticket: readonly TicketLine[] | null;
   readonly kitchen: readonly TicketLine[] | null;
   readonly drawer: boolean;
-  /** De qué pedido son los papeles, para anotar si salieron. null: el de ejemplo, que no está en la base. */
+  /** De qué pedido son los papeles, para anotar si salieron. null: no se anota (el de ejemplo y la cuenta). */
   readonly order: { readonly id: string; readonly isReprint: boolean } | null;
 }
 
-/** La orden de cocina de un pedido: `pending` espera su turno o está atorada; `out` ya salió, o no se sabe; `never`, no ha salido. */
-export type KitchenState = 'pending' | 'out' | 'never';
+export type { KitchenState };
 
 export interface Printer {
   /** ¿Hay una impresora elegida en esta caja? */

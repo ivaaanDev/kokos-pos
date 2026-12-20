@@ -24,6 +24,13 @@ describe('un solo pago', () => {
     });
   });
 
+  it('en un pedido guardado cubre lo que resta, y el mínimo cuenta lo que ya se pagó', () => {
+    const resta = { ...encargo, totalCents: 24000, paidCents: 5000 };
+    expect(view(start(), resta)).toMatchObject({ amountField: '$240.00', paysInFull: true, isBelowMin: false });
+    expect(view(typed({ amountText: '40' }), resta)).toMatchObject({ paysInFull: false, isBelowMin: true });
+    expect(view(typed({ amountText: '50' }), resta)).toMatchObject({ paysInFull: false, isBelowMin: false });
+  });
+
   it('con tarjeta no viaja lo recibido', () => {
     expect(view(typed({ method: 'card' })).payments).toEqual([{ id: 'p1', method: 'card', amountCents: 41000 }]);
   });

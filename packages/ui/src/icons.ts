@@ -1,2 +1,2 @@
 // Los íconos que usan las pantallas. Salen de aquí para que lucide-react sea dependencia solo de @pos/ui (ADR-016).
-export { BookOpen, KeyRound, Plus, Settings, ShoppingBag, Users } from 'lucide-react';
+export { Bike, BookOpen, ClipboardList, KeyRound, Plus, Printer, ReceiptText, Settings, ShoppingBag, TriangleAlert, Users, Utensils } from 'lucide-react';

@@ -1,7 +1,7 @@
-import { Banknote, Bike, BookOpen, Calculator, ClipboardList, KeyRound, Pencil, Settings, ShoppingBag, Store, Users, Utensils } from 'lucide-react';
+import { Banknote, Bike, BookOpen, Calculator, ClipboardList, KeyRound, Pencil, Printer, ReceiptText, Settings, ShoppingBag, Store, Users, Utensils } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AddedPayment, Button, Card, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, InlineMessage, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo,
+  AddedPayment, Button, Card, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, InlineMessage, MenuButton, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo,
   OrderLine, OrderRow, PaymentMethod, ProductTile, Quantity, SearchField, Sidebar, StatusBar, StatusLabel, TextField, tokens, useNotices, UserMenu,
   type ColorToken, type NoticeItem, type PaymentMethodId, type Theme,
 } from '../index';
@@ -232,6 +232,13 @@ export function Gallery() {
             <NavTab icon={BookOpen}>Menú</NavTab>
           </Sidebar>
         </div>
+      </Group>
+
+      <Group title="Menú de acciones">
+        <MenuButton items={[
+          { id: 'cuenta', label: 'Imprimir cuenta', icon: ReceiptText, onPress: noop },
+          { id: 'cocina', label: 'Reimprimir cocina', icon: Printer, onPress: noop },
+        ]}>Imprimir</MenuButton>
       </Group>
 
       <Group title="Barra de estado">

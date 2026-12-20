@@ -3,7 +3,10 @@
 // siempre los decide main con la base de datos.
 
 import { z } from 'zod';
-import { DELIVERY_MODES, FOOD_EMOJI, ORDER_LIMITS, PAYMENT_METHODS, ROLES, SERVICE_TYPES, type DeliveryMode, type Role } from '@pos/core';
+import {
+  DELIVERY_MODES, FOOD_EMOJI, ORDER_LIMITS, PAYMENT_METHODS, ROLES, SERVICE_TYPES,
+  type DeliveryMode, type Order, type PaymentMethod, type PaymentStatus, type Role, type ServiceType,
+} from '@pos/core';
 import type { Channel, EventName } from './channels';
 
 const channel = <Output>() => <Input extends z.ZodType>(input: Input) => ({ input, output: null as unknown as Output });
@@ -87,15 +90,42 @@ const PaymentCapture = z.strictObject({
   receivedCents: PaidAmount.optional(),
 });
 export type PaymentCaptureInput = z.input<typeof PaymentCapture>;
+const CapturedPayments = z.array(PaymentCapture).min(1, 'Agrega un pago.').max(ORDER_LIMITS.payments, `Máximo ${ORDER_LIMITS.payments} pagos por cobro.`);
 /** El cobro de un pedido nuevo. Sin total ni cambio: los calcula main, y un campo de más se rechaza. */
 export const ChargeRequest = z.strictObject({
   order: SavableOrder,
-  payments: z.array(PaymentCapture).min(1, 'Agrega un pago.').max(ORDER_LIMITS.payments, `Máximo ${ORDER_LIMITS.payments} pagos por cobro.`),
+  payments: CapturedPayments,
   /** El cajero cobra el pedido completo: si los pagos no suman el total de main, CONFLICTO con el total nuevo. */
   paysInFull: z.boolean(),
   printTicket: z.boolean(),
 });
 export type ChargeInput = z.input<typeof ChargeRequest>;
+
+/** El cobro del saldo de un pedido guardado. Con `paysInFull`, los pagos deben sumar lo que resta según main. */
+export const CollectRequest = z.strictObject({
+  id: Id,
+  payments: CapturedPayments,
+  paysInFull: z.boolean(),
+  /** Solo en un encargo que queda pagado. */
+  markDelivered: z.boolean(),
+  printTicket: z.boolean(),
+});
+export type CollectInput = z.input<typeof CollectRequest>;
+
+/** Cancelar un pedido. Qué se devuelve lo calcula main; la ventana solo dice cómo se devuelve cada pago. */
+export const CancelRequest = z.strictObject({
+  id: Id,
+  reason: z.string().trim().min(1, 'Escribe el motivo.').max(ORDER_LIMITS.cancelReason, `El motivo: máximo ${ORDER_LIMITS.cancelReason} caracteres.`),
+  /** Uno por cada pago con algo por devolver. */
+  refunds: z.array(z.strictObject({
+    /** Nace al abrir «Cancelar» y se conserva en los reintentos. */
+    id: Id,
+    paymentId: Id,
+    /** El método del pago, o efectivo. */
+    method: z.enum(PAYMENT_METHODS),
+  })).max(200),
+});
+export type CancelInput = z.input<typeof CancelRequest>;
 
 // ---------------------------------------------------------------- tipos de salida
 
@@ -257,6 +287,56 @@ export interface ChargedOrder extends SavedOrder {
   readonly changeCents: number | null;
 }
 
+/** La orden de cocina de un pedido: `pending` espera su turno o está atorada; `out` ya salió, o no se sabe; `never`, no ha salido. */
+export type KitchenState = 'pending' | 'out' | 'never';
+
+/** Un pedido abierto, para la lista de Comandas. Los importes los calcula main. */
+export interface OrderSummary {
+  readonly id: string;
+  readonly folio: number;
+  /** Día en que se tomó. El folio se repite cada día. */
+  readonly businessDate: string;
+  readonly createdAt: string;
+  readonly customerName: string;
+  readonly serviceType: ServiceType;
+  /** Solo en domicilio. */
+  readonly zoneName: string | null;
+  readonly scheduledFor: string | null;
+  readonly totalCents: number;
+  readonly balanceCents: number;
+  readonly paymentStatus: PaymentStatus;
+  readonly kitchen: KitchenState;
+}
+
+export interface OrderDetail {
+  readonly order: Order;
+  readonly totalCents: number;
+  readonly paidCents: number;
+  readonly balanceCents: number;
+  readonly paymentStatus: PaymentStatus;
+  readonly kitchen: KitchenState;
+  /** Nombre de quien tomó la orden y de quien cobró, por su id. */
+  readonly operators: Readonly<Record<string, string>>;
+}
+
+export interface CollectedOrder {
+  readonly folio: number;
+  readonly papers: PaperStatus;
+  readonly balanceCents: number;
+  /** Como en `ChargedOrder`. */
+  readonly changeCents: number | null;
+  readonly isDelivered: boolean;
+}
+
+export interface CancelledOrder {
+  readonly folio: number;
+  /** `none`: no había nada que imprimir ni cajón que abrir, o es un reintento. */
+  readonly papers: PaperStatus;
+  readonly refunds: ReadonlyArray<{ readonly method: PaymentMethod; readonly amountCents: number }>;
+  /** Lo que hay que sacar del cajón. */
+  readonly cashCents: number;
+}
+
 /** Desde cuánto se acepta el anticipo de un encargo sin avisar. */
 export interface MinDeposit {
   readonly cents: number;
@@ -342,6 +422,20 @@ export const contract = {
   'orders.save': channel<SavedOrder>()(SavableOrder),
   /** Guarda y cobra un pedido nuevo, todo o nada. Pide `venta.cobrar`. Los reintentos, como en `orders.save`. */
   'orders.charge': channel<ChargedOrder>()(ChargeRequest),
+  /** Los pedidos abiertos: con saldo, o encargos sin entregar. Con sesión. */
+  'orders.list': channel<OrderSummary[]>()(Empty),
+  'orders.get': channel<OrderDetail>()(z.object({ id: Id })),
+  /** Cobra el saldo de un pedido guardado, todo o nada. Pide `venta.cobrar`. Repetir los mismos pagos no cobra ni imprime otra vez. */
+  'orders.collect': channel<CollectedOrder>()(CollectRequest),
+  /** Marca un encargo pagado como entregado, o lo deshace. Pide `comanda.crear`. Repetirlo no cambia nada. */
+  'orders.setDelivered': channel<null>()(z.object({ id: Id, delivered: z.boolean() })),
+  /**
+   * Cancela y devuelve lo pagado, todo o nada. Pide `venta.cancelar` si estaba pagado completo; si no, `comanda.cancelar`.
+   * Repetir la misma petición responde lo guardado, sin otro reembolso, papel ni cajón; con otra, CONFLICTO.
+   */
+  'orders.cancel': channel<CancelledOrder>()(CancelRequest),
+  /** «Imprimir cuenta»: no cobra ni abre el cajón. Pide `comanda.crear`. */
+  'orders.printBill': channel<null>()(z.object({ id: Id })),
   /** La orden de cocina que nunca salió. Pide `comanda.crear`. Si ya salió, o está en espera o atorada, CONFLICTO. */
   'orders.sendKitchen': channel<null>()(z.object({ id: Id })),
   /** La que ya salió, completa y con «REIMPRESIÓN». Pide `venta.reimprimir`. Si nunca salió, o está en espera o atorada, CONFLICTO. */
@@ -393,6 +487,8 @@ export interface EventPayloads {
   'session.changed': CurrentOperator | null;
   /** Cambió el estado de la impresora o sus avisos. */
   'printer.changed': PrinterStatus;
+  /** Cambió un pedido, o se supo si salió su orden de cocina. Sin datos: quien lo necesite los pide. */
+  'orders.changed': null;
   /** Cambió el último respaldo o su carpeta. Trae rutas: main solo lo manda si la sesión tiene `config.admin`. */
   'backup.changed': BackupStatus;
 }

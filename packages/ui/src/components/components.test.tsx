@@ -4,7 +4,7 @@ import { LogOut, Users, Utensils } from 'lucide-react';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
-  AddedPayment, Button, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, InlineMessage, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo, OrderLine, OrderRow,
+  AddedPayment, Button, CatalogRow, Checkbox, Chip, ChipGroup, Dialog, InlineMessage, MenuButton, ModifierTile, NavTab, NoticeRegion, OptionGroup, OrderInfo, OrderLine, OrderRow,
   PaymentMethod, ProductTile, Quantity, SearchField, Sidebar, StatusBar, StatusLabel, TextField, UserMenu,
 } from '../index';
 
@@ -297,6 +297,17 @@ test('UserMenu: se abre con el nombre, hace lo que se toca y se cierra', () => {
   expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Cambiar usuario', 'Cerrar sesión']);
   fireEvent.click(screen.getByRole('menuitem', { name: 'Cerrar sesión' }));
   expect(logout).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('menu')).toBeNull();
+});
+
+test('MenuButton: abre sus acciones, hace la que se toca y se cierra', () => {
+  const print = vi.fn();
+  render(<MenuButton items={[{ id: 'cuenta', label: 'Imprimir cuenta', icon: Users, onPress: print }, { id: 'cocina', label: 'Reimprimir cocina', icon: LogOut, onPress: vi.fn() }]}>Imprimir</MenuButton>);
+  fireEvent.click(screen.getByRole('button', { name: 'Imprimir' }));
+  expect(screen.getByRole('menu', { name: 'Imprimir' })).toBeTruthy();
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Imprimir cuenta', 'Reimprimir cocina']);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Imprimir cuenta' }));
+  expect(print).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('menu')).toBeNull();
 });
 

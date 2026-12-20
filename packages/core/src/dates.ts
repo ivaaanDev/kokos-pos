@@ -60,6 +60,12 @@ export function formatDate(iso: string): string {
   return `${weekday} ${day} ${MONTHS[month - 1]} ${year}`;
 }
 
+/** «sáb 19 dic», para listas. El año solo se dice si no es el de `nowIso`. */
+export function formatShortDate(iso: string, nowIso: string): string {
+  const full = formatDate(iso);
+  return localParts(iso).year === localParts(nowIso).year ? full.slice(0, full.lastIndexOf(' ')) : full;
+}
+
 /** «2:30 p. m.». */
 export function formatTime(iso: string): string {
   const { hour, minute } = localParts(iso);
