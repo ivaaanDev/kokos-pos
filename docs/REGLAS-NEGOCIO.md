@@ -141,6 +141,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Contenido del ticket del cliente:** nombre del negocio, tipo de servicio (comer aquí, pasa a recoger o domicilio), folio, fecha, cliente, zona, nota, cada artículo con sus especialidades y extras, total y pagos (ver «Pagos»).
 - **Orden de cocina:** folio grande, cliente, domicilio o mesa, nota, artículos con sus modificadores, sin precios.
 - **Todo papel de cocina de otro día lleva su fecha:** «PEDIDO DEL» y el día, en grande junto al folio, porque ese número puede ser también el de un pedido de hoy. Vale para «Mandar a cocina», «Reimprimir cocina», «CANCELADO» y «CAMBIO A UNA ORDEN». Los de hoy salen sin eso.
+  - **En un encargo** la única fecha en grande es la de «ENCARGO PARA». La fecha del pedido va siempre en un renglón chico, «Pedido el lun 14 dic 2026», aunque sea de otro día.
 - **Reimprimir ticket** (`venta.reimprimir`, desde Ventas): dice «REIMPRESIÓN», no imprime cocina ni abre el cajón. También sale el de un pedido cancelado. **Cambia:** sale de los datos guardados, con la misma función que la venta original.
 - **Cobrar el saldo de un pedido guardado:** ticket según la casilla y cajón si entró efectivo. No repite la orden de cocina.
 - **Imprimir cuenta** (`comanda.crear`): dice «CUENTA, no es comprobante de pago». No cobra ni abre el cajón.

@@ -162,12 +162,14 @@ describe('cocina de un pedido de otro día', () => {
     expect(paper(id, { paper: 'cocina', printedAt: NEXT_DAY })).toMatch(/CANCELADO[^]*PEDIDO DEL\n# {4}lun 14 dic 2026/);
   });
 
-  it('en un encargo la fecha del pedido sale una sola vez', () => {
-    const text = paper(encargo(), { paper: 'cocina', printedAt: '2026-12-19T18:00:00.000Z' });
-    expect(text).toContain(DATED);
-    expect(text).toContain('ENCARGO PARA\n#sáb 19 dic 2026\n#2:30 p. m.');
-    expect(text).not.toContain('Pedido el');
-    expect(text.match(/14 dic/g)).toHaveLength(1);
+  it('en un encargo solo la entrega va en grande; la fecha del pedido, en chico, igual que si se imprime ese día', () => {
+    const id = encargo();
+    const text = paper(id, { paper: 'cocina', printedAt: '2026-12-19T18:00:00.000Z' });
+    expect(text).toContain('ENCARGO PARA\n#sáb 19 dic 2026\n#2:30 p. m.\nPedido el lun 14 dic 2026\n');
+    expect(text).not.toContain('PEDIDO DEL');
+    expect(text).toBe(paper(id, { paper: 'cocina', printedAt: SAME_DAY }));
+    cancel(id);
+    expect(paper(id, { paper: 'cocina', printedAt: NEXT_DAY })).toMatch(/CANCELADO[^]*\nPedido el lun 14 dic 2026\n/);
   });
 });
 
@@ -296,6 +298,9 @@ describe('cambio a una orden', () => {
   it('de otro día lleva su fecha', () => {
     const id = simple({ serviceType: 'dine_in', customerName: 'Mesa 3' });
     expect(change(id, { customerName: 'Mesa 5' }, NEXT_DAY)).toContain(`CAMBIO A UNA ORDEN\n${DATED}\n                   COMER AQUÍ\n`);
+    const encargado = change(simple({ scheduledFor: '2026-12-19T20:30:00.000Z' }), { customerName: 'Laura', scheduledFor: '2026-12-19T20:30:00.000Z' }, NEXT_DAY);
+    expect(encargado).toContain('ENCARGO PARA\n#sáb 19 dic 2026\n#2:30 p. m.\nPedido el lun 14 dic 2026\n');
+    expect(encargado).not.toContain('PEDIDO DEL');
   });
 
   it('solo cambian los datos: «CAMBIO», con lo nuevo y lo de antes', () => {

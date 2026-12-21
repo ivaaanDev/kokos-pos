@@ -4,7 +4,7 @@
 
 **Último commit en develop:** feat(desktop): corte con foto, firmas y cortes anteriores (E3b) (#20).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E4a hecha en `feat/e4-ventas`; faltan la prueba a mano de Ivan y mezclarla.
+**Tarea en curso:** E4a hecha en `feat/e4-ventas`; probada a mano, con PR a `develop`; falta mezclarla.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -170,7 +170,7 @@
   - **Canales:** `history.day`, `history.search` y `history.order` (`venta.verDelDia`), y `orders.reprintTicket` (`venta.reimprimir`). Se llaman `history.*` porque `sale.*` es el pedido en curso. Cancelar es el `orders.cancel` de la E2a, sin cambios.
   - **`HistoryService`** (`services/history.ts`): solo lee. El SELECT de la lista (`services/order-summaries.ts`) es el mismo de Comandas.
   - **`@pos/core`:** `dayRange`, `paymentTotals` (la misma cuenta del corte) y `matchesOrder`.
-  - **Papel:** `printedAt` en los papeles de cocina, para «PEDIDO DEL» (ADR-015); `reprintTicketJob`.
+  - **Papel:** `printedAt` en los papeles de cocina, para «PEDIDO DEL», que no sale en un encargo (ADR-015); `reprintTicketJob`.
   - **Ventana** (`historial/`): `Ventas`, `VentaDetalle`, `useHistorial` y `resumen.ts` (funciones puras).
   - **Medido en Fedora con 20,000 pedidos:** un día, 1–3 ms; buscar detiene main ~0.1 s, por eso espera a que se deje de escribir.
   - **Pruebas:** unitarias de cada parte (`history.test.ts`, `resumen.test.ts`) y e2e `ventas.spec.ts`.
@@ -197,7 +197,7 @@
 - **Editar (E2b):** que el papel «CAMBIO A UNA ORDEN» se lea bien en la cocina; y con la impresora apagada al guardar, que «Cancelar impresión» deje «A cocina le falta el último cambio».
 - **Caja (E3a):** que el cajón abra al abrir la caja con fondo, y con una entrada y una salida.
 - **Corte (E3b):** que el cajón abra al empezar a contar, que el papel se lea bien y que haya espacio para firmar.
-- **Ventas (E4a):** reimprimir el ticket de una venta en efectivo sin que abra el cajón, y que «PEDIDO DEL» se lea bien en un papel de cocina de otro día.
+- **Ventas (E4a):** reimprimir el ticket de una venta en efectivo sin que abra el cajón, y que «PEDIDO DEL» se lea bien en un papel de cocina de otro día (en un encargo no sale).
 
 **Técnicos:**
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
