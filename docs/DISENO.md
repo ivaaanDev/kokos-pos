@@ -97,6 +97,16 @@ Los datos sucios del catálogo («gd promo», «PIzza Personal», «jamon», «P
 - **«Por cobrar»** va aparte y nunca se suma al ingreso.
 - **Corte ciego:** solo lo contado y «La diferencia la revisa quien tenga permiso», también al confirmar el cierre.
 
+### Ventas
+
+Figma no la tiene (E4a). Usa la lista y el panel de Comandas.
+
+- **Pestaña «Ventas»,** solo con `venta.verDelDia`. Va después de Corte, lejos de «Venta» y con otro ícono, porque se parecen.
+- **Arriba:** día anterior, fecha, día siguiente, «Hoy» y el buscador, que mira todos los días.
+- **Izquierda:** el dinero del día, con cobrado, reembolsos y lo que queda por método; debajo, «Pedidos del día» y «De otro día, con pagos de este», del más nuevo al más viejo. Al buscar, solo «De todos los días»: los 50 más nuevos, y avisa si hay más.
+- **Derecha:** renglones, pagos (cuándo, quién y en qué caja), papeles y, si se canceló, el motivo.
+- **Botones:** «Imprimir» trae el ticket y, según su estado, la cocina. «Cancelar pedido» va abajo y aparte, solo en los cerrados. Uno abierto lleva «Ver en Comandas».
+
 ### Marco de la caja
 
 - **Barra de estado**, siempre visible abajo: sucursal, impresora («Impresora conectada» o «Impresora desconectada», con punto de color y texto; no dice «lista» porque la caja no sabe si hay papel, ADR-015), el lugar reservado para la nube y la hora con la fecha.

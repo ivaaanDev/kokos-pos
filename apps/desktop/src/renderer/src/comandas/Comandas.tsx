@@ -6,6 +6,7 @@ import type { CurrentOperator, OrderDetail, OrderSummary } from '@pos/contracts'
 import { Bike, Chip, ChipGroup, ClipboardList, Icon, OrderRow, SearchField, ShoppingBag, Utensils, type NoticeInput } from '@pos/ui';
 import type { WhenOpen } from '../corte/useCaja';
 import { call, errorMessage } from '../lib/ipc';
+import { useNow } from '../lib/useNow';
 import { CobroDialog } from '../venta/CobroDialog';
 import { CancelarDialog } from './CancelarDialog';
 import { cancelledNotice, collectedNotice } from './textos';
@@ -17,16 +18,6 @@ const ICONS = { dine_in: Utensils, pickup: ShoppingBag, delivery: Bike } as cons
 const FILTERS: ReadonlyArray<{ readonly id: Filter; readonly name: string }> = [
   { id: 'todas', name: 'Todas' }, { id: 'mesas', name: 'Mesas' }, { id: 'comandas', name: 'Comandas' }, { id: 'encargos', name: 'Encargos' },
 ];
-
-/** La hora, para que a medianoche los encargos cambien de grupo solos. */
-function useNow(): string {
-  const [now, setNow] = useState(() => new Date().toISOString());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date().toISOString()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /** El pedido que se acaba de editar, con el cambio si se cobró. */
 export interface Landing { readonly id: string; readonly changeCents: number | null }

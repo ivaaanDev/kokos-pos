@@ -56,7 +56,7 @@ test.beforeAll(async () => {
   await crear('catalog.saveZone', { name: 'Fuera', costCents: 5000, chargeMode: 'per_item' });
   // Venta lee el catálogo al entrar.
   await page.getByRole('button', { name: 'Ajustes' }).click();
-  await page.getByRole('button', { name: 'Venta' }).click();
+  await page.getByRole('button', { name: 'Venta', exact: true }).click();
 });
 
 test.afterAll(async () => {
@@ -214,7 +214,7 @@ test('el pedido en curso sigue al ir al Menú y al cambiar de usuario; sin coman
   expect(await invoke(page, 'users.create', { name: BETO.name, role: 'personal', password: BETO.temporal, permissions: ['venta.cobrar'] })).toMatchObject({ ok: true });
   await producto(/Refresco/).click();
   await page.getByRole('button', { name: 'Menú' }).click();
-  await page.getByRole('button', { name: 'Venta' }).click();
+  await page.getByRole('button', { name: 'Venta', exact: true }).click();
   await total('$50.00');
 
   await salir(page);

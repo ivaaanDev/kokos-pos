@@ -14,7 +14,7 @@ export function newOrderJob(order: Order, { printTicket }: { readonly printTicke
   return {
     label: `Pedido ${order.folio}`,
     ticket: printTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
-    kitchen: order.scheduledFor === null ? buildReceipt(order, { paper: 'cocina' }) : null,
+    kitchen: order.scheduledFor === null ? buildReceipt(order, { paper: 'cocina', printedAt: order.createdAt }) : null,
     drawer: order.payments.some((p) => p.kind === 'payment' && p.method === 'cash'),
     order: { id: order.id, isReprint: false, revision: order.kitchenRevision },
   };
@@ -32,13 +32,13 @@ export function savedOrderJob(order: Order): PrintJob | null {
  * La orden de cocina, completa: «Mandar a cocina» y, con `isReprint`, «Reimprimir cocina». Al mandar un domicilio por
  * primera vez sale también el ticket que se lleva el repartidor. Nunca abre el cajón.
  */
-export function kitchenJob(order: Order, { isReprint }: { readonly isReprint: boolean }): PrintJob {
+export function kitchenJob(order: Order, { isReprint, printedAt }: { readonly isReprint: boolean; readonly printedAt: string }): PrintJob {
   const owes = orderBalance(orderTotal(order.lines), order.payments).balanceCents > 0;
   const needsTicket = !isReprint && order.serviceType === 'delivery' && (order.scheduledFor !== null || owes);
   return {
     label: `Pedido ${order.folio}`,
     ticket: needsTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
-    kitchen: buildReceipt(order, { paper: 'cocina', reprint: isReprint }),
+    kitchen: buildReceipt(order, { paper: 'cocina', reprint: isReprint, printedAt }),
     drawer: false,
     order: { id: order.id, isReprint, revision: order.kitchenRevision },
   };
@@ -55,17 +55,30 @@ export function collectedJob(order: Order, { printTicket, hasCash }: { readonly 
   };
 }
 
+/** El ticket del cliente otra vez, con los pagos de ahora. Sin cocina y sin cajón, aunque se haya pagado en efectivo. */
+export function reprintTicketJob(order: Order): PrintJob {
+  return {
+    label: `Pedido ${order.folio}`,
+    ticket: buildReceipt(order, { paper: 'ticket', reprint: true }),
+    kitchen: null,
+    drawer: false,
+    order: { id: order.id, isReprint: true, revision: order.kitchenRevision },
+  };
+}
+
 /** «Imprimir cuenta»: no es un comprobante, así que no se anota como ticket. Nunca abre el cajón. */
 export function billJob(order: Order): PrintJob {
   return { label: `Cuenta del pedido ${order.folio}`, ticket: buildReceipt(order, { paper: 'cuenta' }), kitchen: null, drawer: false, order: null };
 }
 
 /** Un pedido cancelado: «CANCELADO» en cocina, si ya tenía la orden, y el cajón si se devuelve efectivo. */
-export function cancelledJob(order: Order, { tellKitchen, hasCash }: { readonly tellKitchen: boolean; readonly hasCash: boolean }): PrintJob {
+export function cancelledJob(
+  order: Order, { tellKitchen, hasCash, printedAt }: { readonly tellKitchen: boolean; readonly hasCash: boolean; readonly printedAt: string },
+): PrintJob {
   return {
     label: `Pedido ${order.folio}`,
     ticket: null,
-    kitchen: tellKitchen ? buildReceipt(order, { paper: 'cocina' }) : null,
+    kitchen: tellKitchen ? buildReceipt(order, { paper: 'cocina', printedAt }) : null,
     drawer: hasCash,
     order: { id: order.id, isReprint: false, revision: order.kitchenRevision },
   };
@@ -87,7 +100,9 @@ export interface EditedJob {
  */
 export function editedJob(
   before: Order, order: Order,
-  { state, printTicket, hasCash }: { readonly state: KitchenState; readonly printTicket: boolean | null; readonly hasCash: boolean },
+  { state, printTicket, hasCash, printedAt }: {
+    readonly state: KitchenState; readonly printTicket: boolean | null; readonly hasCash: boolean; readonly printedAt: string;
+  },
 ): EditedJob {
   const isEmpty = kitchenDiff(before, order).isEmpty;
   const kitchen = isEmpty || (state === 'never' && order.scheduledFor !== null) ? 'none' : state === 'out' || state === 'pending' ? 'change' : 'full';
@@ -101,7 +116,7 @@ export function editedJob(
     job: {
       label: `Pedido ${order.folio}`,
       ticket: needsTicket ? buildReceipt(order, { paper: 'ticket' }) : null,
-      kitchen: kitchen === 'none' ? null : buildReceipt(order, kitchen === 'change' ? { paper: 'cambio', before } : { paper: 'cocina', reprint: isReprint }),
+      kitchen: kitchen === 'none' ? null : buildReceipt(order, kitchen === 'change' ? { paper: 'cambio', before, printedAt } : { paper: 'cocina', reprint: isReprint, printedAt }),
       drawer: hasCash,
       order: { id: order.id, isReprint, revision: order.kitchenRevision, isChange: kitchen === 'change' },
     },

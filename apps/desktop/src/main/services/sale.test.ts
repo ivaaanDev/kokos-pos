@@ -221,6 +221,40 @@ describe('la orden de cocina de un pedido guardado', () => {
   });
 });
 
+describe('reimprimir el ticket', () => {
+  it('dice «REIMPRESIÓN», sin cocina ni cajón aunque sea en efectivo; también el de uno cancelado', () => {
+    const id = crypto.randomUUID();
+    sale.save(draft({ id }));
+    service.collect({ id, payments: [{ id: crypto.randomUUID(), method: 'cash', amountCents: 18000 }], paysInFull: true, markDelivered: false });
+    t.db.update(orders).set({ cancelledAt: '2026-12-15T00:00:00.000Z', cancelReason: 'ya no lo quiso' }).run();
+    jobs = [];
+    sale.reprintTicket(id);
+    expect(jobs).toMatchObject([{ kitchen: null, drawer: false, order: { id, isReprint: true } }]);
+    expect(text(jobs[0]!.ticket)).toMatch(/REIMPRESIÓN[^]*CANCELADO|CANCELADO[^]*REIMPRESIÓN/);
+    expect(t.audited).toEqual([expect.objectContaining({ action: 'ticket.reimpreso', entityId: id, data: { folio: 1 } })]);
+  });
+
+  it('sin impresora, o si no existe, lo dice y no deja nada en la bitácora', () => {
+    const id = crypto.randomUUID();
+    sale.save(draft({ id }));
+    printer.configured = false;
+    expect(() => sale.reprintTicket(id)).toThrow('No hay impresora elegida en esta caja.');
+    expect(() => sale.reprintTicket(crypto.randomUUID())).toThrow(expect.objectContaining({ code: 'NO_ENCONTRADO' }));
+    expect(t.audited).toEqual([]);
+  });
+});
+
+it('los papeles de cocina llevan la fecha si se imprimen otro día, según el reloj de la caja', () => {
+  const id = crypto.randomUUID();
+  sale.save(draft({ id }));
+  printer.kitchenState.mockReturnValue('out');
+  const later = new SaleService({
+    orders: service, printer, session: { current: () => ({ id: 'rosa' }) }, audit: t.audit, log, now: () => Date.parse('2026-12-16T18:00:00.000Z'),
+  });
+  later.reprintKitchen(id);
+  expect(text(jobs[1]!.kitchen)).toMatch(/PEDIDO DEL\s+lun 14 dic 2026/);
+});
+
 describe('un pedido guardado', () => {
   const ENTREGA = '2026-12-19T20:30:00.000Z';
   const changed = vi.fn();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCashCut, cashDifference, compareCash, redactCashCut, redactSnapshot, withdrawalCheck, type CashCutView, type CashMovementView, type CashSnapshot } from './cash';
+import { buildCashCut, cashDifference, compareCash, paymentTotals, redactCashCut, redactSnapshot, withdrawalCheck, type CashCutView, type CashMovementView, type CashSnapshot } from './cash';
 
 const move = (type: 'entrada' | 'salida', amountCents: number): CashMovementView => ({
   id: `${type}-${amountCents}`, type, kind: type === 'salida' ? 'gasto' : null, amountCents, reason: 'prueba', operatorName: 'Rosa', createdAt: '2026-12-14T18:00:00.000Z',
@@ -39,6 +39,13 @@ describe('buildCashCut', () => {
     expect(buildCashCut({ openingCents: 50_000, movements: [], payments: [] }).expectedCents).toBe(50_000);
     expect(buildCashCut({ openingCents: 0, movements: [], payments: [] }).expectedCents).toBe(0);
   });
+});
+
+it('paymentTotals: cobrado y devuelto por método, y lo que queda', () => {
+  expect(paymentTotals([pay('cash', 10_000), pay('card', 5_000), pay('cash', 1), refund('card', 7_000)])).toEqual({
+    collected: { cash: 10_001, card: 5_000, transfer: 0 }, refunded: { cash: 0, card: 7_000, transfer: 0 }, netCents: 8_001,
+  });
+  expect(paymentTotals([])).toMatchObject({ netCents: 0 });
 });
 
 describe('redactCashCut', () => {

@@ -22,11 +22,13 @@ import {
 import type { TicketLine } from '../devices/escpos';
 
 export type ReceiptOptions =
-  | { readonly paper: 'ticket' | 'cocina'; readonly reprint?: boolean }
+  | { readonly paper: 'ticket'; readonly reprint?: boolean }
+  /** `printedAt`: cuándo se imprime (ISO). Si el pedido es de otro día, el papel lo dice: su folio se repite. */
+  | { readonly paper: 'cocina'; readonly printedAt: string; readonly reprint?: boolean }
   /** «Imprimir cuenta»: lo que se debe, sin cobrar. */
   | { readonly paper: 'cuenta' }
   /** Solo lo que cocina no sabe de una edición. `before`: el pedido antes de ella. */
-  | { readonly paper: 'cambio'; readonly before: Order };
+  | { readonly paper: 'cambio'; readonly printedAt: string; readonly before: Order };
 
 const BUSINESS_NAME = "KOKO'S PIZZA";
 const SERVICE: Readonly<Record<ServiceType, string>> = { dine_in: 'COMER AQUÍ', pickup: 'PASA A RECOGER', delivery: 'DOMICILIO' };
@@ -40,13 +42,13 @@ const big = (text: string): TicketLine => ({ text, bold: true, double: true });
 const upper = (text: string): string => text.toLocaleUpperCase('es-MX');
 
 export function buildReceipt(order: Order, options: ReceiptOptions): TicketLine[] {
-  if (options.paper === 'cambio') return kitchenChange(options.before, order);
+  if (options.paper === 'cambio') return kitchenChange(options.before, order, options.printedAt);
   const reprint = options.paper !== 'cuenta' && options.reprint === true;
   const marks = [
     ...(reprint ? [title('REIMPRESIÓN')] : []),
     ...(order.cancelledAt !== null ? [bigTitle('CANCELADO')] : []),
   ];
-  return options.paper === 'cocina' ? kitchen(order, marks) : customer(order, marks, options.paper === 'cuenta');
+  return options.paper === 'cocina' ? kitchen(order, marks, options.printedAt) : customer(order, marks, options.paper === 'cuenta');
 }
 
 // ---------------------------------------------------------------- ticket del cliente y cuenta
@@ -117,16 +119,27 @@ function money(order: Order): TicketLine[] {
 
 // ---------------------------------------------------------------- orden de cocina
 
+const isFromAnotherDay = (order: Order, printedAt: string): boolean => businessDate(printedAt) !== order.businessDate;
+
+/** El folio se cuenta por día: el de otro día puede ser también el de un pedido de hoy, así que lleva su fecha en grande. */
+const kitchenFolio = (order: Order, printedAt: string): TicketLine[] => [
+  bigTitle(`FOLIO ${order.folio}`),
+  ...(isFromAnotherDay(order, printedAt) ? [title('PEDIDO DEL'), bigTitle(formatDate(order.createdAt))] : []),
+];
+
+/** Un encargo dice siempre cuándo se pidió: aquí, si se imprime ese mismo día; si no, ya va junto al folio. */
+const kitchenSchedule = (order: Order, printedAt: string): TicketLine[] =>
+  scheduled(order, isFromAnotherDay(order, printedAt) ? [] : [{ text: `Pedido el ${formatDate(order.createdAt)}` }]);
+
 /** Sin precios ni pagos. */
-function kitchen(order: Order, marks: readonly TicketLine[]): TicketLine[] {
+function kitchen(order: Order, marks: readonly TicketLine[], printedAt: string): TicketLine[] {
   return [
     title('ORDEN DE COCINA'),
     ...marks,
-    bigTitle(`FOLIO ${order.folio}`),
+    ...kitchenFolio(order, printedAt),
     title(SERVICE[order.serviceType]),
     SEPARATOR,
-    // El folio de un encargo es del día en que se pidió: puede repetirse con uno de hoy.
-    ...scheduled(order, [{ text: `Pedido el ${formatDate(order.createdAt)}` }]),
+    ...kitchenSchedule(order, printedAt),
     big(order.customerName),
     ...delivery(order),
     ...(order.note ? [bold(`Nota: ${order.note}`)] : []),
@@ -137,15 +150,15 @@ function kitchen(order: Order, marks: readonly TicketLine[]): TicketLine[] {
 }
 
 /** El folio y la mesa o el cliente en grande; luego «AGREGADO», «QUITADO» y «CAMBIO», solo los que tengan algo. */
-function kitchenChange(before: Order, order: Order): TicketLine[] {
+function kitchenChange(before: Order, order: Order, printedAt: string): TicketLine[] {
   const { added, removed, info } = kitchenDiff(before, order);
   const section = (name: string, items: readonly TicketLine[]): TicketLine[] => (items.length > 0 ? [bigTitle(name), ...items, SEPARATOR] : []);
   return [
     title('CAMBIO A UNA ORDEN'),
-    bigTitle(`FOLIO ${order.folio}`),
+    ...kitchenFolio(order, printedAt),
     title(SERVICE[order.serviceType]),
     SEPARATOR,
-    ...scheduled(order, [{ text: `Pedido el ${formatDate(order.createdAt)}` }]),
+    ...kitchenSchedule(order, printedAt),
     big(order.customerName),
     SEPARATOR,
     ...section('AGREGADO', added.flatMap(kitchenItem)),

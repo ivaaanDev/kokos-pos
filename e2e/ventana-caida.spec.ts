@@ -47,7 +47,7 @@ test('si la ventana se cae, se recarga sola, lo avisa y la sesión sigue', async
     categoryId: category.data.id, name: 'Refresco 2 L', priceCents: 5000, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0,
   })).toMatchObject({ ok: true });
   await page.getByRole('button', { name: 'Ajustes' }).click();
-  await page.getByRole('button', { name: 'Venta' }).click();
+  await page.getByRole('button', { name: 'Venta', exact: true }).click();
   const refresco = page.getByRole('region', { name: 'Productos' }).getByRole('button', { name: /Refresco/ });
   await refresco.click();
   await page.getByRole('button', { name: 'Guardar comanda' }).click();

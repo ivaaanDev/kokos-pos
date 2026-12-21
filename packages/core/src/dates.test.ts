@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { businessDate, businessTime, businessToIso, formatDate, formatShortDate, formatTime } from './index';
+import { businessDate, businessTime, businessToIso, dayRange, formatDate, formatShortDate, formatTime } from './index';
 
 describe('fechas en la hora de la pizzería', () => {
   it('el día de negocio cambia a medianoche en México, no en UTC', () => {
@@ -34,6 +34,12 @@ describe('fechas en la hora de la pizzería', () => {
     expect(businessToIso('2020-07-01', '12:00')).toBe('2020-07-01T17:00:00.000Z'); // cuando había horario de verano
     const iso = '2026-12-20T01:05:00.000Z';
     expect(businessToIso(businessDate(iso), businessTime(iso))).toBe(iso);
+  });
+
+  it('un día va de medianoche a medianoche en la pizzería, también al cambiar de mes o de horario', () => {
+    expect(dayRange('2026-12-31')).toEqual({ from: '2026-12-31T06:00:00.000Z', to: '2027-01-01T06:00:00.000Z' });
+    expect(dayRange('2020-04-05')).toEqual({ from: '2020-04-05T06:00:00.000Z', to: '2020-04-06T05:00:00.000Z' }); // empezó el horario de verano: 23 horas
+    for (const date of ['', '2026-02-30', '19/12/2026']) expect(dayRange(date), date).toBeNull();
   });
 
   it('lo que no es una fecha y hora da null', () => {

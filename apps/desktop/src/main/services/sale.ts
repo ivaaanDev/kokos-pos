@@ -12,7 +12,8 @@ import type { Printer, PrintJob } from '../devices/printer';
 import { PosError } from '../errors';
 import type { Logger } from '../log';
 import type { Audit } from './audit';
-import { billJob, cancelledJob, collectedJob, editedJob, kitchenJob, newOrderJob, savedOrderJob } from './order-job';
+import type { Clock } from './auth';
+import { billJob, cancelledJob, collectedJob, editedJob, kitchenJob, newOrderJob, reprintTicketJob, savedOrderJob } from './order-job';
 import { cancelRefunds, type CreatedOrder, type OrderInput, type OrderService } from './orders';
 
 export interface SaleDeps {
@@ -23,6 +24,7 @@ export interface SaleDeps {
   readonly log: Pick<Logger, 'error'>;
   /** Cambió un pedido guardado: la lista de Comandas se vuelve a leer. */
   readonly onOrdersChanged?: () => void;
+  readonly now?: Clock;
 }
 
 export class SaleService {
@@ -102,7 +104,7 @@ export class SaleService {
     let kitchen: UpdatedOrder['kitchen'] = 'none';
     const papers = isNew
       ? this.#print(order, (saved) => {
-          const edited = editedJob(before, saved, { state, printTicket: input.payment?.printTicket ?? null, hasCash: changeCents !== null || cashCents > 0 });
+          const edited = editedJob(before, saved, { state, printTicket: input.payment?.printTicket ?? null, hasCash: changeCents !== null || cashCents > 0, printedAt: this.#now() });
           kitchen = edited.kitchen;
           return edited.job;
         })
@@ -128,7 +130,7 @@ export class SaleService {
     const cashCents = sumCents(refunds.filter((r) => r.method === 'cash').map((r) => r.amountCents));
     const papers = isNew
       ? this.#print(order, (saved) => cancelledJob(saved, {
-          tellKitchen: saved.deliveredAt === null && this.deps.printer.kitchenState(saved.id) !== 'never', hasCash: cashCents > 0,
+          tellKitchen: saved.deliveredAt === null && this.deps.printer.kitchenState(saved.id) !== 'never', hasCash: cashCents > 0, printedAt: this.#now(),
         }))
       : 'none';
     if (isNew) this.#changed();
@@ -142,6 +144,14 @@ export class SaleService {
     this.#requirePrinter();
     this.#send(order, billJob(order));
     this.#auditPaper('cuenta.impresa', order);
+  }
+
+  /** «Reimprimir ticket»: el del cliente, como está hoy. Sale también de un pedido cerrado o cancelado. */
+  reprintTicket(id: string): void {
+    const order = this.deps.orders.get(id);
+    this.#requirePrinter();
+    this.#send(order, reprintTicketJob(order));
+    this.#auditPaper('ticket.reimpreso', order);
   }
 
   /** «Mandar a cocina»: la orden que nunca salió (un encargo, o una que se canceló). */
@@ -173,12 +183,16 @@ export class SaleService {
   }
 
   #printKitchen(order: Order, isReprint: boolean): void {
-    this.#send(order, kitchenJob(order, { isReprint }));
+    this.#send(order, kitchenJob(order, { isReprint, printedAt: this.#now() }));
     this.#auditPaper(isReprint ? 'cocina.reimpresa' : 'cocina.mandada', order);
   }
 
   #auditPaper(action: string, order: Order): void {
     this.deps.audit({ action, operatorId: this.deps.session.current()?.id ?? null, entity: 'orders', entityId: order.id, data: { folio: order.folio } });
+  }
+
+  #now(): string {
+    return new Date((this.deps.now ?? Date.now)()).toISOString();
   }
 
   #requirePrinter(): void {

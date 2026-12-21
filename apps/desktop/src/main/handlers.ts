@@ -8,6 +8,7 @@ import { showMessage, showOpenFolder } from './dialogs';
 import type { AppServices } from './services';
 import type { BackupService } from './services/backup';
 import type { CashService } from './services/cash';
+import type { HistoryService } from './services/history';
 import type { PrintingService } from './services/printing';
 import type { SaleService } from './services/sale';
 
@@ -18,7 +19,7 @@ export interface AppFlags {
 
 export function buildHandlers(
   flags: AppFlags, s: AppServices, getWindow: () => BrowserWindow | null, printing: PrintingService, sale: SaleService,
-  cash: CashService, backup: BackupService,
+  cash: CashService, backup: BackupService, history: HistoryService,
 ): HandlerMap {
   return {
     'app.info': {
@@ -69,6 +70,12 @@ export function buildHandlers(
     'orders.printBill': { permission: 'comanda.crear', run: ({ id }) => { sale.printBill(id); return null; } },
     'orders.sendKitchen': { permission: 'comanda.crear', run: ({ id }) => { sale.sendKitchen(id); return null; } },
     'orders.reprintKitchen': { permission: 'venta.reimprimir', run: ({ id }) => { sale.reprintKitchen(id); return null; } },
+    'orders.reprintTicket': { permission: 'venta.reimprimir', run: ({ id }) => { sale.reprintTicket(id); return null; } },
+
+    'history.day': { permission: 'venta.verDelDia', run: ({ date }) => history.day(date) },
+    'history.search': { permission: 'venta.verDelDia', run: ({ text }) => history.search(text) },
+    'history.order': { permission: 'venta.verDelDia', run: ({ id }) => history.order(id) },
+
     'sale.get': { run: () => sale.state() },
     'sale.keep': { run: (draft) => { sale.keep(draft); return null; } },
     'sale.keepEdit': { run: (edit) => { sale.keepEdit(edit); return null; } },
