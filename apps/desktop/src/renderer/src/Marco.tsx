@@ -5,13 +5,14 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { APP_NAME, can, formatDate, formatTime, type Permission } from '@pos/core';
 import type { AppInfo, CurrentOperator, PrinterStatus } from '@pos/contracts';
 import {
-  BookOpen, Calculator, ClipboardList, KeyRound, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
+  BookOpen, Calculator, ClipboardList, History, KeyRound, NavTab, NoticeRegion, Settings, ShoppingBag, Sidebar, StatusBar, useNotices, UserMenu, Users, type NoticeItem,
 } from '@pos/ui';
 import logoUrl from '@pos/ui/logo.svg';
 import { Comandas, type Landing } from './comandas/Comandas';
 import { AbrirCajaDialog } from './corte/AbrirCaja';
 import { Corte } from './corte/Corte';
 import { useCaja } from './corte/useCaja';
+import { Ventas } from './historial/Ventas';
 import { call, errorMessage, onEvent } from './lib/ipc';
 import { Ajustes } from './screens/Ajustes';
 import { CambiarContrasena } from './screens/CambiarContrasena';
@@ -24,7 +25,7 @@ import { useEdit } from './venta/useEdit';
 import { useSale } from './venta/useSale';
 import { Venta } from './venta/Venta';
 
-type View = 'venta' | 'comandas' | 'corte' | 'menu' | 'ajustes' | 'usuarios' | 'diagnostico' | 'respaldos' | 'contrasena';
+type View = 'venta' | 'comandas' | 'corte' | 'ventas' | 'menu' | 'ajustes' | 'usuarios' | 'diagnostico' | 'respaldos' | 'contrasena';
 
 /** Ids de los avisos que no son de `useNotices`, que cuenta desde 1. */
 const STUCK = -1;
@@ -77,12 +78,14 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   // Qué pestañas salen es solo una pista: quien decide es main, en cada canal.
   const canOrders = can(operator, 'comanda.crear') || can(operator, 'venta.cobrar');
   const canCash = CASH_PERMISSIONS.some((permission) => can(operator, permission));
+  const canHistory = can(operator, 'venta.verDelDia');
   const canMenu = can(operator, 'catalogo.editar');
   const canUsers = can(operator, 'usuarios.admin');
   const canConfig = can(operator, 'config.admin');
 
   const isOrders = view === 'comandas' && canOrders;
   const isCash = view === 'corte' && canCash;
+  const isHistory = view === 'ventas' && canHistory;
   const branch = /^sucursal\b/i.test(branchName) ? branchName : `Sucursal ${branchName}`;
 
   // Ctrl+Shift+D abre Diagnóstico o regresa a Venta.
@@ -101,10 +104,11 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   const actOnPrinter = (channel: 'printer.cancelPending' | 'printer.dismissNotice'): void => { call(channel).then(setPrinter, fail); };
 
   const toOrders = (next: Landing | null = null): void => { setLanding(next); setLeaving(false); setView('comandas'); };
-  /** A Comandas. Con una edición a medias, antes se termina: el pedido no puede verse de dos maneras. */
-  const openOrders = (): void => {
+  /** A Comandas, con un pedido elegido si se dice cuál. Con una edición a medias, antes se termina: el pedido no puede verse de dos maneras. */
+  const openOrders = (id: string | null = null): void => {
+    const target = id === null ? null : { id, changeCents: null };
     if (!edit.current) {
-      if (!isOrders) toOrders();
+      if (!isOrders) toOrders(target);
     } else if (!edit.isSaving) {
       const { order } = edit.current.detail;
       if (hasChanges(order, edit.current.draft)) {
@@ -112,7 +116,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
         setLeaving(true);
       } else {
         edit.discard();
-        toOrders({ id: order.id, changeCents: null });
+        toOrders(target ?? { id: order.id, changeCents: null });
       }
     }
   };
@@ -134,10 +138,12 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
     else if (id > 0) dismiss(id);
   };
 
-  // Venta, Comandas y Corte van de orilla a orilla, con su panel a la derecha; las demás pantallas llevan margen.
+  // Venta, Comandas, Corte y Ventas van de orilla a orilla, con su panel a la derecha; las demás pantallas llevan margen.
   let screen: ReactNode;
   if (isCash) {
-    screen = <Corte operator={operator} branch={branch} caja={caja} show={show} onError={fail} onOrders={canOrders ? openOrders : null} />;
+    screen = <Corte operator={operator} branch={branch} caja={caja} show={show} onError={fail} onOrders={canOrders ? () => openOrders() : null} />;
+  } else if (isHistory) {
+    screen = <Ventas operator={operator} whenOpen={caja.whenOpen} onOrders={canOrders ? openOrders : null} show={show} dismiss={dismiss} />;
   } else if (view === 'menu' && canMenu) screen = <Menu onBack={() => setView('venta')} />;
   else if (view === 'usuarios' && canUsers) screen = <Usuarios operator={operator} onBack={() => setView('ajustes')} />;
   else if (view === 'diagnostico' && canConfig) screen = <Diagnostico canCrash={info !== null && !info.isPackaged} />;
@@ -149,7 +155,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
   } else screen = null;
 
   return (
-    <div className={screen && !(isCash && caja.session && can(operator, 'caja.corte')) ? 'marco' : 'marco marco--panel'}>
+    <div className={screen && !isHistory && !(isCash && caja.session && can(operator, 'caja.corte')) ? 'marco' : 'marco marco--panel'}>
       <h1 className="marco__name">{APP_NAME}</h1>
       <Sidebar
         logoUrl={logoUrl} logoLabel="Koko's Pizza"
@@ -159,14 +165,15 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
         ]} />}
       >
         <NavTab icon={ShoppingBag} isActive={screen === null && !isOrders} onPress={() => setView('venta')}>Venta</NavTab>
-        {canOrders ? <NavTab icon={ClipboardList} isActive={isOrders} onPress={openOrders}>Comandas</NavTab> : null}
+        {canOrders ? <NavTab icon={ClipboardList} isActive={isOrders} onPress={() => openOrders()}>Comandas</NavTab> : null}
         {canCash ? <NavTab icon={Calculator} isActive={view === 'corte'} onPress={() => setView('corte')}>Corte</NavTab> : null}
+        {canHistory ? <NavTab icon={History} isActive={isHistory} onPress={() => setView('ventas')}>Ventas</NavTab> : null}
         {canMenu ? <NavTab icon={BookOpen} isActive={view === 'menu'} onPress={() => setView('menu')}>Menú</NavTab> : null}
         {canUsers || canConfig
           ? <NavTab icon={Settings} isActive={view === 'ajustes' || view === 'usuarios' || view === 'diagnostico' || view === 'respaldos'} onPress={() => setView('ajustes')}>Ajustes</NavTab>
           : null}
       </Sidebar>
-      <main className={screen && !isCash ? 'marco__screen' : 'marco__sale'}>
+      <main className={screen && !isCash && !isHistory ? 'marco__screen' : 'marco__sale'}>
         {screen ?? (isOrders ? (
           <Comandas
             operator={operator} landing={landing} show={show} dismiss={dismiss} whenOpen={caja.whenOpen}
@@ -176,7 +183,7 @@ export function Marco({ operator, branchName, info, recovered, onRecoveredSeen }
           <Venta
             operator={operator} sale={sale} edit={edit} whenOpen={caja.whenOpen}
             editActions={{
-              isLeaving, onLeave: openOrders, onStay: () => setLeaving(false), onWarn: sale.warn, onCalm: sale.calm,
+              isLeaving, onLeave: () => openOrders(), onStay: () => setLeaving(false), onWarn: sale.warn, onCalm: sale.calm,
               onDiscard: () => {
                 const id = edit.current?.detail.order.id;
                 sale.calm();

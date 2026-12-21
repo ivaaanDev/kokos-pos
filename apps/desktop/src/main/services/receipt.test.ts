@@ -24,10 +24,13 @@ let salsa: string;
 let centro: string;
 
 const uuid = () => crypto.randomUUID();
+const SAME_DAY = '2026-12-15T05:59:00.000Z'; // 11:59 p. m. del 14 en la pizzería
+const NEXT_DAY = '2026-12-15T06:00:00.000Z';
 
 /** El papel como texto. «#» marca los renglones en doble tamaño. Ninguno pasa de su ancho ni lleva letras sin imprimir. */
-function paper(id: string, options: ReceiptOptions): string {
-  const rows = layout(service.receipt(id, options));
+function paper(id: string, options: ReceiptOptions | { readonly paper: 'ticket' | 'cuenta' | 'cocina'; readonly reprint?: boolean }): string {
+  // Si no se dice cuándo, la orden de cocina se imprime el mismo día en que se pidió.
+  const rows = layout(service.receipt(id, { printedAt: SAME_DAY, ...options } as ReceiptOptions));
   for (const row of rows) expect(row.text.length, row.text).toBeLessThanOrEqual(row.double ? COLUMNS_DOUBLE : COLUMNS);
   expect(encodeRows(rows).includes(MISSING), 'letras fuera de CP850').toBe(false);
   return rows.map((row) => (row.double ? `#${row.text}` : row.text)).join('\n');
@@ -142,6 +145,34 @@ it('cocina de ese encargo: todas las especialidades, el día en que se pidió y 
   ].join('\n'));
 });
 
+/** Lo que va debajo del título cuando el pedido es de otro día. */
+const DATED = ['#        FOLIO 1', '                   PEDIDO DEL', '#    lun 14 dic 2026'].join('\n');
+
+describe('cocina de un pedido de otro día', () => {
+  it('lleva la fecha del pedido en grande junto al folio, también si es reimpresión', () => {
+    const id = simple();
+    expect(paper(id, { paper: 'cocina', printedAt: SAME_DAY })).not.toContain('PEDIDO DEL');
+    expect(paper(id, { paper: 'cocina', printedAt: NEXT_DAY })).toContain(`${DATED}\n                 PASA A RECOGER\n`);
+    expect(paper(id, { paper: 'cocina', printedAt: NEXT_DAY, reprint: true })).toMatch(/REIMPRESIÓN[^]*PEDIDO DEL/);
+  });
+
+  it('«CANCELADO» también', () => {
+    const id = simple();
+    cancel(id);
+    expect(paper(id, { paper: 'cocina', printedAt: NEXT_DAY })).toMatch(/CANCELADO[^]*PEDIDO DEL\n# {4}lun 14 dic 2026/);
+  });
+
+  it('en un encargo solo la entrega va en grande; la fecha del pedido, en chico, igual que si se imprime ese día', () => {
+    const id = encargo();
+    const text = paper(id, { paper: 'cocina', printedAt: '2026-12-19T18:00:00.000Z' });
+    expect(text).toContain('ENCARGO PARA\n#sáb 19 dic 2026\n#2:30 p. m.\nPedido el lun 14 dic 2026\n');
+    expect(text).not.toContain('PEDIDO DEL');
+    expect(text).toBe(paper(id, { paper: 'cocina', printedAt: SAME_DAY }));
+    cancel(id);
+    expect(paper(id, { paper: 'cocina', printedAt: NEXT_DAY })).toMatch(/CANCELADO[^]*\nPedido el lun 14 dic 2026\n/);
+  });
+});
+
 describe('pagos en el ticket', () => {
   const after = (text: string) => text.slice(text.indexOf('#TOTAL')).split('\n').slice(1, -2);
 
@@ -234,13 +265,13 @@ it('la cocina nunca lleva importes, ni nombres largos que se salgan', () => {
 
 describe('cambio a una orden', () => {
   /** El pedido como estaba, y el papel de lo que le cambió. */
-  const change = (id: string, patch: Partial<Parameters<OrderService['update']>[0]['order']>): string => {
+  const change = (id: string, patch: Partial<Parameters<OrderService['update']>[0]['order']>, printedAt = SAME_DAY): string => {
     const { order: before, version } = service.getVersioned(id);
     const items = before.lines.flatMap((l) => (l.kind === 'product' ? [{ id: l.id, productId: l.productId, quantity: l.quantity, modifierIds: l.modifiers.map((m) => m.modifierId), note: l.note ?? undefined }] : []));
     const order = { id, serviceType: before.serviceType, customerName: before.customerName, note: before.note ?? undefined, items, ...patch };
     clock += 1000;
     service.update({ version, order, payment: null, refund: null });
-    return paper(id, { paper: 'cambio', before });
+    return paper(id, { paper: 'cambio', printedAt, before });
   };
 
   it('folio y mesa en grande, y solo lo que cambió, sin precios', () => {
@@ -262,6 +293,14 @@ describe('cambio a una orden', () => {
       '#1 x REFRESCO 2 L',
       DASH,
     ].join('\n'));
+  });
+
+  it('de otro día lleva su fecha', () => {
+    const id = simple({ serviceType: 'dine_in', customerName: 'Mesa 3' });
+    expect(change(id, { customerName: 'Mesa 5' }, NEXT_DAY)).toContain(`CAMBIO A UNA ORDEN\n${DATED}\n                   COMER AQUÍ\n`);
+    const encargado = change(simple({ scheduledFor: '2026-12-19T20:30:00.000Z' }), { customerName: 'Laura', scheduledFor: '2026-12-19T20:30:00.000Z' }, NEXT_DAY);
+    expect(encargado).toContain('ENCARGO PARA\n#sáb 19 dic 2026\n#2:30 p. m.\nPedido el lun 14 dic 2026\n');
+    expect(encargado).not.toContain('PEDIDO DEL');
   });
 
   it('solo cambian los datos: «CAMBIO», con lo nuevo y lo de antes', () => {

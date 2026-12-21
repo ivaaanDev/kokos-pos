@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): caja abierta, entradas y salidas (E3a) (#19).
+**Último commit en develop:** feat(desktop): corte con foto, firmas y cortes anteriores (E3b) (#20).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E3b hecha y probada a mano, con PR de `feat/e3b-corte` a `develop`; falta mezclarla.
+**Tarea en curso:** E4a hecha en `feat/e4-ventas`; probada a mano, con PR a `develop`; falta mezclarla.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -166,9 +166,18 @@
   - **Ventana** (`corte/`): `ContarPanel`, `CortesAnteriores` y `Tarjetas`, las cuentas que comparten la caja abierta y un corte anterior.
   - **Pruebas:** unitarias de cada parte (`cut-receipt.test.ts`, el papel renglón por renglón) y e2e `corte.spec.ts`, con corte ciego y un cierre brusco después de cortar.
 
+- **E4a · Ventas del día** (rama `feat/e4-ventas`). Sin migración:
+  - **Canales:** `history.day`, `history.search` y `history.order` (`venta.verDelDia`), y `orders.reprintTicket` (`venta.reimprimir`). Se llaman `history.*` porque `sale.*` es el pedido en curso. Cancelar es el `orders.cancel` de la E2a, sin cambios.
+  - **`HistoryService`** (`services/history.ts`): solo lee. El SELECT de la lista (`services/order-summaries.ts`) es el mismo de Comandas.
+  - **`@pos/core`:** `dayRange`, `paymentTotals` (la misma cuenta del corte) y `matchesOrder`.
+  - **Papel:** `printedAt` en los papeles de cocina, para «PEDIDO DEL», que no sale en un encargo (ADR-015); `reprintTicketJob`.
+  - **Ventana** (`historial/`): `Ventas`, `VentaDetalle`, `useHistorial` y `resumen.ts` (funciones puras).
+  - **Medido en Fedora con 20,000 pedidos:** un día, 1–3 ms; buscar detiene main ~0.1 s, por eso espera a que se deje de escribir.
+  - **Pruebas:** unitarias de cada parte (`history.test.ts`, `resumen.test.ts`) y e2e `ventas.spec.ts`.
+
 ## Siguiente
 
-- E4, ventas del día (ver su fila en PLAN y sus pendientes abajo), desde `develop` con la E3b mezclada.
+- E4b, corregir el método de un pago (ver su fila en PLAN), en `feat/e4b-metodo` desde `develop` con la E4a mezclada. Con ella termina la etapa E y sigue la F1.
 
 ## Pendientes
 
@@ -188,11 +197,12 @@
 - **Editar (E2b):** que el papel «CAMBIO A UNA ORDEN» se lea bien en la cocina; y con la impresora apagada al guardar, que «Cancelar impresión» deje «A cocina le falta el último cambio».
 - **Caja (E3a):** que el cajón abra al abrir la caja con fondo, y con una entrada y una salida.
 - **Corte (E3b):** que el cajón abra al empezar a contar, que el papel se lea bien y que haya espacio para firmar.
+- **Ventas (E4a):** reimprimir el ticket de una venta en efectivo sin que abra el cajón, y que «PEDIDO DEL» se lea bien en un papel de cocina de otro día (en un encargo no sale).
 
 **Técnicos:**
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
-- **E4:** los botones de cocina en el historial; `orders.get` ya trae el estado (`kitchen`).
-- **E4:** corregir el método de un pago cuyo corte ya se cerró no puede cambiar la foto.
+- **E4b:** corregir el método de un pago cuyo corte ya se cerró no puede cambiar la foto.
+- **Fuera de la E4** (Ivan, dic 2026): corregir el método de un reembolso y enseñar las correcciones en «Cortes anteriores».
 - **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código. En la caja, quitar «Cerrar sesión» del menú de usuario.
 - **Pantallas viejas** (Sucursal, Configuración, Entrar, Menú, Usuarios y Diagnóstico): rediseñarlas con `@pos/ui`.
 - **Después:** los demás componentes de Figma (comanda del monitor, conexión y opción de emoji) llegan con su pantalla.

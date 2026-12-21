@@ -53,6 +53,15 @@ export function businessToIso(date: string, time: string): string | null {
   return businessDate(iso) === date && businessTime(iso) === time ? iso : null;
 }
 
+/** De cuándo a cuándo va un día de la pizzería, en ISO UTC: desde `from` y antes de `to`. null si no es un día que exista. */
+export function dayRange(date: string): { readonly from: string; readonly to: string } | null {
+  const from = businessToIso(date, '00:00');
+  if (from === null) return null;
+  const next = new Date(Date.parse(`${date}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
+  const to = businessToIso(next, '00:00');
+  return to === null ? null : { from, to };
+}
+
 /** «sáb 19 dic 2026». */
 export function formatDate(iso: string): string {
   const { year, month, day } = localParts(iso);

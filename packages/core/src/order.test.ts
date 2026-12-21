@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cancelPermission, checkPayment, deliveryCharge, isBelowMinDeposit, orderBalance, orderStatus, orderTotal, paymentStatus, priceItem, refundable, splitRefund, type OrderLine, type PaymentKind,
+  cancelPermission, checkPayment, deliveryCharge, isBelowMinDeposit, matchesOrder, orderBalance, orderStatus, orderTotal, paymentStatus, priceItem, refundable, splitRefund, type OrderLine, type PaymentKind,
 } from './index';
 
 const pizza = { priceCents: 18000, freeSpecialties: 3, extraSpecialtyPriceCents: 3000 };
 const specialty = (name: string) => ({ name, isSpecialty: true, priceCents: 0 });
 const extra = (name: string, priceCents: number) => ({ name, isSpecialty: false, priceCents });
 const five = ['Hawaiana', 'Mexicana', 'Pepperoni', 'Tocino', 'Champiñón'].map(specialty);
+
+it('buscar: por nombre sin acentos ni mayúsculas, o por el folio completo', () => {
+  const order = { folio: 12, customerName: 'Laura Peña' };
+  for (const text of ['PENA', ' laura ', '12', 'Pedido 12', '012']) expect(matchesOrder(order, text), text).toBe(true);
+  for (const text of ['1', '112', 'pedido', '12a']) expect(matchesOrder(order, text), text).toBe(false);
+});
 
 describe('importe de un renglón', () => {
   it('las primeras 3 especialidades van gratis; cada una de más cuesta el precio extra del producto', () => {

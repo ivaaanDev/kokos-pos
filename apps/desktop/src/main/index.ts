@@ -12,6 +12,7 @@ import { createAudit } from './services/audit';
 import { BackupService } from './services/backup';
 import { CashService } from './services/cash';
 import { createServices, type Emit } from './services';
+import { HistoryService } from './services/history';
 import { PrintingService } from './services/printing';
 import { SaleService } from './services/sale';
 import { ensureDeviceId } from './services/station';
@@ -123,6 +124,7 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     const sale = new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit, log, onOrdersChanged });
+    const history = new HistoryService(database.db, (id) => sale.detail(id));
     const cash = new CashService({
       db: database.db, session: services.auth, orders: services.orders, printer: printing, log, onChanged: () => emit('cash.changed', null),
       onClosed: () => backup?.afterCorte(),
@@ -140,7 +142,7 @@ if (!app.requestSingleInstanceLock()) {
       dataDir: paths.data,
     });
 
-    registerIpc(buildHandlers(flags, services, () => mainWindow, printing, sale, cash, backup), {
+    registerIpc(buildHandlers(flags, services, () => mainWindow, printing, sale, cash, backup, history), {
       log,
       isPackaged: app.isPackaged,
       isTrustedSender: (event) =>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { orderBalance, orderTotal, type Order, type Payment } from '@pos/core';
 import { COLUMNS, COLUMNS_DOUBLE, encodeRows, layout, MISSING } from '../devices/escpos';
-import { kitchenJob, newOrderJob, sampleOrder } from './order-job';
+import { cancelledJob, editedJob, kitchenJob, newOrderJob, reprintTicketJob, sampleOrder } from './order-job';
 
 const base = sampleOrder(27, new Date('2026-12-18T20:05:00.000Z'));
 const pay = (method: Payment['method'], patch: Partial<Payment> = {}): Payment =>
@@ -31,10 +31,37 @@ describe('qué sale de un pedido nuevo', () => {
 });
 
 it('solo cocina: completa, sin cajón aunque haya efectivo, y con «REIMPRESIÓN» si ya había salido', () => {
-  const text = (isReprint: boolean) => layout(kitchenJob(base, { isReprint }).kitchen!).map((row) => row.text).join('\n');
-  expect(kitchenJob(base, { isReprint: true })).toMatchObject({ label: 'Pedido 27', ticket: null, drawer: false, order: { id: base.id, isReprint: true } });
+  const text = (isReprint: boolean) => layout(kitchenJob(base, { isReprint, printedAt: base.createdAt }).kitchen!).map((row) => row.text).join('\n');
+  expect(kitchenJob(base, { isReprint: true, printedAt: base.createdAt })).toMatchObject({ label: 'Pedido 27', ticket: null, drawer: false, order: { id: base.id, isReprint: true } });
   expect(text(true)).toContain('REIMPRESIÓN');
   expect(text(false)).not.toContain('REIMPRESIÓN');
+});
+
+it('reimprimir el ticket: sin cocina y sin cajón, aunque se haya pagado en efectivo; también el de uno cancelado', () => {
+  for (const order of [base, { ...base, cancelledAt: base.createdAt, cancelReason: 'Ya no lo quiso' }]) {
+    const reprint = reprintTicketJob(order);
+    expect(reprint).toMatchObject({ label: 'Pedido 27', kitchen: null, drawer: false, order: { id: base.id, isReprint: true } });
+    const text = layout(reprint.ticket!).map((row) => row.text).join('\n');
+    expect(text).toContain('REIMPRESIÓN');
+    expect(text.includes('CANCELADO')).toBe(order.cancelledAt !== null);
+  }
+});
+
+it('todo papel de cocina de otro día lleva la fecha del pedido', () => {
+  const printedAt = '2026-12-19T20:05:00.000Z';
+  const edited = (state: 'out' | 'outdated') => editedJob(
+    base, { ...base, customerName: 'Otro', kitchenRevision: 1 }, { state, printTicket: null, hasCash: false, printedAt },
+  ).job;
+  const jobs = {
+    mandar: kitchenJob(base, { isReprint: false, printedAt }),
+    reimprimir: kitchenJob(base, { isReprint: true, printedAt }),
+    cancelado: cancelledJob({ ...base, cancelledAt: printedAt }, { tellKitchen: true, hasCash: false, printedAt }),
+    cambio: edited('out'),
+    completa: edited('outdated'),
+  };
+  for (const [name, printed] of Object.entries(jobs)) {
+    expect(layout(printed!.kitchen!).map((row) => row.text.trim()).join('\n'), name).toContain('PEDIDO DEL\nvie 18 dic 2026');
+  }
 });
 
 describe('pedido de ejemplo', () => {

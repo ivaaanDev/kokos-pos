@@ -5,6 +5,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { businessDate } from '@pos/core';
 import { CHANNELS, type IpcResult, type SetupStatus } from '@pos/contracts';
 import { openDatabase, type OpenedDatabase } from './db';
 import { auditLog } from './db/schema';
@@ -14,6 +15,7 @@ import { createServices } from './services';
 import { createAudit } from './services/audit';
 import { BackupService } from './services/backup';
 import { CashService } from './services/cash';
+import { HistoryService } from './services/history';
 import { PrintingService } from './services/printing';
 import { SaleService } from './services/sale';
 import { ensureDeviceId, requireStation } from './services/station';
@@ -63,7 +65,7 @@ beforeEach(async () => {
   });
   const sale = new SaleService({ orders: services.orders, printer: printing, session: services.auth, audit: createAudit(opened.db, log), log });
   const cash = new CashService({ db: opened.db, session: services.auth, orders: services.orders, printer: printing, log });
-  handlers = buildHandlers(flags, services, () => null, printing, sale, cash, backup);
+  handlers = buildHandlers(flags, services, () => null, printing, sale, cash, backup, new HistoryService(opened.db, (id) => sale.detail(id)));
   registerIpc(handlers, {
     log,
     isPackaged: false,
@@ -314,6 +316,41 @@ describe('permisos del catálogo', () => {
     await login(ANA);
     expect(await call('cash.history')).toMatchObject({ ok: true, data: [{ id, closedByName: 'Eva', expectedCents: 50000, differenceCents: -1000 }] });
     expect(await call('cash.reprint', { id })).toEqual({ ok: true, data: { papers: 'unconfigured' } });
+  });
+
+  it('ventas: ver pide venta.verDelDia; reimprimir y cancelar, los suyos', async () => {
+    const EVA = '55555555-5555-4555-8555-555555555555';
+    await addPersonal(EVA, 'Eva', ['venta.verDelDia']);
+    await login(ANA);
+    const category = await call('catalog.saveCategory', { name: 'Pizzas', emoji: '🍕' }) as { ok: true; data: { id: string } };
+    const saved = await call('catalog.saveProduct', {
+      categoryId: category.data.id, name: 'Grande', priceCents: 18000, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0,
+    }) as { ok: true; data: { product: { id: string } } };
+    seedCash(opened.db);
+    const id = crypto.randomUUID();
+    expect(await call('orders.charge', {
+      order: { id, serviceType: 'pickup', customerName: 'Laura', items: [{ productId: saved.data.product.id, quantity: 1, modifierIds: [] }] },
+      payments: [{ id: crypto.randomUUID(), method: 'card', amountCents: 18000 }], paysInFull: true, printTicket: true,
+    })).toMatchObject({ ok: true });
+
+    const today = businessDate(new Date().toISOString());
+    await login(BETO); // solo `venta.cobrar`
+    for (const [channel, input] of [['history.day', { date: today }], ['history.search', { text: 'laura' }], ['history.order', { id }]] as const) {
+      expect(await call(channel, input), channel).toEqual(DENIED);
+    }
+
+    await login(EVA);
+    expect(await call('history.day', { date: today })).toMatchObject({ ok: true, data: { orders: [{ id }], collected: { card: 18000 }, netCents: 18000 } });
+    expect(await call('history.search', { text: 'LAURA' })).toMatchObject({ ok: true, data: { orders: [{ id }], hasMore: false } });
+    expect(await call('history.order', { id })).toMatchObject({ ok: true, data: { balanceCents: 0, prints: [] } });
+    for (const [channel, input] of [['history.day', {}], ['history.day', { date: '2026-02-30' }], ['history.day', { date: 'ayer' }], ['history.search', { text: '  ' }], ['history.order', { id, all: true }]] as const) {
+      expect(await call(channel, input), JSON.stringify(input)).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
+    }
+    expect(await call('orders.reprintTicket', { id })).toEqual(DENIED);
+    expect(await call('orders.cancel', { id, reason: 'x', refunds: [] })).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+
+    await login(ANA);
+    expect(await call('orders.reprintTicket', { id })).toMatchObject({ ok: false, error: { code: 'CONFLICTO', message: 'No hay impresora elegida en esta caja.' } });
   });
 
   it('respaldos: solo con config.admin, y la bitácora dice quién respaldó', async () => {

@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import {
   CASH_REASON_MAX, DELIVERY_MODES, FOOD_EMOJI, ORDER_LIMITS, OUTFLOW_KINDS, PAYMENT_METHODS, ROLES, SERVICE_TYPES,
-  type CashCutView, type ClosedCutView, type DeliveryMode, type Order, type PaymentMethod, type PaymentStatus, type Role, type ServiceType,
+  type ByMethod, type CashCutView, type ClosedCutView, type DeliveryMode, type Order, type PaymentMethod, type PaymentStatus, type Role, type ServiceType,
 } from '@pos/core';
 import type { Channel, EventName } from './channels';
 
@@ -372,6 +372,49 @@ export interface OrderDetail {
   readonly operators: Readonly<Record<string, string>>;
 }
 
+/** Un pedido en Ventas: abierto, cerrado o cancelado. */
+export interface HistoryEntry extends Omit<OrderSummary, 'kitchen'> {
+  readonly deliveredAt: string | null;
+  readonly cancelledAt: string | null;
+}
+
+/** Un día de la pizzería. Los importes son de los pagos y reembolsos registrados ese día, no de los pedidos tomados ese día. */
+export interface HistoryDay {
+  /** «2026-12-19». */
+  readonly date: string;
+  /** Los tomados ese día y los de otro que tuvieron un pago o un reembolso ese día. Del más nuevo al más viejo. */
+  readonly orders: readonly HistoryEntry[];
+  readonly collected: ByMethod;
+  /** Sin signo. */
+  readonly refunded: ByMethod;
+  readonly netCents: number;
+}
+
+export interface HistorySearch {
+  readonly orders: readonly HistoryEntry[];
+  /** Hay más de los que caben: se mandan los más nuevos. */
+  readonly hasMore: boolean;
+}
+
+/** Un papel que se mandó a la impresora. */
+export interface OrderPrint {
+  readonly id: string;
+  readonly paper: 'ticket' | 'kitchen';
+  readonly isReprint: boolean;
+  /** Solo lleva lo que cambió al editar. */
+  readonly isChange: boolean;
+  readonly sentAt: string;
+  /** null: sigue en espera. `printed`: salió de la cola de Windows. */
+  readonly result: 'printed' | 'unknown' | 'failed' | 'cancelled' | null;
+}
+
+export interface HistoryOrder extends OrderDetail {
+  /** Del más viejo al más nuevo. */
+  readonly prints: readonly OrderPrint[];
+  /** La caja en que entró cada pago o reembolso, por su id. null: es de antes de que hubiera cajas. `closedAt` null: sigue abierta. */
+  readonly cash: Readonly<Record<string, { readonly openedAt: string; readonly closedAt: string | null } | null>>;
+}
+
 export interface CollectedOrder {
   readonly folio: number;
   readonly papers: PaperStatus;
@@ -548,6 +591,15 @@ export const contract = {
   'orders.sendKitchen': channel<null>()(z.object({ id: Id })),
   /** La que ya salió, completa y con «REIMPRESIÓN». Pide `venta.reimprimir`. Si nunca salió, o está en espera o atorada, CONFLICTO. */
   'orders.reprintKitchen': channel<null>()(z.object({ id: Id })),
+  /** El ticket del cliente con «REIMPRESIÓN», sin cocina ni cajón. Pide `venta.reimprimir`. También el de un pedido cancelado. */
+  'orders.reprintTicket': channel<null>()(z.object({ id: Id })),
+
+  // Ventas: todo pide `venta.verDelDia`. Solo lee.
+  'history.day': channel<HistoryDay>()(z.strictObject({ date: z.iso.date('Esa fecha no es válida.') })),
+  /** Por nombre o por folio, en todos los días. */
+  'history.search': channel<HistorySearch>()(z.strictObject({ text: z.string().trim().min(1, 'Escribe un nombre o un número de pedido.').max(ORDER_LIMITS.customerName) })),
+  'history.order': channel<HistoryOrder>()(z.strictObject({ id: Id })),
+
   /** El pedido en curso vive en main (ADR-004): si la ventana se cae o cambia el usuario, sigue. */
   'sale.get': channel<SaleState>()(Empty),
   'sale.keep': channel<null>()(OrderDraft),

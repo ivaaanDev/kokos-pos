@@ -29,7 +29,6 @@ import {
   orderBalance,
   orderStatus,
   orderTotal,
-  paymentStatus,
   priceItem,
   refundable,
   splitRefund,
@@ -54,6 +53,7 @@ import { writeAudit } from './audit';
 import type { Clock, Tx } from './auth';
 import { requireCash, requireOpenCash } from './cash-session';
 import { getMinDeposit } from './deposit';
+import { orderSummaries, PAID_CENTS, TOTAL_CENTS } from './order-summaries';
 import { buildReceipt, type ReceiptOptions } from './receipt';
 import { requireStation, type Station } from './station';
 
@@ -408,27 +408,8 @@ export class OrderService {
    * (@pos/core), dicha en SQL para no leer todos los pedidos.
    */
   listOpen(): Array<Omit<OrderSummary, 'kitchen'>> {
-    // `orders.id` va literal: en un SELECT de una sola tabla, drizzle escribe las columnas sin su tabla y `id` sería la del subselect.
-    const totalCents = sql<number>`(SELECT coalesce(sum(i.amount_cents), 0) FROM order_items i WHERE i.order_id = orders.id)`;
-    const paidCents = sql<number>`(SELECT coalesce(sum(CASE p.kind WHEN 'refund' THEN -p.amount_cents ELSE p.amount_cents END), 0) FROM payments p WHERE p.order_id = orders.id)`;
-    return this.db.select({
-      id: orders.id,
-      folio: orders.folio,
-      businessDate: orders.businessDate,
-      createdAt: orders.createdAt,
-      customerName: orders.customerName,
-      serviceType: orders.serviceType,
-      scheduledFor: orders.scheduledFor,
-      zoneName: sql<string | null>`(SELECT i.name FROM order_items i WHERE i.order_id = orders.id AND i.kind = 'delivery')`,
-      totalCents,
-      paidCents,
-    }).from(orders)
-      .where(and(isNull(orders.cancelledAt), sql`((${orders.scheduledFor} IS NOT NULL AND ${orders.deliveredAt} IS NULL) OR ${totalCents} <> ${paidCents})`))
-      .orderBy(asc(orders.createdAt), asc(orders.folio)).all()
-      .map(({ paidCents: paid, ...row }) => {
-        const net = [{ kind: 'payment' as const, amountCents: paid }];
-        return { ...row, balanceCents: orderBalance(row.totalCents, net).balanceCents, paymentStatus: paymentStatus(row.totalCents, net) };
-      });
+    const isOpen = and(isNull(orders.cancelledAt), sql`((${orders.scheduledFor} IS NOT NULL AND ${orders.deliveredAt} IS NULL) OR ${TOTAL_CENTS} <> ${PAID_CENTS})`);
+    return orderSummaries(this.db, isOpen, [asc(orders.createdAt), asc(orders.folio)]).map(({ deliveredAt: _deliveredAt, cancelledAt: _cancelledAt, ...row }) => row);
   }
 
   /** Nombre de quien tomó la orden y de quien registró cada pago. */

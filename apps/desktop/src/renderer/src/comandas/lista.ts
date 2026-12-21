@@ -1,7 +1,7 @@
 // La lista de Comandas, como funciones puras: qué grupo le toca a cada pedido, los filtros, la búsqueda y lo que dice su renglón.
 // Los importes y el estado de cocina vienen de main. Aquí solo se decide dónde y cómo se ven.
 
-import { businessDate, DEFAULT_CUSTOMER, formatShortDate, formatTime, normalizeText } from '@pos/core';
+import { businessDate, DEFAULT_CUSTOMER, formatShortDate, formatTime, matchesOrder } from '@pos/core';
 import type { OrderSummary } from '@pos/contracts';
 import { SERVICE_LABEL } from '../venta/draft';
 
@@ -29,13 +29,6 @@ export function countByFilter(orders: readonly OrderSummary[]): Record<Filter, n
   return counts;
 }
 
-/** Por nombre o por número. El folio se repite cada día: salen todos los que lo tengan. */
-export function matches(order: Pick<OrderSummary, 'folio' | 'customerName'>, search: string): boolean {
-  const key = normalizeText(search);
-  const folio = /^(?:pedido )?(\d+)$/.exec(key)?.[1];
-  return normalizeText(order.customerName).includes(key) || (folio !== undefined && Number(folio) === order.folio);
-}
-
 const byTime = (timeOf: (order: OrderSummary) => string) => (a: OrderSummary, b: OrderSummary): number => Date.parse(timeOf(a)) - Date.parse(timeOf(b));
 
 /** «Mañana, lun 14 dic» o «sáb 19 dic». */
@@ -49,7 +42,7 @@ function dayTitle(iso: string, nowIso: string): string {
 /** Los grupos con algo, en orden. Con texto busca en todos, sin importar el filtro. */
 export function groupOrders(orders: readonly OrderSummary[], filter: Filter, search: string, nowIso: string): OrderGroup[] {
   const isSearching = search.trim() !== '';
-  const listed = orders.filter((order) => (isSearching ? matches(order, search) : filter === 'todas' || filter === filterOf(order)));
+  const listed = orders.filter((order) => (isSearching ? matchesOrder(order, search) : filter === 'todas' || filter === filterOf(order)));
   const scheduled = listed.filter((o) => o.scheduledFor !== null).sort(byTime((o) => o.scheduledFor ?? ''));
   const due = scheduled.filter((o) => isDue(o.scheduledFor ?? '', nowIso));
   const later = scheduled.filter((o) => !due.includes(o));
@@ -80,7 +73,7 @@ const whenLabel = (iso: string, nowIso: string): string => (isToday(iso, nowIso)
 export const serviceLabel = (order: Pick<OrderSummary, 'serviceType'>, zoneName: string | null): string =>
   (zoneName === null ? SERVICE_LABEL[order.serviceType] : `${SERVICE_LABEL[order.serviceType]}, ${zoneName}`);
 
-export function rowDetail(order: OrderSummary, nowIso: string): string {
+export function rowDetail(order: Omit<OrderSummary, 'kitchen'>, nowIso: string): string {
   const service = serviceLabel(order, order.zoneName);
   const folio = folioLabel(order, nowIso);
   return order.scheduledFor === null

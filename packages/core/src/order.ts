@@ -4,6 +4,7 @@
 import type { DeliveryMode } from './catalog';
 import { assertCents, formatMXN, sumCents, type Cents } from './money';
 import type { Permission } from './permissions';
+import { normalizeText } from './text';
 
 // ---------------------------------------------------------------- tipos
 
@@ -113,6 +114,13 @@ export interface Order {
   readonly kitchenRevision?: number;
   readonly lines: readonly OrderLine[];
   readonly payments: readonly Payment[];
+}
+
+/** ¿Es el que se busca? Por nombre o por número. El folio se repite cada día: lo cumplen todos los que lo tengan. */
+export function matchesOrder(order: Pick<Order, 'folio' | 'customerName'>, search: string): boolean {
+  const key = normalizeText(search);
+  const folio = /^(?:pedido )?(\d+)$/.exec(key)?.[1];
+  return normalizeText(order.customerName).includes(key) || (folio !== undefined && Number(folio) === order.folio);
 }
 
 // ---------------------------------------------------------------- precios

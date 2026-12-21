@@ -102,6 +102,11 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - En efectivo dice «Recibido $X · Cambio $Y». Mientras falte saldo, cada pago dice «Anticipo». Un pago de otro día lleva su fecha.
   - Un encargo muestra su fecha y hora de entrega.
   - La reimpresión sale con los pagos que tenga en ese momento (misma función, ADR-005).
+- **Ventas del día (`venta.verDelDia`):** el dinero de un día son los pagos y reembolsos registrados ese día, por método, sin importar de qué día es el pedido. Un reembolso resta el día en que se devolvió.
+  - Va por día, no por caja: si una caja pasó de medianoche, no suma lo mismo que su corte.
+  - La lista trae los pedidos tomados ese día y, aparte, los de otro día que se cobraron o se devolvieron ese día.
+  - La búsqueda, por nombre o folio, mira todos los días. Un pedido que no es de hoy lleva su fecha.
+  - Un pedido abierto se cobra, edita y entrega en Comandas; uno cerrado se cancela en Ventas, con la misma regla de arriba.
 - **Corregir el método de pago:** se corrige un pago, no el pedido completo (`venta.metodoPago`, con bitácora).
 - **Permisos:**
   - Registrar un pago: `venta.cobrar`. Basta para cobrar un pedido nuevo, sin `comanda.crear`.
@@ -135,10 +140,12 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
 - **Emoji y signos raros** salen como palabras: «🚫 cebolla» se imprime «(no) cebolla». Uno desconocido sale «(emoji)», para que cocina pregunte.
 - **Contenido del ticket del cliente:** nombre del negocio, tipo de servicio (comer aquí, pasa a recoger o domicilio), folio, fecha, cliente, zona, nota, cada artículo con sus especialidades y extras, total y pagos (ver «Pagos»).
 - **Orden de cocina:** folio grande, cliente, domicilio o mesa, nota, artículos con sus modificadores, sin precios.
-- **Reimprimir ticket:** dice «REIMPRESIÓN» y no imprime cocina. **Cambia:** sale de los datos guardados, con la misma función que la venta original.
+- **Todo papel de cocina de otro día lleva su fecha:** «PEDIDO DEL» y el día, en grande junto al folio, porque ese número puede ser también el de un pedido de hoy. Vale para «Mandar a cocina», «Reimprimir cocina», «CANCELADO» y «CAMBIO A UNA ORDEN». Los de hoy salen sin eso.
+  - **En un encargo** la única fecha en grande es la de «ENCARGO PARA». La fecha del pedido va siempre en un renglón chico, «Pedido el lun 14 dic 2026», aunque sea de otro día.
+- **Reimprimir ticket** (`venta.reimprimir`, desde Ventas): dice «REIMPRESIÓN», no imprime cocina ni abre el cajón. También sale el de un pedido cancelado. **Cambia:** sale de los datos guardados, con la misma función que la venta original.
 - **Cobrar el saldo de un pedido guardado:** ticket según la casilla y cajón si entró efectivo. No repite la orden de cocina.
 - **Imprimir cuenta** (`comanda.crear`): dice «CUENTA, no es comprobante de pago». No cobra ni abre el cajón.
-- **Reimprimir cocina** (`venta.reimprimir`): desde Comandas o el historial (E4). También dice «REIMPRESIÓN». Solo si la orden ya salió, o si no se sabe (ADR-015).
+- **Reimprimir cocina** (`venta.reimprimir`): desde Comandas o Ventas. También dice «REIMPRESIÓN». Solo si la orden ya salió, o si no se sabe (ADR-015).
 - **Mandar a cocina** (`comanda.crear`): solo si la orden nunca salió, como la de un encargo o una que se canceló. Si está en espera o atorada, ninguna de las dos se puede.
 - **Pedido cancelado:** cualquiera de sus papeles dice «CANCELADO» y no pide cobrar.
 - **Editar una comanda o mesa:** la v2 reimprime en cocina la comanda **completa**. **Cambia:** cocina recibe solo lo nuevo o lo cambiado, marcado en grande «AGREGADO» o «QUITADO», con el folio y la mesa o el cliente, para que no se cocine dos veces. Si solo cambian los datos (mesa, entrega, hora o nota), sale «CAMBIO». En un domicilio ya mandado, si cambió lo que resta, sale otro ticket. «Reimprimir cocina» sigue sacando el pedido completo. Cobrar una mesa o comanda con cambios sin guardar también los guarda y manda a cocina lo agregado; salir con cambios sin guardar pregunta antes.
@@ -164,7 +171,7 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - Al cerrar sale el papel y se hace un respaldo. Si alguno falla, el corte sigue cerrado y la caja lo avisa.
   - Cerrar no obliga a abrir otra caja: se abre cuando haga falta.
 - **Cortes anteriores** (`caja.verEsperado`): los últimos 60, con su detalle y «Reimprimir», que dice «REIMPRESIÓN» y no abre el cajón.
-- **Corte ciego (opcional, para personal):** quien tiene `caja.corte` pero no `caja.verEsperado` captura el efectivo contado sin ver lo esperado ni la diferencia; esos los ve quien sí tiene el permiso. En la pestaña Corte tampoco ve lo cobrado, los movimientos ni el importe por cobrar: solo cuántos pedidos faltan. Su papel sale igual: lo contado, cuántos pedidos faltan por cobrar y las firmas. A la familia no se le aplica.
+- **Corte ciego (opcional, para personal):** quien tiene `caja.corte` pero no `caja.verEsperado` captura el efectivo contado sin ver lo esperado ni la diferencia; esos los ve quien sí tiene el permiso. En la pestaña Corte tampoco ve lo cobrado, los movimientos ni el importe por cobrar: solo cuántos pedidos faltan. Su papel sale igual: lo contado, cuántos pedidos faltan por cobrar y las firmas. A la familia no se le aplica. Quien también tenga `venta.verDelDia` ve lo cobrado en efectivo en Ventas y puede deducir lo esperado: para un corte ciego de verdad no se le da ese permiso.
 - **Corregir el método de pago:** en la v2 se cambia desde el historial con un clic. **Cambia:** pide permiso y queda en la bitácora.
 
 ## Usuarios y permisos

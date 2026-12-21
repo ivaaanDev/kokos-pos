@@ -57,10 +57,17 @@ export interface BuildCashCutInput {
   readonly payments: ReadonlyArray<{ readonly kind: PaymentKind; readonly method: PaymentMethod; readonly amountCents: Cents }>;
 }
 
-export function buildCashCut({ openingCents, movements, payments }: BuildCashCutInput): CashCut {
+/** Lo cobrado y lo devuelto por método. La misma cuenta en el corte y en las ventas de un día. */
+export function paymentTotals(payments: BuildCashCutInput['payments']): Pick<CashCut, 'collected' | 'refunded' | 'netCents'> {
   const collected = { cash: 0, card: 0, transfer: 0 };
   const refunded = { cash: 0, card: 0, transfer: 0 };
   for (const { kind, method, amountCents } of payments) (kind === 'refund' ? refunded : collected)[method] += amountCents;
+  const total = (by: ByMethod): Cents => by.cash + by.card + by.transfer;
+  return { collected, refunded, netCents: total(collected) - total(refunded) };
+}
+
+export function buildCashCut({ openingCents, movements, payments }: BuildCashCutInput): CashCut {
+  const { collected, refunded, netCents } = paymentTotals(payments);
 
   let inflowsCents = 0;
   let outflowsCents = 0;
@@ -69,12 +76,11 @@ export function buildCashCut({ openingCents, movements, payments }: BuildCashCut
     else outflowsCents += amountCents;
   }
 
-  const total = (by: ByMethod): Cents => by.cash + by.card + by.transfer;
   return {
     openingCents,
     collected,
     refunded,
-    netCents: total(collected) - total(refunded),
+    netCents,
     inflowsCents,
     outflowsCents,
     expectedCents: openingCents + collected.cash - refunded.cash + inflowsCents - outflowsCents,

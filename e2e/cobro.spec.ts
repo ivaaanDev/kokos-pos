@@ -57,7 +57,7 @@ test.beforeAll(async () => {
   pizza = { id: saved.data.product.id, categoryId: category.data.id };
   await invoke(page, 'catalog.saveProduct', { ...nuevo, name: 'Cortesía', priceCents: 0 });
   await page.getByRole('button', { name: 'Ajustes' }).click(); // Venta lee el catálogo al entrar
-  await page.getByRole('button', { name: 'Venta' }).click();
+  await page.getByRole('button', { name: 'Venta', exact: true }).click();
 });
 
 test.afterAll(async () => {
@@ -164,7 +164,7 @@ test('si el precio cambió con el cobro abierto, no cobra: enseña el total nuev
   await expect(page.getByText('Pedido 3 cobrado.')).toBeVisible();
   await guardarPizza(41000);
   await page.getByRole('button', { name: 'Ajustes' }).click();
-  await page.getByRole('button', { name: 'Venta' }).click();
+  await page.getByRole('button', { name: 'Venta', exact: true }).click();
 });
 
 test('el mínimo de anticipo se cambia en Ajustes; un encargo con menos avisa y se cobra', async () => {
@@ -175,7 +175,7 @@ test('el mínimo de anticipo se cambia en Ajustes; un encargo con menos avisa y 
   await ajuste.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Anticipo mínimo: $150.00.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Venta' }).click();
+  await page.getByRole('button', { name: 'Venta', exact: true }).click();
   await producto('Pizza').click();
   await pedido().getByRole('button', { name: /Pasa a recoger/ }).click();
   const datos = page.getByRole('dialog', { name: 'Datos del pedido' });
