@@ -4,7 +4,7 @@
 
 **Último commit en develop:** feat(desktop): ventas del día, reimprimir y cancelar un pedido cerrado (E4a) (#21).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E4b hecha en `feat/e4b-metodo`; faltan la prueba a mano de Ivan y mezclarla. Con ella, la etapa E queda completa.
+**Tarea en curso:** E4b hecha y probada a mano, con PR de `feat/e4b-metodo` a `develop`; falta mezclarla. Con ella, la etapa E queda completa.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
