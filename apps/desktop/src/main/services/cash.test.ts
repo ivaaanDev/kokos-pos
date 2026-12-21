@@ -368,7 +368,8 @@ describe('contar y cerrar', () => {
 describe('la base también cuida', () => {
   it('los triggers existen (no están en el snapshot de Drizzle)', () => {
     expect(t.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").pluck().all()).toEqual([
-      'cash_movements_no_delete', 'cash_movements_no_update', 'cash_movements_open_session', 'cash_sessions_closed_no_update', 'cash_sessions_no_delete', 'payments_open_session',
+      'cash_movements_no_delete', 'cash_movements_no_update', 'cash_movements_open_session', 'cash_sessions_closed_no_update', 'cash_sessions_no_delete',
+      'payment_corrections_no_delete', 'payment_corrections_no_update', 'payments_only_method', 'payments_open_session',
     ]);
   });
 

@@ -253,6 +253,10 @@ export function refundable<P extends Pick<Payment, 'id' | 'kind' | 'amountCents'
   });
 }
 
+/** ¿Se puede corregir su método? No si algo de él ya se devolvió: ese reembolso salió por el método del pago, o en efectivo. */
+export const isCorrectable = (payment: Pick<Payment, 'id' | 'kind'>, payments: ReadonlyArray<Pick<Payment, 'id' | 'refundOf'>>): boolean =>
+  payment.kind === 'payment' && !payments.some((p) => p.refundOf === payment.id);
+
 /** De qué pagos sale un reembolso parcial: del último hacia atrás. Los pagos van en el orden en que se cobraron. */
 export function splitRefund<P extends Pick<Payment, 'id' | 'kind' | 'amountCents' | 'refundOf'>>(payments: readonly P[], cents: Cents): Array<Refundable<P>> {
   let left = cents;

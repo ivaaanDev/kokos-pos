@@ -106,6 +106,7 @@ Figma no la tiene (E4a). Usa la lista y el panel de Comandas.
 - **Izquierda:** el dinero del día, con cobrado, reembolsos y lo que queda por método; debajo, «Pedidos del día» y «De otro día, con pagos de este», del más nuevo al más viejo. Al buscar, solo «De todos los días»: los 50 más nuevos, y avisa si hay más.
 - **Derecha:** renglones, pagos (cuándo, quién y en qué caja), papeles y, si se canceló, el motivo.
 - **Botones:** «Imprimir» trae el ticket y, según su estado, la cocina. «Cancelar pedido» va abajo y aparte, solo en los cerrados. Uno abierto lleva «Ver en Comandas».
+- **Corregir un pago (E4b):** se toca el pago, que lleva el lápiz si se puede. El diálogo pide el método y el motivo, y dice qué cambia: lo esperado de la caja, o que su corte ya está cerrado y no cambia. Después, el pago dice cómo era, cuándo, quién y por qué, y el día avisa «1 pago se corrigió después de su corte: el papel dice otra cosa».
 
 ### Marco de la caja
 

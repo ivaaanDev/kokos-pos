@@ -244,6 +244,21 @@ describe('reimprimir el ticket', () => {
   });
 });
 
+it('corregir el método de un pago avisa una vez y no saca papel ni abre el cajón', () => {
+  const changed = vi.fn();
+  const watched = new SaleService({ orders: service, printer, session: { current: () => ({ id: 'rosa' }) }, audit: t.audit, log, onOrdersChanged: changed });
+  const id = crypto.randomUUID();
+  const paymentId = crypto.randomUUID();
+  sale.save(draft({ id }));
+  service.collect({ id, payments: [{ id: paymentId, method: 'card', amountCents: 18000 }], paysInFull: true, markDelivered: false });
+  jobs = [];
+  const input = { id: crypto.randomUUID(), paymentId, from: 'card', method: 'cash', reason: 'Error al capturar' } as const;
+  watched.correctMethod(input);
+  watched.correctMethod(input);
+  expect(changed).toHaveBeenCalledOnce();
+  expect(jobs).toEqual([]);
+});
+
 it('los papeles de cocina llevan la fecha si se imprimen otro día, según el reloj de la caja', () => {
   const id = crypto.randomUUID();
   sale.save(draft({ id }));

@@ -8,6 +8,7 @@
 //   - Pedido, pagos y bitácora van en una sola transacción: queda todo o nada.
 //   - Cobrar el saldo, entregar y cancelar también se pueden repetir: la misma petición no cobra ni devuelve dos veces.
 //   - De un pago nunca se devuelve más que su monto.
+//   - Corregir el método de un pago no mueve dinero ni cambia la foto de su corte, si ya se cerró (ADR-017).
 //   - Cada pago y cada reembolso es de la caja abierta en que ocurre: con la caja cerrada, CONFLICTO.
 //   - Editar: un renglón guardado conserva sus precios aunque cambie; lo nuevo entra con los de hoy.
 // Los permisos (`comanda.crear`, `venta.cobrar`) los exige el canal IPC (handlers.ts). El de cancelar, y los
@@ -24,6 +25,7 @@ import {
   deliveryCharge,
   formatMXN,
   isBelowMinDeposit,
+  isCorrectable,
   isSellable,
   kitchenDiff,
   orderBalance,
@@ -44,9 +46,9 @@ import {
   type Refundable,
   type ServiceType,
 } from '@pos/core';
-import type { CancelInput, CollectInput, CurrentOperator, OrderSummary, RefundInput, UpdateInput } from '@pos/contracts';
+import type { CancelInput, CollectInput, CorrectMethodInput, CurrentOperator, OrderSummary, RefundInput, UpdateInput } from '@pos/contracts';
 import type { Db } from '../db';
-import { categories, deliveryZones, modifierGroups, modifiers, operators, orderItemModifiers, orderItems, orders, payments, products } from '../db/schema';
+import { cashSessions, categories, deliveryZones, modifierGroups, modifiers, operators, orderItemModifiers, orderItems, orders, paymentCorrections, payments, products } from '../db/schema';
 import type { TicketLine } from '../devices/escpos';
 import { PosError } from '../errors';
 import { writeAudit } from './audit';
@@ -390,6 +392,49 @@ export class OrderService {
         data: { folio: saved.folio, motivo: reason, total: totalCents, devuelto: sumCents(pending.map(({ cents }) => cents)) },
       }, at);
       return { order: this.#require(tx, saved.id), isNew: true };
+    }, { behavior: 'immediate' });
+  }
+
+  /**
+   * Corrige el método con que se registró un pago. El importe, la hora, quién cobró y su caja no cambian. Si su caja sigue
+   * abierta, cambia lo esperado; si ya se cortó, la foto queda como estaba. No pide caja abierta: no entra ni sale dinero.
+   */
+  correctMethod(input: CorrectMethodInput): ChangedOrder {
+    const actor = this.#actor();
+    const at = new Date(this.now()).toISOString();
+    const { id, paymentId, from, method } = input;
+    const reason = clean(input.reason);
+    if (reason === null) throw new PosError('VALIDACION', 'Escribe el motivo.');
+    if (method === from) throw new PosError('VALIDACION', 'Elige un método distinto al que tiene.');
+    return this.db.transaction((tx) => {
+      const row = tx.select().from(payments).where(eq(payments.id, paymentId)).get();
+      if (!row) throw new PosError('NO_ENCONTRADO', 'Ese pago ya no existe.');
+      const order = this.#require(tx, row.orderId);
+      const done = tx.select().from(paymentCorrections).where(eq(paymentCorrections.id, id)).get();
+      if (done) {
+        const isSame = done.paymentId === paymentId && done.fromMethod === from && done.toMethod === method && done.reason === reason;
+        if (!isSame) throw new PosError('CONFLICTO', 'Esa corrección ya está registrada con otros datos.');
+        return { order, isNew: false };
+      }
+      if (row.kind === 'refund') throw new PosError('CONFLICTO', 'Un reembolso no se puede corregir.');
+      if (!isCorrectable(row, order.payments)) throw new PosError('CONFLICTO', 'Ese pago ya tiene un reembolso: no se puede corregir.');
+      if (row.method !== from) throw new PosError('CONFLICTO', 'Ese pago ya se corrigió. Revísalo otra vez.');
+
+      const session = row.cashSessionId === null ? null : tx.select().from(cashSessions).where(eq(cashSessions.id, row.cashSessionId)).get() ?? null;
+      const isOpen = session !== null && session.closedAt === null;
+      // Deja de ser efectivo: lo esperado baja, y no puede quedar en menos de $0.00.
+      if (isOpen && from === 'cash') requireCash(tx, session, row.amountCents, can(actor, 'caja.verEsperado'));
+
+      tx.insert(paymentCorrections).values({
+        id, paymentId, ...requireStation(tx), fromMethod: from, toMethod: method, fromReceivedCents: row.receivedCents, reason, operatorId: actor.id, createdAt: at,
+      }).run();
+      tx.update(payments).set({ method, receivedCents: null }).where(eq(payments.id, paymentId)).run();
+      tx.update(orders).set({ updatedAt: at }).where(eq(orders.id, order.id)).run();
+      writeAudit(tx, {
+        action: 'pago.metodoCorregido', operatorId: actor.id, entity: 'payments', entityId: paymentId,
+        data: { folio: order.folio, monto: row.amountCents, de: from, a: method, recibido: row.receivedCents, motivo: reason, corte: session === null ? null : isOpen ? 'abierto' : 'cerrado' },
+      }, at);
+      return { order: this.#require(tx, order.id), isNew: true };
     }, { behavior: 'immediate' });
   }
 

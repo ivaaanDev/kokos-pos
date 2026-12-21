@@ -4,7 +4,7 @@
 // usuario, siguen. Si se cierra la app o se va la luz, se pierden (TRAMPAS).
 
 import type {
-  CancelInput, CancelledOrder, ChargedOrder, ChargeInput, CollectedOrder, CollectInput, EditDraftInput, OrderDetail, OrderDraftInput, OrderSummary,
+  CancelInput, CancelledOrder, ChargedOrder, ChargeInput, CollectedOrder, CollectInput, CorrectMethodInput, EditDraftInput, OrderDetail, OrderDraftInput, OrderSummary,
   PaperStatus, SavedOrder, SaleState, UpdatedOrder, UpdateInput,
 } from '@pos/contracts';
 import { orderBalance, orderTotal, paymentStatus, sumCents, type Order } from '@pos/core';
@@ -17,7 +17,7 @@ import { billJob, cancelledJob, collectedJob, editedJob, kitchenJob, newOrderJob
 import { cancelRefunds, type CreatedOrder, type OrderInput, type OrderService } from './orders';
 
 export interface SaleDeps {
-  readonly orders: Pick<OrderService, 'create' | 'get' | 'getVersioned' | 'collect' | 'update' | 'setDelivered' | 'cancel' | 'listOpen' | 'operatorNames'>;
+  readonly orders: Pick<OrderService, 'create' | 'get' | 'getVersioned' | 'collect' | 'update' | 'setDelivered' | 'cancel' | 'correctMethod' | 'listOpen' | 'operatorNames'>;
   readonly printer: Printer;
   readonly session: { current(): { readonly id: string } | null };
   readonly audit: Audit;
@@ -135,6 +135,11 @@ export class SaleService {
       : 'none';
     if (isNew) this.#changed();
     return { folio: order.folio, papers, refunds, cashCents };
+  }
+
+  /** Corrige cómo se registró un pago. No saca papel ni abre el cajón: el dinero no se mueve. */
+  correctMethod(input: CorrectMethodInput): void {
+    if (this.deps.orders.correctMethod(input).isNew) this.#changed();
   }
 
   /** «Imprimir cuenta»: lo que se debe hasta ahora. No cobra ni cierra nada. */

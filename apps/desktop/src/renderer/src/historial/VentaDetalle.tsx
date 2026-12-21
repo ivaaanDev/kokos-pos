@@ -1,7 +1,7 @@
 // El pedido elegido en Ventas: qué llevó, sus pagos y reembolsos, y los papeles que salieron. Uno abierto se trabaja en Comandas.
 
 import type { ReactNode } from 'react';
-import { can, cancelPermission, formatMXN, formatTime, orderStatus } from '@pos/core';
+import { can, cancelPermission, formatMXN, formatTime, isCorrectable, orderStatus, type Payment } from '@pos/core';
 import type { CurrentOperator, HistoryOrder } from '@pos/contracts';
 import { Ban, Button, Icon, MenuButton, OrderLine, Printer, ReceiptText, StatusLabel, type MenuAction } from '@pos/ui';
 import { deliveryLabel, folioLabel, needsKitchen, serviceLabel } from '../comandas/lista';
@@ -13,6 +13,7 @@ export interface HistoryActions {
   readonly onSendKitchen: () => void;
   readonly onReprintKitchen: () => void;
   readonly onCancel: () => void;
+  readonly onCorrect: (payment: Payment) => void;
   /** null: el usuario no entra a Comandas. */
   readonly onOrders: (() => void) | null;
 }
@@ -40,9 +41,10 @@ export function VentaDetalle({ detail, operator, nowIso, isBusy, actions }: {
     ...(missesKitchen && can(operator, 'comanda.crear') ? [{ id: 'mandar', label: 'Mandar a cocina', icon: Printer, onPress: actions.onSendKitchen }] : []),
     ...((kitchen === 'out' || kitchen === 'outdated') && canReprint ? [{ id: 'cocina', label: 'Reimprimir cocina', icon: Printer, onPress: actions.onReprintKitchen }] : []),
   ];
+  const canCorrect = can(operator, 'venta.metodoPago') && !isBusy;
   const showOrders = status === 'open' && actions.onOrders !== null;
-  const row = ({ key, quantity, name, details, amount }: LineView): ReactNode => (
-    <OrderLine key={key} {...(quantity === undefined ? {} : { quantity })} name={name} details={details} amount={amount} />
+  const row = ({ key, quantity, name, details, amount }: LineView, onPress?: () => void): ReactNode => (
+    <OrderLine key={key} {...(quantity === undefined ? {} : { quantity })} name={name} details={details} amount={amount} {...(onPress ? { onPress } : {})} />
   );
 
   return (
@@ -65,7 +67,10 @@ export function VentaDetalle({ detail, operator, nowIso, isBusy, actions }: {
         {order.lines.map((line) => row(lineView(line)))}
         <section aria-label="Pagos">
           <h3 className="k-field__label historial-title">Pagos</h3>
-          {order.payments.map((payment) => row(historyPayment(order, payment, detail, nowIso)))}
+          {order.payments.map((payment) => row(
+            historyPayment(order, payment, detail, nowIso),
+            canCorrect && isCorrectable(payment, order.payments) ? () => actions.onCorrect(payment) : undefined, // el lápiz dice que se toca
+          ))}
           {order.payments.length === 0 && <p className="historial-none">Sin pagos.</p>}
         </section>
         <section aria-label="Papeles">

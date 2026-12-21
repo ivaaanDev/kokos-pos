@@ -357,7 +357,10 @@ export const cashMovements = sqliteTable(
   ],
 );
 
-/** Pagos y reembolsos de un pedido, de 0 a n. El importe siempre es positivo; `kind` dice si entra o sale. */
+/**
+ * Pagos y reembolsos de un pedido, de 0 a n. El importe siempre es positivo; `kind` dice si entra o sale. De un pago solo pueden
+ * cambiar `method` y `received_cents`, al corregirlo (trigger de la migración 0010; ver `paymentCorrections`).
+ */
 export const payments = sqliteTable(
   'payments',
   {
@@ -389,6 +392,33 @@ export const payments = sqliteTable(
     check('payments_method_ck', sql`method IN ('cash', 'card', 'transfer')`),
     check('payments_amount_ck', sql`typeof(amount_cents) = 'integer' AND amount_cents > 0`),
     check('payments_received_ck', sql`received_cents IS NULL OR (kind = 'payment' AND method = 'cash' AND typeof(received_cents) = 'integer' AND received_cents >= amount_cents)`),
+  ],
+);
+
+/**
+ * Cada vez que se corrigió el método de un pago. Solo se agrega (triggers de la 0010). Con la hora del corte de su caja se sabe
+ * cómo quedó ese pago en la foto (HistoryService).
+ */
+export const paymentCorrections = sqliteTable(
+  'payment_corrections',
+  {
+    id: text().primaryKey(),
+    paymentId: text().notNull().references(() => payments.id),
+    branchId: text().notNull().references(() => branches.id),
+    deviceId: text().notNull(),
+    fromMethod: text({ enum: PAYMENT_METHODS }).notNull(),
+    toMethod: text({ enum: PAYMENT_METHODS }).notNull(),
+    /** Lo que decía el pago en «recibido»: al corregirlo se borra. */
+    fromReceivedCents: integer(),
+    reason: text().notNull(),
+    operatorId: text().notNull(),
+    createdAt: text().notNull(),
+  },
+  (t) => [
+    index('payment_corrections_payment_idx').on(t.paymentId, t.createdAt),
+    check('payment_corrections_method_ck', sql`from_method IN ('cash', 'card', 'transfer') AND to_method IN ('cash', 'card', 'transfer') AND from_method <> to_method`),
+    check('payment_corrections_received_ck', sql`from_received_cents IS NULL OR (from_method = 'cash' AND typeof(from_received_cents) = 'integer' AND from_received_cents > 0)`),
+    check('payment_corrections_reason_ck', sql`length(reason) BETWEEN 1 AND 120`),
   ],
 );
 

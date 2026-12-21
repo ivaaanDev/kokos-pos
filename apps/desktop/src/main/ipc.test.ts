@@ -49,6 +49,7 @@ const handlers = (overrides: Partial<HandlerMap> = {}): HandlerMap => ({
   'orders.update': { permission: 'comanda.crear', run: stub },
   'orders.setDelivered': { permission: 'comanda.crear', run: () => null },
   'orders.cancel': { run: stub },
+  'orders.correctMethod': { permission: 'venta.metodoPago', run: stub },
   'orders.printBill': { permission: 'comanda.crear', run: () => null },
   'orders.sendKitchen': { permission: 'comanda.crear', run: stub },
   'orders.reprintKitchen': { permission: 'venta.reimprimir', run: stub },

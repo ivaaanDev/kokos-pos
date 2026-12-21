@@ -71,6 +71,13 @@
       "when": 1797793347204,
       "tag": "0009_conteo",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797836662110,
+      "tag": "0010_correcciones",
+      "breakpoints": true
     }
   ]
 }

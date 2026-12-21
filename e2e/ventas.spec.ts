@@ -1,12 +1,12 @@
-// E2e de la E4a: las ventas de un día, la búsqueda, reimprimir el ticket y cancelar un pedido cerrado de otro día con la caja
-// cerrada. Van en serie sobre una sola carpeta de datos, con la impresora simulada.
+// E2e de la E4: las ventas de un día, la búsqueda, reimprimir el ticket, cancelar un pedido cerrado de otro día con la caja
+// cerrada y corregir el método de un pago, también ya cortado y con un cierre brusco después. Van en serie sobre una sola carpeta de datos, con la impresora simulada.
 
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { abrirCaja, crearPrimerAdmin, entrar, esperarVenta, intentarEntrar, invoke, launch, salir } from './helpers';
+import { abrirCaja, crearPrimerAdmin, entrar, esperarVenta, intentarEntrar, invoke, launch, matarArbol, salir } from './helpers';
 
 const ADMIN = { name: 'Ivan', password: 'clave-de-ivan' };
 const ANA = { name: 'Ana', temporal: 'temporal-ana', password: 'clave-de-ana' };
@@ -26,6 +26,21 @@ const grupo = (name: string) => lista().getByRole('region', { name, exact: true 
 const dinero = (metodo: string) => grupo('Dinero del día').getByRole('row', { name: new RegExp(`^${metodo}`) });
 const detalle = (name: string) => page.getByRole('region', { name, exact: true });
 const buscar = () => page.getByLabel('Buscar en todos los días');
+/** Toca el pago y lo corrige. `efecto`: lo que dice el diálogo que va a cambiar. */
+const corregir = async (name: string, pago: RegExp, metodo: string, efecto: RegExp) => {
+  await detalle(name).getByRole('button', { name: pago }).click();
+  const dialogo = page.getByRole('dialog', { name: 'Corregir pago de $180.00' });
+  await dialogo.getByRole('button', { name: 'Corregir pago' }).click();
+  await expect(dialogo.getByText('Elige cómo se pagó.')).toBeVisible();
+  await expect(dialogo.getByText('Escribe el motivo.')).toBeVisible();
+  await dialogo.getByText(metodo, { exact: true }).click();
+  await expect(dialogo.getByText(efecto)).toBeVisible();
+  await dialogo.getByText('Error al capturar').click();
+  await dialogo.getByRole('button', { name: 'Corregir pago' }).dblclick(); // dos toques: una sola corrección
+  await expect(page.getByText(`Pago corregido: ahora es ${metodo}.`)).toBeVisible();
+  await expect(dialogo).toHaveCount(0);
+};
+const esperado = async () => ((await invoke(page, 'cash.cut')) as Ok<{ cut: { expectedCents: number } }>).data.cut.expectedCents;
 const imprimir = async (name: string, papel: string) => {
   await detalle(name).getByRole('button', { name: 'Imprimir' }).click();
   await page.getByRole('menuitem', { name: papel }).click();
@@ -62,13 +77,17 @@ test.beforeAll(async () => {
   await expect.poll(trabajos).toHaveLength(1);
   await app.close();
 
-  // El de Beto pasa a ser de ayer: la caja no deja cambiar la hora de un pedido. Es la base de esta prueba, en su carpeta temporal.
+  // El de Beto pasa a ser de ayer. La base no deja cambiar la hora de un pago: el trigger se quita y se vuelve a poner tal cual. Es
+  // la base de esta prueba, en su carpeta temporal.
   const db = new DatabaseSync(join(dataDir, 'datos', 'caja.db'));
   const { created_at: createdAt, business_date: date } = db.prepare('SELECT created_at, business_date FROM orders WHERE id = ?').get(beto) as { created_at: string; business_date: string };
   const ayer = new Date(Date.parse(createdAt) - 86_400_000).toISOString();
   const fecha = new Date(Date.parse(`${date}T00:00:00.000Z`) - 86_400_000).toISOString().slice(0, 10);
   db.prepare('UPDATE orders SET created_at = ?, business_date = ? WHERE id = ?').run(ayer, fecha, beto);
+  const { sql: trigger } = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'payments_only_method'").get() as { sql: string };
+  db.exec('DROP TRIGGER payments_only_method');
   db.prepare('UPDATE payments SET created_at = ? WHERE order_id = ?').run(ayer, beto);
+  db.exec(trigger);
   db.close();
 
   ({ app, page } = await launch(dataDir));
@@ -132,6 +151,20 @@ test('reimprimir el ticket: «REIMPRESIÓN», sin cocina y sin cajón', async ()
   await expect(detalle('Laura').getByText('Ticket, reimpresión')).toBeVisible();
 });
 
+test('corregir un pago de la caja abierta cambia lo esperado, sin papel ni cajón', async () => {
+  const antes = trabajos().length;
+  expect(await esperado()).toBe(68_000);
+  await corregir('Laura', /^Pago en efectivo/, 'Tarjeta', /se esperarán \$180\.00 menos en efectivo/);
+  await expect(dinero('Tarjeta')).toContainText('$180.00$0.00$180.00');
+  await expect(dinero('Efectivo')).toContainText('$0.00$0.00$0.00');
+  expect(await esperado()).toBe(50_000);
+  await corregir('Laura', /^Pago con tarjeta/, 'Efectivo', /se esperarán \$180\.00 más en efectivo/);
+  expect(await esperado()).toBe(68_000);
+  await expect(detalle('Laura').getByText(/^Corregido: era /)).toHaveCount(2);
+  await expect(page.getByText(/después de su corte/)).toHaveCount(0);
+  expect(trabajos()).toHaveLength(antes);
+});
+
 test('cancelar uno cerrado de ayer con la caja cerrada: ofrece abrirla, devuelve hoy y cocina recibe la fecha', async () => {
   const { data } = (await invoke(page, 'cash.status')) as Ok<{ id: string }>;
   await invoke(page, 'cash.count', { id: data.id });
@@ -162,6 +195,25 @@ test('cancelar uno cerrado de ayer con la caja cerrada: ofrece abrirla, devuelve
   expect(await invoke(page, 'cash.cut')).toMatchObject({ ok: true, data: { cut: { expectedCents: 12_000 } } });
 });
 
+test('corregir uno ya cortado no cambia el corte, Ventas lo dice y sigue tras un cierre brusco', async () => {
+  const cortes = (await invoke(page, 'cash.history')) as Ok<Array<{ id: string }>>;
+  const foto = await invoke(page, 'cash.historyDetail', { id: cortes.data[0]!.id });
+  await grupo('Pedidos del día').getByRole('button', { name: /^Laura/ }).click();
+  await corregir('Laura', /^Pago en efectivo/, 'Transferencia', /ya está cerrado .* ahí seguirá como Efectivo/);
+  await expect(grupo('Dinero del día').getByText('1 pago se corrigió después de su corte: el papel dice otra cosa.')).toBeVisible();
+  await matarArbol(app!);
+
+  ({ app, page } = await launch(dataDir));
+  await entrar(page, ADMIN.name, ADMIN.password);
+  await pestana('Ventas').click();
+  await expect(dinero('Transferencia')).toContainText('$180.00$0.00$180.00');
+  await grupo('Pedidos del día').getByRole('button', { name: /^Laura/ }).click();
+  await expect(detalle('Laura').getByText('El corte ya estaba cerrado: ahí quedó como Efectivo')).toBeVisible();
+  expect(await invoke(page, 'cash.historyDetail', { id: cortes.data[0]!.id })).toEqual(foto);
+  expect(await esperado()).toBe(12_000);
+  await expect(detalle('Laura').getByRole('button', { name: /^Pago con transferencia/ })).toBeVisible();
+});
+
 test('uno abierto se trabaja en Comandas', async () => {
   await grupo('Pedidos del día').getByRole('button', { name: /^Mesa 3/ }).click();
   await expect(detalle('Mesa 3').getByRole('button', { name: 'Cancelar pedido' })).toHaveCount(0);
@@ -180,5 +232,8 @@ test('sin venta.verDelDia no hay pestaña ni canal', async () => {
   await esperarVenta(page, ANA.name);
   await expect(pestana('Venta')).toBeVisible();
   await expect(pestana('Ventas')).toHaveCount(0);
-  expect(await invoke(page, 'history.day', { date: '2026-12-14' })).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
+  for (const [channel, input] of [
+    ['history.day', { date: '2026-12-14' }],
+    ['orders.correctMethod', { id: crypto.randomUUID(), paymentId: crypto.randomUUID(), from: 'card', method: 'cash', reason: 'x' }],
+  ] as const) expect(await invoke(page, channel, input), channel).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
 });

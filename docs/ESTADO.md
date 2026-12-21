@@ -2,9 +2,9 @@
 
 > Este archivo se pega al inicio de cada sesión junto con `AGENTS.md`. Actualízalo en cada rama de tarea, antes de mezclarla a `develop`.
 
-**Último commit en develop:** feat(desktop): corte con foto, firmas y cortes anteriores (E3b) (#20).
+**Último commit en develop:** feat(desktop): ventas del día, reimprimir y cancelar un pedido cerrado (E4a) (#21).
 **Versión en main:** ninguna todavía (la v2 sigue en producción).
-**Tarea en curso:** E4a hecha en `feat/e4-ventas`; probada a mano, con PR a `develop`; falta mezclarla.
+**Tarea en curso:** E4b hecha en `feat/e4b-metodo`; faltan la prueba a mano de Ivan y mezclarla. Con ella, la etapa E queda completa.
 **Lanzamiento:** sin fecha; al terminar la etapa G.
 
 ## Hecho
@@ -175,9 +175,18 @@
   - **Medido en Fedora con 20,000 pedidos:** un día, 1–3 ms; buscar detiene main ~0.1 s, por eso espera a que se deje de escribir.
   - **Pruebas:** unitarias de cada parte (`history.test.ts`, `resumen.test.ts`) y e2e `ventas.spec.ts`.
 
+- **E4b · Corregir el método de un pago** (rama `feat/e4b-metodo`; ADR-017). Cierra la etapa E:
+  - **Canal:** `orders.correctMethod` (`venta.metodoPago`). Avisa con `orders.changed`, que Corte y Ventas ya escuchan.
+  - **Migración `0010_correcciones`:** `payment_corrections` y tres triggers escritos a mano (TRAMPAS). No reconstruye `payments`: los de la `0008` siguen.
+  - **`OrderService.correctMethod`:** repetir la misma petición no escribe nada; si el pago ya tiene otro método, `CONFLICTO`.
+  - **`HistoryService`:** las correcciones de cada pago, cómo quedó en la foto (`cutMethod`) y cuántos del día no coinciden con su papel (`correctedAfterCut`).
+  - **`@pos/core`:** `isCorrectable`, para main y para la pantalla.
+  - **Ventana** (`historial/`): `CorregirPagoDialog`, desde el pago en el detalle.
+  - **Pruebas:** `payment-corrections.test.ts`, con la migración sobre una base de la E3b, y e2e en `ventas.spec.ts`, con un cierre brusco después de corregir.
+
 ## Siguiente
 
-- E4b, corregir el método de un pago (ver su fila en PLAN), en `feat/e4b-metodo` desde `develop` con la E4a mezclada. Con ella termina la etapa E y sigue la F1.
+- F1, Supabase (ver su fila en PLAN), desde `develop` con la E4b mezclada. Antes de la F, revisar si el repo sigue público (abajo, en Pendientes).
 
 ## Pendientes
 
@@ -201,7 +210,6 @@
 
 **Técnicos:**
 - **Impresora, experimento opcional:** preguntarle su estado real (papel y tapa) con `DLE EOT` y `ReadPrinter`, desde el mismo script y sin dependencias nuevas.
-- **E4b:** corregir el método de un pago cuyo corte ya se cerró no puede cambiar la foto.
 - **Fuera de la E4** (Ivan, dic 2026): corregir el método de un reembolso y enseñar las correcciones en «Cortes anteriores».
 - **Figma:** cambiar ahí `text-subtle` oscuro a `#A0948A`, como en el código. En la caja, quitar «Cerrar sesión» del menú de usuario.
 - **Pantallas viejas** (Sucursal, Configuración, Entrar, Menú, Usuarios y Diagnóstico): rediseñarlas con `@pos/ui`.

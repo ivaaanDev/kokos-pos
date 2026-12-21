@@ -1,16 +1,17 @@
 // Ventas (con `venta.verDelDia`): los pedidos y el dinero de un día, abiertos, cerrados y cancelados; o una búsqueda en todos los días.
 
 import { useCallback, useRef, useState } from 'react';
-import { businessDate, dayRange, formatDate, refundable } from '@pos/core';
+import { businessDate, dayRange, formatDate, isCorrectable, refundable } from '@pos/core';
 import type { CurrentOperator, HistoryDay, HistoryEntry, HistoryOrder } from '@pos/contracts';
-import { Bike, Button, ChevronLeft, ChevronRight, History, Icon, IconButton, OrderRow, SearchField, ShoppingBag, TextField, Utensils, type NoticeInput } from '@pos/ui';
+import { Bike, Button, ChevronLeft, ChevronRight, History, Icon, IconButton, InlineMessage, OrderRow, paymentMethodOption, SearchField, ShoppingBag, TextField, Utensils, type NoticeInput } from '@pos/ui';
 import { CancelarDialog } from '../comandas/CancelarDialog';
 import { rowDetail, theOrder } from '../comandas/lista';
 import { cancelledNotice } from '../comandas/textos';
 import type { WhenOpen } from '../corte/useCaja';
 import { call, errorMessage } from '../lib/ipc';
 import { useNow } from '../lib/useNow';
-import { dayGroups, entryAmount, entryStatus, moneyRows, shiftDate } from './resumen';
+import { CorregirPagoDialog } from './CorregirPagoDialog';
+import { correctedText, dayGroups, entryAmount, entryStatus, moneyRows, shiftDate } from './resumen';
 import { useHistorial } from './useHistorial';
 import { VentaDetalle } from './VentaDetalle';
 
@@ -44,6 +45,8 @@ export function Ventas({ operator, whenOpen, onOrders, show, dismiss }: {
   const { listed, selectedId, detail, select, reload } = useHistorial(date, search, fail);
   /** De qué pedido es el diálogo: nunca pasa a otro. */
   const [cancelling, setCancelling] = useState<string | null>(null);
+  /** El pago que se está corrigiendo. */
+  const [correcting, setCorrecting] = useState<string | null>(null);
   const [isBusy, setBusy] = useState(false);
 
   if (listed === null) return <p className="marco__message">Cargando…</p>;
@@ -87,6 +90,7 @@ export function Ventas({ operator, whenOpen, onOrders, show, dismiss }: {
     />
   );
   const { day, found } = listed;
+  const toCorrect = detail?.order.payments.find((payment) => payment.id === correcting);
   const groups = day ? dayGroups(day) : found.orders.length > 0 ? [{ title: 'De todos los días', orders: found.orders }] : [];
 
   return (
@@ -136,6 +140,7 @@ export function Ventas({ operator, whenOpen, onOrders, show, dismiss }: {
               tell({ kind: 'success', text: `Se mandó otra vez a cocina ${theOrder(detail.order)}.` });
             }),
             onCancel: () => askCancel(detail),
+            onCorrect: (payment) => setCorrecting(payment.id),
             onOrders: onOrders && (() => onOrders(detail.order.id)),
           }}
         />
@@ -161,11 +166,32 @@ export function Ventas({ operator, whenOpen, onOrders, show, dismiss }: {
           }}
         />
       )}
+      {detail && toCorrect && (
+        <CorregirPagoDialog
+          key={toCorrect.id} payment={toCorrect} cash={detail.cash[toCorrect.id] ?? null} nowIso={nowIso} onClose={() => setCorrecting(null)}
+          onCorrect={async (input) => {
+            try {
+              await call('orders.correctMethod', input);
+              tell({ kind: 'success', text: `Pago corregido: ahora es ${paymentMethodOption(input.method).label}.` });
+            } catch (err) {
+              // Si ese pago ya cambió, no hay qué reintentar: el diálogo se va y lo dice el aviso.
+              const payments = (await reload().catch(() => null))?.order.payments;
+              const current = payments?.find((p) => p.id === input.paymentId);
+              if (payments && (!current || current.method !== input.from || !isCorrectable(current, payments))) {
+                setCorrecting(null);
+                fail(err);
+              }
+              throw err;
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
 
 function Dinero({ day }: { readonly day: HistoryDay }) {
+  const corrected = correctedText(day.correctedAfterCut);
   return (
     <section className="k-card" aria-label="Dinero del día">
       <table className="historial-money">
@@ -178,6 +204,7 @@ function Dinero({ day }: { readonly day: HistoryDay }) {
         </tbody>
       </table>
       <p className="k-detail">Lo que se cobró y se devolvió este día, también de pedidos de otro día.</p>
+      {corrected !== null && <InlineMessage kind="warning">{corrected}</InlineMessage>}
     </section>
   );
 }

@@ -130,6 +130,18 @@ export type RefundInput = z.input<typeof RefundRequest>;
 export const CancelRequest = z.strictObject({ id: Id, ...RefundFields });
 export type CancelInput = z.input<typeof CancelRequest>;
 
+/** Corregir cómo se registró un pago. */
+export const CorrectMethodRequest = z.strictObject({
+  /** El de la corrección: nace al abrir el diálogo y se conserva en los reintentos. */
+  id: Id,
+  paymentId: Id,
+  /** El método que se vio al corregirlo. Si el pago ya tiene otro, CONFLICTO. */
+  from: z.enum(PAYMENT_METHODS),
+  method: z.enum(PAYMENT_METHODS),
+  reason: z.string().trim().min(1, 'Escribe el motivo.').max(ORDER_LIMITS.cancelReason, `El motivo: máximo ${ORDER_LIMITS.cancelReason} caracteres.`),
+});
+export type CorrectMethodInput = z.input<typeof CorrectMethodRequest>;
+
 /** Cada renglón lleva su id: con el de uno guardado conserva sus precios; con uno nuevo, entra con los de hoy. */
 const EditItems = z.array(DraftItem.extend({ id: Id })).max(ORDER_LIMITS.items, `Máximo ${ORDER_LIMITS.items} renglones por pedido.`);
 /** Un pedido guardado que se está editando. */
@@ -388,6 +400,8 @@ export interface HistoryDay {
   /** Sin signo. */
   readonly refunded: ByMethod;
   readonly netCents: number;
+  /** Cuántos pagos de ese día no están como en el papel de su corte, porque se corrigieron después. */
+  readonly correctedAfterCut: number;
 }
 
 export interface HistorySearch {
@@ -408,11 +422,33 @@ export interface OrderPrint {
   readonly result: 'printed' | 'unknown' | 'failed' | 'cancelled' | null;
 }
 
+/** Una vez que se corrigió el método de un pago. */
+export interface PaymentCorrection {
+  readonly id: string;
+  readonly paymentId: string;
+  readonly from: PaymentMethod;
+  readonly to: PaymentMethod;
+  readonly reason: string;
+  readonly operatorName: string;
+  readonly createdAt: string;
+}
+
+/** La caja en que entró un pago. */
+export interface PaymentCash {
+  readonly openedAt: string;
+  /** null: sigue abierta. */
+  readonly closedAt: string | null;
+  /** El método con que quedó en la foto de ese corte. null: sigue abierta. */
+  readonly cutMethod: PaymentMethod | null;
+}
+
 export interface HistoryOrder extends OrderDetail {
   /** Del más viejo al más nuevo. */
   readonly prints: readonly OrderPrint[];
-  /** La caja en que entró cada pago o reembolso, por su id. null: es de antes de que hubiera cajas. `closedAt` null: sigue abierta. */
-  readonly cash: Readonly<Record<string, { readonly openedAt: string; readonly closedAt: string | null } | null>>;
+  /** La caja en que entró cada pago o reembolso, por su id. null: es de antes de que hubiera cajas. */
+  readonly cash: Readonly<Record<string, PaymentCash | null>>;
+  /** De todos sus pagos, de la más vieja a la más nueva. */
+  readonly corrections: readonly PaymentCorrection[];
 }
 
 export interface CollectedOrder {
@@ -585,6 +621,11 @@ export const contract = {
    * Repetir la misma petición responde lo guardado, sin otro reembolso, papel ni cajón; con otra, CONFLICTO.
    */
   'orders.cancel': channel<CancelledOrder>()(CancelRequest),
+  /**
+   * Corrige el método de un pago, aunque su corte ya se haya cerrado: la foto no cambia. No mueve dinero ni abre el cajón. Pide
+   * `venta.metodoPago`. Repetir la misma petición no cambia nada; con otra, CONFLICTO.
+   */
+  'orders.correctMethod': channel<null>()(CorrectMethodRequest),
   /** «Imprimir cuenta»: no cobra ni abre el cajón. Pide `comanda.crear`. */
   'orders.printBill': channel<null>()(z.object({ id: Id })),
   /** La orden de cocina que nunca salió. Pide `comanda.crear`. Si ya salió, o está en espera o atorada, CONFLICTO. */
