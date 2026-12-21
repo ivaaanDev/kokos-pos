@@ -67,6 +67,7 @@ export function buildHandlers(
     'orders.setDelivered': { permission: 'comanda.crear', run: ({ id, delivered }) => { sale.setDelivered(id, delivered); return null; } },
     // El permiso depende de si ya estaba pagado: lo revisa OrderService.
     'orders.cancel': { run: (input) => sale.cancel(input) },
+    'orders.correctMethod': { permission: 'venta.metodoPago', run: (input) => { sale.correctMethod(input); return null; } },
     'orders.printBill': { permission: 'comanda.crear', run: ({ id }) => { sale.printBill(id); return null; } },
     'orders.sendKitchen': { permission: 'comanda.crear', run: ({ id }) => { sale.sendKitchen(id); return null; } },
     'orders.reprintKitchen': { permission: 'venta.reimprimir', run: ({ id }) => { sale.reprintKitchen(id); return null; } },

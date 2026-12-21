@@ -32,6 +32,7 @@ export const CHANNELS = [
   'orders.update',
   'orders.setDelivered',
   'orders.cancel',
+  'orders.correctMethod',
   'orders.printBill',
   'orders.sendKitchen',
   'orders.reprintKitchen',

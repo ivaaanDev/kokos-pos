@@ -2,7 +2,7 @@
 // Los importes vienen de main.
 
 import { businessDate, formatMXN, formatShortDate, formatTime, type Order, type Payment, type PaymentMethod } from '@pos/core';
-import type { HistoryDay, HistoryEntry, HistoryOrder, OrderPrint } from '@pos/contracts';
+import type { HistoryDay, HistoryEntry, HistoryOrder, OrderPrint, PaymentCash } from '@pos/contracts';
 import type { Status } from '@pos/ui';
 import { paymentView, type LineView } from '../comandas/textos';
 import { signed } from '../corte/cuentas';
@@ -20,6 +20,7 @@ export interface MoneyRow {
 }
 
 const METHODS: ReadonlyArray<readonly [PaymentMethod, string]> = [['cash', 'Efectivo'], ['card', 'Tarjeta'], ['transfer', 'Transferencia']];
+const METHOD_LABEL = Object.fromEntries(METHODS) as Readonly<Record<PaymentMethod, string>>;
 
 /** Un renglón por método y, al final, el total. */
 export function moneyRows({ collected, refunded, netCents }: Pick<HistoryDay, 'collected' | 'refunded' | 'netCents'>): MoneyRow[] {
@@ -31,6 +32,10 @@ export function moneyRows({ collected, refunded, netCents }: Pick<HistoryDay, 'c
     row('Total', sum(collected), sum(refunded), netCents),
   ];
 }
+
+/** El dinero de aquí ya no es el del papel firmado de ese corte. */
+export const correctedText = (count: number): string | null =>
+  (count === 0 ? null : `${count === 1 ? '1 pago se corrigió' : `${count} pagos se corrigieron`} después de su corte: el papel dice otra cosa.`);
 
 export interface EntryGroup {
   readonly title: string;
@@ -62,7 +67,7 @@ const moment = (iso: string, nowIso: string): string =>
 const capital = (text: string): string => text.replace(/^hoy/, 'Hoy');
 
 /** Cuándo, quién y en qué caja. Aquí el pago va con su propio signo: no se está restando de un saldo. */
-export function historyPayment(order: Order, payment: Payment, { operators, cash }: Pick<HistoryOrder, 'operators' | 'cash'>, nowIso: string): LineView {
+export function historyPayment(order: Order, payment: Payment, { operators, cash, corrections }: Pick<HistoryOrder, 'operators' | 'cash' | 'corrections'>, nowIso: string): LineView {
   const isRefund = payment.kind === 'refund';
   const who = operators[payment.operatorId];
   const session = cash[payment.id];
@@ -72,9 +77,21 @@ export function historyPayment(order: Order, payment: Payment, { operators, cash
     details: [
       [capital(moment(payment.createdAt, nowIso)), ...(who ? [`${isRefund ? 'Devolvió' : 'Cobró'} ${who}`] : [])].join(' · '),
       ...(session ? [session.closedAt === null ? 'En la caja abierta' : `Corte cerrado: ${moment(session.closedAt, nowIso)}`] : []),
+      ...corrections.filter((c) => c.paymentId === payment.id).map((c) =>
+        [`Corregido: era ${METHOD_LABEL[c.from]}`, moment(c.createdAt, nowIso), ...(c.operatorName ? [c.operatorName] : []), c.reason].join(' · ')),
+      ...(session?.cutMethod && session.cutMethod !== payment.method ? [`El corte ya estaba cerrado: ahí quedó como ${METHOD_LABEL[session.cutMethod]}`] : []),
     ],
     amount: signed(isRefund ? -payment.amountCents : payment.amountCents),
   };
+}
+
+/** Qué cambia al corregirlo. `method`: el que se va a poner, o null si aún no se elige. */
+export function correctionEffect(payment: Pick<Payment, 'method' | 'amountCents'>, method: PaymentMethod | null, cash: PaymentCash | null, nowIso: string): string {
+  const only = 'Solo cambia el registro: no abre el cajón.';
+  if (cash === null) return `${only} Es de antes de que hubiera cortes.`;
+  if (cash.closedAt !== null) return `${only} Su corte ya está cerrado (${moment(cash.closedAt, nowIso)}) y no cambia: ahí seguirá como ${METHOD_LABEL[cash.cutMethod ?? payment.method]}.`;
+  const change = payment.method === 'cash' ? 'menos' : method === 'cash' ? 'más' : null;
+  return method === null || change === null ? only : `${only} En el corte de esta caja se esperarán ${formatMXN(payment.amountCents)} ${change} en efectivo.`;
 }
 
 const RESULT: Readonly<Record<NonNullable<OrderPrint['result']>, string>> = {

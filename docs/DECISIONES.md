@@ -315,7 +315,7 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 ## ADR-017 · Caja abierta y foto del corte
 
-> Aceptado. La caja abierta llegó en la E3a; contar, cerrar y la foto, en la E3b.
+> Aceptado. La caja abierta llegó en la E3a; contar, cerrar y la foto, en la E3b; corregir un pago, en la E4b.
 
 **Contexto.** La v2 corta por día, sin fondo inicial ni efectivo contado. Aquí un anticipo entra un día y el pedido se entrega otro, un reembolso puede devolver un pago ya cortado, y la caja puede quedar abierta de un día para otro.
 
@@ -328,6 +328,11 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - **La foto** se guarda completa al cerrar (`cut_summary`), con los nombres y los pedidos por cobrar de ese momento. El papel y «Cortes anteriores» solo leen de ella. Cancelar después un pedido ya cortado no la cambia.
 - **Cerrar es una transacción:** foto, cierre y bitácora (`caja.cerrada`). Después, fuera de ella, salen el papel y el respaldo (`backup.afterCorte()`): si fallan, el corte sigue cerrado. Repetir la petición con lo mismo contado responde lo guardado, sin otro papel ni respaldo; con otra cantidad, `CONFLICTO`.
 - **Que ya se empezó a contar se guarda en la caja** (`count_started_at`, migración `0009_conteo`), no en memoria: si la app se reinicia, el cajón no se abre otra vez.
+- **Corregir el método de un pago (E4b)** cambia el pago y agrega una fila en `payment_corrections` (de qué, a qué, motivo, quién y cuándo), en la misma transacción que la bitácora (`pago.metodoCorregido`).
+  - El pago sigue en su caja: si está abierta, sus cuentas cambian solas; si ya se cortó, la foto no se toca.
+  - Cómo quedó en la foto se sabe por la primera corrección hecha después del cierre. No se guarda aparte.
+  - Triggers de la `0010_correcciones`: una corrección no se edita ni se borra, y de un pago solo pueden cambiar el método y lo recibido.
+  - Un pago con algo devuelto no se corrige: su reembolso salió por ese método o en efectivo, y la regla dejaría de cumplirse.
 - **Corte ciego:** main recorta lo que manda según `caja.verEsperado`; la ventana no recibe lo que no debe enseñar.
 - **Cuándo abre el cajón:**
 
@@ -344,6 +349,7 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 
 **Alternativas descartadas.**
 - Corte por día de negocio, como la v2: una caja abierta después de medianoche partiría el efectivo en dos.
+- Corregir solo pagos de la caja abierta: el error casi siempre se nota después, al revisar la terminal o el banco.
 - Ligar los pagos viejos a una caja inventada: su corte tendría un fondo que nadie contó.
 - Pedir la apertura antes de entrar a Venta: estorba para tomar pedidos, que no mueven dinero.
 
@@ -352,4 +358,5 @@ Cada decisión tiene contexto, lo que se decidió y lo que implica. Si una cambi
 - Si alguien empieza a contar por error a media tarde, en la noche hace falta la llave: el cajón ya se abrió para ese corte.
 - Un error en una entrada o salida se corrige con el movimiento contrario; los dos quedan a la vista.
 - Probando montos de salida se puede deducir lo esperado sin el permiso (TRAMPAS).
-- Corregir el método de un pago ya cortado (E4) no puede cambiar la foto de ese corte.
+- Después de corregir un pago ya cortado, Ventas de ese día no coincide con el papel firmado. Se avisa en el día y en el pago; «Cortes anteriores» todavía no lo dice.
+- Reintentar un cobro cuyo pago ya se corrigió responde `CONFLICTO`: no cobra dos veces. Una edición abierta de ese pedido también, y hay que abrirla otra vez.

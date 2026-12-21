@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cancelPermission, checkPayment, deliveryCharge, isBelowMinDeposit, matchesOrder, orderBalance, orderStatus, orderTotal, paymentStatus, priceItem, refundable, splitRefund, type OrderLine, type PaymentKind,
+  cancelPermission, checkPayment, deliveryCharge, isBelowMinDeposit, isCorrectable, matchesOrder, orderBalance, orderStatus, orderTotal, paymentStatus, priceItem, refundable, splitRefund, type OrderLine, type PaymentKind,
 } from './index';
 
 const pizza = { priceCents: 18000, freeSpecialties: 3, extraSpecialtyPriceCents: 3000 };
@@ -12,6 +12,13 @@ it('buscar: por nombre sin acentos ni mayúsculas, o por el folio completo', () 
   const order = { folio: 12, customerName: 'Laura Peña' };
   for (const text of ['PENA', ' laura ', '12', 'Pedido 12', '012']) expect(matchesOrder(order, text), text).toBe(true);
   for (const text of ['1', '112', 'pedido', '12a']) expect(matchesOrder(order, text), text).toBe(false);
+});
+
+it('se corrige un pago mientras nada de él se haya devuelto; un reembolso, nunca', () => {
+  const a = { id: 'a', kind: 'payment' as const };
+  const b = { id: 'b', kind: 'payment' as const };
+  const refund = { id: 'r', kind: 'refund' as const, refundOf: 'a' };
+  expect([a, b, refund].map((p) => isCorrectable(p, [a, b, refund]))).toEqual([false, true, false]);
 });
 
 describe('importe de un renglón', () => {

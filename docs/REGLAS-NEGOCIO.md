@@ -107,7 +107,11 @@ Borrador inicial, armado con el código de la v2 (`KokosPOS`, `main` en v2.3.0),
   - La lista trae los pedidos tomados ese día y, aparte, los de otro día que se cobraron o se devolvieron ese día.
   - La búsqueda, por nombre o folio, mira todos los días. Un pedido que no es de hoy lleva su fecha.
   - Un pedido abierto se cobra, edita y entrega en Comandas; uno cerrado se cancela en Ventas, con la misma regla de arriba.
-- **Corregir el método de pago:** se corrige un pago, no el pedido completo (`venta.metodoPago`, con bitácora).
+- **Corregir el método de pago** (`venta.metodoPago`, en Ventas): se corrige un pago, no el pedido completo. Pide motivo y queda en la bitácora. Solo cambia el registro: no mueve dinero, no abre el cajón y no pide caja abierta.
+  - **Si su caja sigue abierta,** cambia lo esperado. Un pago en efectivo no se puede pasar a otro método si en la caja ya no hay registrado tanto efectivo.
+  - **Si su corte ya se cerró,** también se puede: el corte y su papel no cambian, ni la caja abierta. Ventas enseña el método corregido y avisa que el papel dice otra cosa.
+  - **De efectivo a otro método** se borra con cuánto pagó; queda en la corrección.
+  - **No se corrige** un pago con algo devuelto, ni un reembolso.
 - **Permisos:**
   - Registrar un pago: `venta.cobrar`. Basta para cobrar un pedido nuevo, sin `comanda.crear`.
   - Cancelar un pedido abierto: `comanda.cancelar`; uno ya pagado por completo: `venta.cancelar`. Uno de $0.00, `comanda.cancelar`.

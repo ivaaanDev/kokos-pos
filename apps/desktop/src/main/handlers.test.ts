@@ -327,12 +327,14 @@ describe('permisos del catálogo', () => {
       categoryId: category.data.id, name: 'Grande', priceCents: 18000, chargesDelivery: false, freeSpecialties: 0, extraSpecialtyPriceCents: 0,
     }) as { ok: true; data: { product: { id: string } } };
     seedCash(opened.db);
+    const paymentId = crypto.randomUUID();
     const id = crypto.randomUUID();
     expect(await call('orders.charge', {
       order: { id, serviceType: 'pickup', customerName: 'Laura', items: [{ productId: saved.data.product.id, quantity: 1, modifierIds: [] }] },
-      payments: [{ id: crypto.randomUUID(), method: 'card', amountCents: 18000 }], paysInFull: true, printTicket: true,
+      payments: [{ id: paymentId, method: 'card', amountCents: 18000 }], paysInFull: true, printTicket: true,
     })).toMatchObject({ ok: true });
 
+    const correction = { id: crypto.randomUUID(), paymentId, from: 'card', method: 'cash', reason: 'Error al capturar' };
     const today = businessDate(new Date().toISOString());
     await login(BETO); // solo `venta.cobrar`
     for (const [channel, input] of [['history.day', { date: today }], ['history.search', { text: 'laura' }], ['history.order', { id }]] as const) {
@@ -347,10 +349,16 @@ describe('permisos del catálogo', () => {
       expect(await call(channel, input), JSON.stringify(input)).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
     }
     expect(await call('orders.reprintTicket', { id })).toEqual(DENIED);
+    expect(await call('orders.correctMethod', correction)).toEqual(DENIED);
     expect(await call('orders.cancel', { id, reason: 'x', refunds: [] })).toMatchObject({ ok: false, error: { code: 'SIN_PERMISO' } });
 
     await login(ANA);
     expect(await call('orders.reprintTicket', { id })).toMatchObject({ ok: false, error: { code: 'CONFLICTO', message: 'No hay impresora elegida en esta caja.' } });
+    for (const patch of [{ reason: ' ' }, { method: 'cheque' }, { amountCents: 1 }]) {
+      expect(await call('orders.correctMethod', { ...correction, ...patch }), JSON.stringify(patch)).toMatchObject({ ok: false, error: { code: 'VALIDACION' } });
+    }
+    expect(await call('orders.correctMethod', correction)).toEqual({ ok: true, data: null });
+    expect(await call('history.day', { date: today })).toMatchObject({ ok: true, data: { collected: { cash: 18000, card: 0 }, correctedAfterCut: 0 } });
   });
 
   it('respaldos: solo con config.admin, y la bitácora dice quién respaldó', async () => {
